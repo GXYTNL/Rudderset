@@ -1,0 +1,404 @@
+use crate::SystemProvider;
+use chrono::{DateTime, Utc};
+use new_settings_catalog::SettingsCatalog;
+use new_settings_domain::{
+    AdvancedSnapshot, DiskInfo, DomainError, DriverItem, InstalledAppItem, IntegrationStatus,
+    NetworkInterfaceInfo, ProcessItem, ProviderMode, RiskLevel, SecurityHealthSummary, ServiceItem,
+    SettingValue, StartupItem, SystemOverview,
+};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::RwLock;
+use sysinfo::{Disks, Networks, System};
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SandboxState {
+    values: BTreeMap<String, SettingValue>,
+    startups: Vec<StartupItem>,
+    services: Vec<ServiceItem>,
+}
+
+/// Transparent sandbox provider for non-Windows hosts (Linux/macOS) and isolated tests.
+/// Explicitly reports ProviderMode::SandboxSimulation so it never fakes real Windows state.
+pub struct SandboxProvider {
+    state_file: PathBuf,
+    state: RwLock<SandboxState>,
+}
+
+impl SandboxProvider {
+    pub fn new(data_dir: &Path, catalog: &SettingsCatalog) -> Result<Self, DomainError> {
+        fs::create_dir_all(data_dir)
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        let state_file = data_dir.join("sandbox_state.json");
+
+        let state = if state_file.exists() {
+            let text = fs::read_to_string(&state_file)
+                .map_err(|e| DomainError::StorageError(e.to_string()))?;
+            serde_json::from_str(&text).unwrap_or_else(|_| Self::default_state(catalog))
+        } else {
+            let s = Self::default_state(catalog);
+            if let Ok(json) = serde_json::to_string_pretty(&s) {
+                let _ = fs::write(&state_file, json);
+            }
+            s
+        };
+
+        Ok(Self {
+            state_file,
+            state: RwLock::new(state),
+        })
+    }
+
+    fn default_state(catalog: &SettingsCatalog) -> SandboxState {
+        let mut values = BTreeMap::new();
+        for item in catalog.all() {
+            values.insert(item.id.clone(), item.default_value.clone());
+        }
+        SandboxState {
+            values,
+            startups: vec![
+                StartupItem {
+                    id: "startup.clash_verge".into(),
+                    name: "Clash Verge Rev".into(),
+                    command: r"C:Program FilesClash Vergeclash-verge.exe --minimized".into(),
+                    location: r"HKCUSoftwareMicrosoftWindowsCurrentVersionRun".into(),
+                    enabled: true,
+                    impact: "低".into(),
+                    publisher: "Clash Verge".into(),
+                },
+                StartupItem {
+                    id: "startup.steam".into(),
+                    name: "Steam Client Bootstrapper".into(),
+                    command: r"C:Program Files (x86)Steamsteam.exe -silent".into(),
+                    location: r"HKCUSoftwareMicrosoftWindowsCurrentVersionRun".into(),
+                    enabled: false,
+                    impact: "高".into(),
+                    publisher: "Valve Corporation".into(),
+                },
+                StartupItem {
+                    id: "startup.edge_autolaunch".into(),
+                    name: "Microsoft Edge AutoLaunch".into(),
+                    command: r"C:Program Files (x86)MicrosoftEdgeApplicationmsedge.exe --no-startup-window".into(),
+                    location: r"HKCUSoftwareMicrosoftWindowsCurrentVersionRun".into(),
+                    enabled: true,
+                    impact: "中".into(),
+                    publisher: "Microsoft Corporation".into(),
+                },
+                StartupItem {
+                    id: "startup.nvidia_overlay".into(),
+                    name: "NVIDIA App / Share Overlay".into(),
+                    command: r"C:Program FilesNVIDIA CorporationNVIDIA AppNVIDIA App.exe".into(),
+                    location: r"HKLMSOFTWAREMicrosoftWindowsCurrentVersionRun".into(),
+                    enabled: true,
+                    impact: "中".into(),
+                    publisher: "NVIDIA Corporation".into(),
+                },
+            ],
+            services: vec![
+                ServiceItem {
+                    name: "wuauserv".into(),
+                    display_name: "Windows Update".into(),
+                    status: "Running".into(),
+                    start_type: "Manual (Trigger Start)".into(),
+                    risk_level: RiskLevel::Critical,
+                    description_zh: "负责检测、下载并安装 Windows 安全更新（受保护服务，不建议禁用）".into(),
+                },
+                ServiceItem {
+                    name: "WinDefend".into(),
+                    display_name: "Microsoft Defender Antivirus Service".into(),
+                    status: "Running".into(),
+                    start_type: "Automatic".into(),
+                    risk_level: RiskLevel::Critical,
+                    description_zh: "系统防病毒实时保护核心服务（只读受保护）".into(),
+                },
+                ServiceItem {
+                    name: "Spooler".into(),
+                    display_name: "Print Spooler".into(),
+                    status: "Running".into(),
+                    start_type: "Automatic".into(),
+                    risk_level: RiskLevel::Medium,
+                    description_zh: "后台打印队列服务，无打印机设备时可按需设为手动".into(),
+                },
+                ServiceItem {
+                    name: "SysMain".into(),
+                    display_name: "SysMain (Superfetch)".into(),
+                    status: "Running".into(),
+                    start_type: "Automatic".into(),
+                    risk_level: RiskLevel::Medium,
+                    description_zh: "预加载常用应用以提升启动速度".into(),
+                },
+                ServiceItem {
+                    name: "WSearch".into(),
+                    display_name: "Windows Search".into(),
+                    status: "Running".into(),
+                    start_type: "Automatic (Delayed)".into(),
+                    risk_level: RiskLevel::Medium,
+                    description_zh: "为文件、邮件与系统内容提供全文索引".into(),
+                },
+            ],
+        }
+    }
+
+    fn persist(&self, state: &SandboxState) -> Result<(), DomainError> {
+        let json = serde_json::to_string_pretty(state)
+            .map_err(|e| DomainError::StorageError(e.to_string()))?;
+        fs::write(&self.state_file, json)
+            .map_err(|e| DomainError::StorageError(e.to_string()))
+    }
+}
+
+impl SystemProvider for SandboxProvider {
+    fn mode(&self) -> ProviderMode {
+        ProviderMode::SandboxSimulation
+    }
+
+    fn read_setting(&self, setting_id: &str) -> Result<SettingValue, DomainError> {
+        let guard = self.state.read().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+        Ok(guard.values.get(setting_id).cloned().unwrap_or(SettingValue::None))
+    }
+
+    fn write_setting(&self, setting_id: &str, value: &SettingValue) -> Result<(), DomainError> {
+        let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+        guard.values.insert(setting_id.to_string(), value.clone());
+        self.persist(&guard)
+    }
+
+    fn read_all_recoverable(
+        &self,
+        catalog: &SettingsCatalog,
+    ) -> Result<BTreeMap<String, SettingValue>, DomainError> {
+        let guard = self.state.read().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+        let mut map = BTreeMap::new();
+        for item in catalog.all() {
+            if item.recoverable {
+                let v = guard
+                    .values
+                    .get(&item.id)
+                    .cloned()
+                    .unwrap_or_else(|| item.default_value.clone());
+                map.insert(item.id.clone(), v);
+            }
+        }
+        Ok(map)
+    }
+
+    fn open_ms_settings_uri(&self, uri: &str) -> Result<String, DomainError> {
+        if !uri.starts_with("ms-settings:") {
+            return Err(DomainError::ValidationFailed(format!(
+                "非法设置 URI（仅允许 ms-settings: 协议）: {}",
+                uri
+            )));
+        }
+        Ok(format!(
+            "[Sandbox 模式] 在 Windows 11 上将通过 ShellExecuteW 安全打开 {}",
+            uri
+        ))
+    }
+
+    fn integration_status(&self) -> IntegrationStatus {
+        let read_bool = |id: &str| -> bool {
+            matches!(self.read_setting(id), Ok(SettingValue::Bool(true)))
+        };
+        IntegrationStatus {
+            win_i_hotkey_enabled: read_bool("integration.win_i_hotkey"),
+            protocol_registered: read_bool("integration.protocol_handler"),
+            start_menu_pinned: read_bool("integration.start_menu_pin"),
+            taskbar_pinned: read_bool("integration.start_menu_pin"),
+            desktop_shortcut: read_bool("integration.start_menu_pin"),
+            auto_start_tray: read_bool("integration.auto_start_tray"),
+            system_settings_intact: true,
+            explanation_zh: "Windows 11 通过 TrustedInstaller 保护 SystemSettings.exe。New Settings 绝不删除、覆写或破坏系统原生文件，而是通过完全可逆的 Win+I 快捷键接管、new-settings:// 协议注册与托盘驻留实现一键替代，随时可一键还原默认。".to_string(),
+        }
+    }
+
+    fn system_overview(
+        &self,
+        snapshot_count: usize,
+        last_snapshot_at: Option<DateTime<Utc>>,
+    ) -> SystemOverview {
+        let mut sys = System::new_all();
+        sys.refresh_all();
+
+        let total_mem_mb = sys.total_memory() / (1024 * 1024);
+        let used_mem_mb = sys.used_memory() / (1024 * 1024);
+        let mem_pct = if total_mem_mb > 0 {
+            (used_mem_mb as f32 / total_mem_mb as f32) * 100.0
+        } else {
+            0.0
+        };
+
+        let cpu_brand = sys
+            .cpus()
+            .first()
+            .map(|c| c.brand().trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "Host CPU".to_string());
+
+        let disks = Disks::new_with_refreshed_list()
+            .iter()
+            .take(6)
+            .map(|d| {
+                let total = d.total_space() as f64 / 1_073_741_824.0;
+                let avail = d.available_space() as f64 / 1_073_741_824.0;
+                let used_pct = if total > 0.0 {
+                    (((total - avail) / total) * 100.0) as f32
+                } else {
+                    0.0
+                };
+                DiskInfo {
+                    name: d.name().to_string_lossy().to_string(),
+                    mount_point: d.mount_point().to_string_lossy().to_string(),
+                    file_system: d.file_system().to_string_lossy().to_string(),
+                    total_gb: (total * 10.0).round() / 10.0,
+                    available_gb: (avail * 10.0).round() / 10.0,
+                    used_percent: (used_pct * 10.0).round() / 10.0,
+                }
+            })
+            .collect();
+
+        let networks = Networks::new_with_refreshed_list()
+            .iter()
+            .take(6)
+            .map(|(name, data)| NetworkInterfaceInfo {
+                name: name.clone(),
+                received_mb: ((data.total_received() as f64 / 1_048_576.0) * 10.0).round() / 10.0,
+                transmitted_mb: ((data.total_transmitted() as f64 / 1_048_576.0) * 10.0).round() / 10.0,
+                mac_address: data.mac_address().to_string(),
+            })
+            .collect();
+
+        SystemOverview {
+            hostname: System::host_name().unwrap_or_else(|| "linux-sandbox".into()),
+            os_name: format!(
+                "{} (Sandbox Simulation for Windows 11)",
+                System::name().unwrap_or_else(|| "Linux".into())
+            ),
+            os_version: System::os_version().unwrap_or_else(|| "unknown".into()),
+            kernel_version: System::kernel_version().unwrap_or_else(|| "unknown".into()),
+            cpu_brand,
+            cpu_cores: sys.cpus().len(),
+            cpu_usage_percent: (sys.global_cpu_usage() * 10.0).round() / 10.0,
+            memory_total_mb: total_mem_mb,
+            memory_used_mb: used_mem_mb,
+            memory_usage_percent: (mem_pct * 10.0).round() / 10.0,
+            uptime_seconds: System::uptime(),
+            provider_mode: ProviderMode::SandboxSimulation,
+            is_elevated: false,
+            disks,
+            network_interfaces: networks,
+            security_health: SecurityHealthSummary {
+                defender_status: "实时保护已启用 (Sandbox 模拟)".into(),
+                firewall_status: "域/专用/公用防火墙已开启 (Sandbox 模拟)".into(),
+                uac_level: "默认安全桌面通知".into(),
+                snapshot_count,
+                last_snapshot_at,
+            },
+            integration_status: self.integration_status(),
+        }
+    }
+
+    fn advanced_snapshot(&self) -> AdvancedSnapshot {
+        let guard = self.state.read().ok();
+        let startups = guard.as_ref().map(|g| g.startups.clone()).unwrap_or_default();
+        let services = guard.as_ref().map(|g| g.services.clone()).unwrap_or_default();
+
+        let mut sys = System::new_all();
+        sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        let mut processes: Vec<ProcessItem> = sys
+            .processes()
+            .iter()
+            .map(|(pid, proc_info)| ProcessItem {
+                pid: pid.as_u32(),
+                name: proc_info.name().to_string_lossy().to_string(),
+                cpu_percent: (proc_info.cpu_usage() * 10.0).round() / 10.0,
+                memory_mb: ((proc_info.memory() as f64 / 1_048_576.0) * 10.0).round() / 10.0,
+                status: format!("{:?}", proc_info.status()),
+            })
+            .collect();
+        processes.sort_by(|a, b| b.memory_mb.partial_cmp(&a.memory_mb).unwrap_or(std::cmp::Ordering::Equal));
+        processes.truncate(20);
+
+        let apps = vec![
+            InstalledAppItem {
+                id: "app.chrome".into(),
+                name: "Google Chrome".into(),
+                publisher: "Google LLC".into(),
+                version: "131.0.6778.205".into(),
+                install_date: "2026-10-12".into(),
+                size_mb: 612.4,
+            },
+            InstalledAppItem {
+                id: "app.pwsh".into(),
+                name: "PowerShell 7".into(),
+                publisher: "Microsoft Corporation".into(),
+                version: "7.4.6".into(),
+                install_date: "2026-11-04".into(),
+                size_mb: 248.0,
+            },
+            InstalledAppItem {
+                id: "app.vscode".into(),
+                name: "Visual Studio Code".into(),
+                publisher: "Microsoft Corporation".into(),
+                version: "1.96.2".into(),
+                install_date: "2026-12-01".into(),
+                size_mb: 425.8,
+            },
+            InstalledAppItem {
+                id: "app.clash".into(),
+                name: "Clash Verge Rev".into(),
+                publisher: "Clash Verge".into(),
+                version: "2.1.2".into(),
+                install_date: "2026-12-10".into(),
+                size_mb: 98.5,
+            },
+        ];
+
+        let drivers = vec![
+            DriverItem {
+                name: "nvlddmkm.sys".into(),
+                provider: "NVIDIA".into(),
+                version: "32.0.15.6636".into(),
+                class_name: "Display".into(),
+                signed: true,
+                status: "Running".into(),
+            },
+            DriverItem {
+                name: "amdkmdag.sys".into(),
+                provider: "Advanced Micro Devices, Inc.".into(),
+                version: "31.0.24033.1003".into(),
+                class_name: "Display".into(),
+                signed: true,
+                status: "Running".into(),
+            },
+            DriverItem {
+                name: "Netwtw10.sys".into(),
+                provider: "Intel Corporation".into(),
+                version: "23.80.0.7".into(),
+                class_name: "Net".into(),
+                signed: true,
+                status: "Running".into(),
+            },
+        ];
+
+        AdvancedSnapshot {
+            startups,
+            services,
+            processes,
+            apps,
+            drivers,
+            provider_mode: ProviderMode::SandboxSimulation,
+        }
+    }
+
+    fn set_startup_enabled(&self, id: &str, enabled: bool) -> Result<(), DomainError> {
+        let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+        let item = guard
+            .startups
+            .iter_mut()
+            .find(|s| s.id == id)
+            .ok_or_else(|| DomainError::SettingNotFound(id.to_string()))?;
+        item.enabled = enabled;
+        self.persist(&guard)
+    }
+}

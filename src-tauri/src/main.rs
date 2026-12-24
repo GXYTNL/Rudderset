@@ -1,0 +1,163 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use new_settings_app_core::{AppCore, AppStateSnapshot};
+use new_settings_domain::{
+    AdvancedSnapshot, AppMode, AuditEntry, OperationPlan, OperationResult, SettingCategory,
+    SettingDetail, SettingValue, SnapshotDiff, SnapshotSummary, SystemOverview,
+};
+use new_settings_search_engine::{SearchQuery, SearchResponse};
+use std::path::PathBuf;
+use tauri::{Manager, State};
+
+struct ManagedCore(AppCore);
+
+#[tauri::command]
+fn get_app_state(core: State<'_, ManagedCore>) -> Result<AppStateSnapshot, String> {
+    core.0.get_app_state().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn search_settings(core: State<'_, ManagedCore>, query: SearchQuery) -> Result<SearchResponse, String> {
+    core.0.search_settings(query).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_settings_by_category(
+    core: State<'_, ManagedCore>,
+    category: Option<SettingCategory>,
+) -> Result<Vec<SettingDetail>, String> {
+    core.0.list_settings_by_category(category).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_setting_detail(core: State<'_, ManagedCore>, setting_id: String) -> Result<SettingDetail, String> {
+    core.0.get_setting_detail(&setting_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn toggle_favorite(core: State<'_, ManagedCore>, setting_id: String) -> Result<bool, String> {
+    core.0.toggle_favorite(&setting_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_app_mode(core: State<'_, ManagedCore>, mode: AppMode) -> Result<AppMode, String> {
+    core.0.set_app_mode(mode).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn create_operation_plan(
+    core: State<'_, ManagedCore>,
+    setting_id: String,
+    target_value: SettingValue,
+    simulate_failure: bool,
+) -> Result<OperationPlan, String> {
+    core.0
+        .create_operation_plan(&setting_id, target_value, simulate_failure)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn create_one_click_integration_plan(
+    core: State<'_, ManagedCore>,
+    enable_all: bool,
+) -> Result<OperationPlan, String> {
+    core.0
+        .create_one_click_integration_plan(enable_all)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn confirm_and_execute_plan(
+    core: State<'_, ManagedCore>,
+    plan_id: String,
+    user_confirmed: bool,
+    double_confirm_input: Option<String>,
+) -> Result<OperationResult, String> {
+    core.0
+        .confirm_and_execute_plan(&plan_id, user_confirmed, double_confirm_input.as_deref())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_snapshots(core: State<'_, ManagedCore>) -> Result<Vec<SnapshotSummary>, String> {
+    core.0.list_snapshots().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn create_manual_snapshot(
+    core: State<'_, ManagedCore>,
+    name: String,
+    description: String,
+) -> Result<SnapshotSummary, String> {
+    core.0.create_manual_snapshot(name, description).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn diff_snapshot(core: State<'_, ManagedCore>, snapshot_id: String) -> Result<SnapshotDiff, String> {
+    core.0.diff_snapshot(&snapshot_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn plan_snapshot_restore(
+    core: State<'_, ManagedCore>,
+    snapshot_id: String,
+    selected_ids: Option<Vec<String>>,
+) -> Result<OperationPlan, String> {
+    core.0
+        .plan_snapshot_restore(&snapshot_id, selected_ids)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_audit_logs(core: State<'_, ManagedCore>, limit: Option<usize>) -> Result<Vec<AuditEntry>, String> {
+    core.0.list_audit_logs(limit.unwrap_or(100)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_system_overview(core: State<'_, ManagedCore>) -> Result<SystemOverview, String> {
+    core.0.get_system_overview().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_advanced_snapshot(core: State<'_, ManagedCore>) -> AdvancedSnapshot {
+    core.0.get_advanced_snapshot()
+}
+
+#[tauri::command]
+fn open_settings_uri(core: State<'_, ManagedCore>, uri: String) -> Result<String, String> {
+    core.0.open_settings_uri(&uri).map_err(|e| e.to_string())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let data_dir: PathBuf = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| PathBuf::from(".new-settings-data"));
+            let core = AppCore::new(data_dir).expect("failed to initialize AppCore");
+            app.manage(ManagedCore(core));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_app_state,
+            search_settings,
+            list_settings_by_category,
+            get_setting_detail,
+            toggle_favorite,
+            set_app_mode,
+            create_operation_plan,
+            create_one_click_integration_plan,
+            confirm_and_execute_plan,
+            list_snapshots,
+            create_manual_snapshot,
+            diff_snapshot,
+            plan_snapshot_restore,
+            list_audit_logs,
+            get_system_overview,
+            get_advanced_snapshot,
+            open_settings_uri
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running New Settings Tauri application");
+}

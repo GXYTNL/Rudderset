@@ -1,0 +1,102 @@
+import React from "react";
+import type { IntegrationStatus, SettingDetail, SettingValue } from "../types";
+import { SettingCard } from "../components/SettingCard";
+
+interface Props {
+  status: IntegrationStatus;
+  details: SettingDetail[];
+  onOneClickReplace: (enableAll: boolean) => void;
+  onProposeChange: (settingId: string, value: SettingValue, simulateFailure?: boolean) => void;
+  onOpenUri: (uri: string) => void;
+  onToggleFavorite: (settingId: string) => void;
+}
+
+export const IntegrationCenter: React.FC<Props> = ({
+  status,
+  details,
+  onOneClickReplace,
+  onProposeChange,
+  onOpenUri,
+  onToggleFavorite,
+}) => {
+  const allEnabled =
+    status.win_i_hotkey_enabled &&
+    status.protocol_registered &&
+    status.auto_start_tray &&
+    status.start_menu_pinned;
+
+  return (
+    <div>
+      <div className="hero-banner">
+        <div>
+          <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+            <span className="badge badge-native">100% 安全可逆</span>
+            <span className="badge badge-managed">
+              SystemSettings.exe 状态：{status.system_settings_intact ? "完好无损" : "已变更"}
+            </span>
+          </div>
+          <h2>一键替代 Windows 11 原生设置中心</h2>
+          <p>{status.explanation_zh}</p>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, flexShrink: 0 }}>
+          <button
+            className="btn btn-primary"
+            disabled={allEnabled}
+            onClick={() => onOneClickReplace(true)}
+          >
+            {allEnabled ? "已全部启用替代方案" : "一键启用完整替代方案"}
+          </button>
+          <button className="btn" onClick={() => onOneClickReplace(false)}>
+            一键还原默认 Windows 设置
+          </button>
+        </div>
+      </div>
+
+      <div className="stats-grid">
+        <div className="metric-card">
+          <div className="metric-label">Win+I 快捷键接管</div>
+          <div className="metric-value" style={{ fontSize: 18 }}>
+            {status.win_i_hotkey_enabled ? "已接管" : "未接管"}
+          </div>
+          <div className="metric-sub">按下 Win+I 优先呼出 New Settings</div>
+        </div>
+        <div className="metric-card">
+          <div className="metric-label">new-settings:// 协议</div>
+          <div className="metric-value" style={{ fontSize: 18 }}>
+            {status.protocol_registered ? "已注册" : "未注册"}
+          </div>
+          <div className="metric-sub">HKCU\Software\Classes\new-settings</div>
+        </div>
+        <div className="metric-card">
+          <div className="metric-label">托盘驻留极速呼出</div>
+          <div className="metric-value" style={{ fontSize: 18 }}>
+            {status.auto_start_tray ? "已开启" : "未开启"}
+          </div>
+          <div className="metric-sub">毫秒级热启动，不占高内存</div>
+        </div>
+        <div className="metric-card">
+          <div className="metric-label">开始菜单与桌面入口</div>
+          <div className="metric-value" style={{ fontSize: 18 }}>
+            {status.start_menu_pinned ? "已创建" : "未创建"}
+          </div>
+          <div className="metric-sub">随时一键清理，不留残留</div>
+        </div>
+      </div>
+
+      <div className="section-header">
+        <h3>分项精细控制（每项均支持独立开关、自动快照与回滚）</h3>
+      </div>
+      <div className="settings-list">
+        {details.map((detail) => (
+          <SettingCard
+            key={detail.item.id}
+            detail={detail}
+            onProposeChange={onProposeChange}
+            onOpenUri={onOpenUri}
+            onToggleFavorite={onToggleFavorite}
+          />
+        ))}
+      </div>
+    </div>
+  );
+};

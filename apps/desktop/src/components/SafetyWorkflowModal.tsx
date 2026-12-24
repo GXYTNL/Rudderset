@@ -1,0 +1,159 @@
+import React, { useState } from "react";
+import { formatSettingValue, type OperationPlan, type OperationResult } from "../types";
+
+interface Props {
+  plan: OperationPlan;
+  result: OperationResult | null;
+  executing: boolean;
+  onConfirm: (doubleConfirmInput: string) => void;
+  onClose: () => void;
+}
+
+export const SafetyWorkflowModal: React.FC<Props> = ({
+  plan,
+  result,
+  executing,
+  onConfirm,
+  onClose,
+}) => {
+  const [phrase, setPhrase] = useState("");
+  const needsDouble = plan.requires_double_confirm;
+  const phraseMatches = !needsDouble || phrase.trim() === (plan.double_confirm_phrase ?? "CONFIRM CRITICAL");
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 14 }}>
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+              <span className={`badge risk-${plan.highest_risk.toLowerCase()}`}>
+                风险等级：{plan.highest_risk}
+              </span>
+              {plan.requires_snapshot && <span className="badge badge-managed">执行前自动快照</span>}
+              {plan.requires_admin && <span className="badge badge-uri">需管理员权限 (UAC)</span>}
+            </div>
+            <h2 style={{ fontSize: 18, fontWeight: 700 }}>{plan.summary_zh}</h2>
+            <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 3 }}>
+              计划编号：{plan.plan_id} · 运行模式：
+              {plan.provider_mode === "windows_native" ? "Windows 11 原生" : "Sandbox 仿真环境"}
+            </p>
+          </div>
+          <button className="btn btn-ghost" onClick={onClose}>✕</button>
+        </div>
+
+        {/* Workflow Pipeline Visual */}
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 16 }}>
+          {["DISCOVER", "VALIDATE", "SNAPSHOT", "PREVIEW", "USER_CONFIRM", "EXECUTE", "VERIFY", "COMMIT"].map((st) => {
+            const active = result ? st === result.final_stage : st === "PREVIEW" || st === "USER_CONFIRM";
+            return (
+              <span
+                key={st}
+                className="badge"
+                style={{
+                  background: active ? "var(--accent-soft)" : "var(--bg-input)",
+                  color: active ? "var(--accent)" : "var(--text-muted)",
+                  border: active ? "1px solid var(--accent-border)" : "1px solid var(--border-subtle)",
+                  fontSize: 10.5,
+                }}
+              >
+                {st}
+              </span>
+            );
+          })}
+        </div>
+
+        {/* Planned Diff Preview */}
+        <div style={{ marginBottom: 14 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-secondary)", marginBottom: 8 }}>
+            变更预览（共 {plan.changes.length} 项）
+          </div>
+          {plan.changes.map((ch) => (
+            <div key={ch.setting_id} className="diff-box">
+              <div>
+                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{ch.title_zh}（原值）</div>
+                <div style={{ fontWeight: 600, marginTop: 3 }}>{formatSettingValue(ch.previous_value)}</div>
+              </div>
+              <div style={{ color: "var(--accent)", fontWeight: 700 }}>→</div>
+              <div>
+                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>目标值</div>
+                <div style={{ fontWeight: 600, color: "var(--accent)", marginTop: 3 }}>
+                  {formatSettingValue(ch.target_value)}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {plan.warnings.length > 0 && (
+          <div className="warning-box">
+            {plan.warnings.map((w, idx) => (
+              <div key={idx}>• {w}</div>
+            ))}
+          </div>
+        )}
+
+        {/* Execution & Verification Result */}
+        {result ? (
+          <div
+            style={{
+              padding: "14px 16px",
+              borderRadius: "var(--radius-md)",
+              background: result.success ? "rgba(46, 204, 113, 0.12)" : "rgba(255, 92, 92, 0.14)",
+              border: result.success ? "1px solid rgba(46, 204, 113, 0.35)" : "1px solid rgba(255, 92, 92, 0.4)",
+              marginBottom: 16,
+            }}
+          >
+            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>
+              {result.success
+                ? "执行成功并已通过回读验证 (VERIFY → COMMIT)"
+                : result.rolled_back && result.rollback_verified
+                ? "执行失败 — 已自动回滚并验证恢复原值 (VERIFY_ROLLBACK)"
+                : "执行失败 (REPORT_ERROR)"}
+            </div>
+            {result.error_message && (
+              <div style={{ fontSize: 12.5, marginBottom: 6 }}>{result.error_message}</div>
+            )}
+            <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+              审计记录：{result.audit_entry_id}
+              {result.pre_snapshot_id ? ` · 保护快照：${result.pre_snapshot_id}` : ""}
+            </div>
+          </div>
+        ) : (
+          <>
+            {needsDouble && (
+              <div style={{ marginBottom: 16 }}>
+                <label style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "#ff6b6b", marginBottom: 6 }}>
+                  CRITICAL 级安全确认：请输入 <code style={{ fontFamily: "var(--font-mono)" }}>{plan.double_confirm_phrase}</code> 以解锁执行
+                </label>
+                <input
+                  className="fluent-input"
+                  style={{ width: "100%" }}
+                  placeholder="请输入 CONFIRM CRITICAL"
+                  value={phrase}
+                  onChange={(e) => setPhrase(e.target.value)}
+                />
+              </div>
+            )}
+          </>
+        )}
+
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+          {result ? (
+            <button className="btn btn-primary" onClick={onClose}>完成</button>
+          ) : (
+            <>
+              <button className="btn" onClick={onClose} disabled={executing}>取消</button>
+              <button
+                className={`btn ${needsDouble ? "btn-danger" : "btn-primary"}`}
+                disabled={executing || !phraseMatches}
+                onClick={() => onConfirm(phrase)}
+              >
+                {executing ? "正在执行并回读验证..." : "确认并安全执行"}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

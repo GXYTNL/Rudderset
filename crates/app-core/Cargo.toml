@@ -1,0 +1,22 @@
+[package]
+name = "new-settings-app-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "new-settings-server"
+path = "src/bin/server.rs"
+
+[dependencies]
+new-settings-domain = { path = "../domain" }
+new-settings-catalog = { path = "../settings-catalog" }
+new-settings-search-engine = { path = "../search-engine" }
+new-settings-config-versioning = { path = "../config-versioning" }
+new-settings-audit-log = { path = "../audit-log" }
+new-settings-windows-integration = { path = "../windows-integration" }
+new-settings-operation-engine = { path = "../operation-engine" }
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+tiny_http.workspace = true

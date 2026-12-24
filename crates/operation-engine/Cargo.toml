@@ -1,0 +1,16 @@
+[package]
+name = "new-settings-operation-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+new-settings-domain = { path = "../domain" }
+new-settings-catalog = { path = "../settings-catalog" }
+new-settings-config-schema = { path = "../config-schema" }
+new-settings-config-versioning = { path = "../config-versioning" }
+new-settings-audit-log = { path = "../audit-log" }
+new-settings-windows-integration = { path = "../windows-integration" }
+serde.workspace = true
+chrono.workspace = true
+uuid.workspace = true

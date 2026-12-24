@@ -1,0 +1,190 @@
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  AdvancedSnapshot,
+  AppMode,
+  AppStateSnapshot,
+  AuditEntry,
+  ImplementationStatus,
+  OperationPlan,
+  OperationResult,
+  RiskLevel,
+  SearchResponse,
+  SettingCategory,
+  SettingDetail,
+  SettingValue,
+  SnapshotDiff,
+  SnapshotSummary,
+  SystemOverview,
+} from "../types";
+
+const BRIDGE_BASE =
+  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_BRIDGE_URL ||
+  "http://127.0.0.1:14321";
+
+function isTauri(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+async function httpJson<T>(path: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(`${BRIDGE_BASE}${path}`, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || `HTTP ${res.status}`);
+  }
+  return data as T;
+}
+
+export const api = {
+  getAppState(): Promise<AppStateSnapshot> {
+    return isTauri() ? invoke("get_app_state") : httpJson("/api/state");
+  },
+
+  getSystemOverview(): Promise<SystemOverview> {
+    return isTauri() ? invoke("get_system_overview") : httpJson("/api/overview");
+  },
+
+  getAdvancedSnapshot(): Promise<AdvancedSnapshot> {
+    return isTauri() ? invoke("get_advanced_snapshot") : httpJson("/api/advanced");
+  },
+
+  listSettings(category?: SettingCategory): Promise<SettingDetail[]> {
+    if (isTauri()) {
+      return invoke("list_settings_by_category", { category: category ?? null });
+    }
+    const qs = category ? `?category=${encodeURIComponent(category)}` : "";
+    return httpJson(`/api/settings${qs}`);
+  },
+
+  searchSettings(params: {
+    text: string;
+    category?: SettingCategory | null;
+    status?: ImplementationStatus | null;
+    max_risk?: RiskLevel | null;
+    limit?: number;
+  }): Promise<SearchResponse> {
+    const query = {
+      text: params.text,
+      category: params.category ?? null,
+      status: params.status ?? null,
+      max_risk: params.max_risk ?? null,
+      mode: "STANDARD",
+      limit: params.limit ?? 50,
+    };
+    return isTauri()
+      ? invoke("search_settings", { query })
+      : httpJson("/api/search", { method: "POST", body: JSON.stringify(query) });
+  },
+
+  setAppMode(mode: AppMode): Promise<AppMode> {
+    return isTauri()
+      ? invoke("set_app_mode", { mode })
+      : httpJson("/api/mode", { method: "POST", body: JSON.stringify({ mode }) });
+  },
+
+  toggleFavorite(settingId: string): Promise<boolean> {
+    return isTauri()
+      ? invoke("toggle_favorite", { settingId })
+      : httpJson<{ is_favorite: boolean }>("/api/favorite", {
+          method: "POST",
+          body: JSON.stringify({ setting_id: settingId }),
+        }).then((r) => r.is_favorite);
+  },
+
+  createOperationPlan(
+    settingId: string,
+    targetValue: SettingValue,
+    simulateFailure = false
+  ): Promise<OperationPlan> {
+    return isTauri()
+      ? invoke("create_operation_plan", {
+          settingId,
+          targetValue,
+          simulateFailure,
+        })
+      : httpJson("/api/plan", {
+          method: "POST",
+          body: JSON.stringify({
+            setting_id: settingId,
+            target_value: targetValue,
+            simulate_failure: simulateFailure,
+          }),
+        });
+  },
+
+  createOneClickIntegrationPlan(enableAll: boolean): Promise<OperationPlan> {
+    return isTauri()
+      ? invoke("create_one_click_integration_plan", { enableAll })
+      : httpJson("/api/integration/one-click", {
+          method: "POST",
+          body: JSON.stringify({ enable_all: enableAll }),
+        });
+  },
+
+  confirmAndExecutePlan(
+    planId: string,
+    userConfirmed: boolean,
+    doubleConfirmInput?: string
+  ): Promise<OperationResult> {
+    return isTauri()
+      ? invoke("confirm_and_execute_plan", {
+          planId,
+          userConfirmed,
+          doubleConfirmInput: doubleConfirmInput ?? null,
+        })
+      : httpJson("/api/plan/confirm", {
+          method: "POST",
+          body: JSON.stringify({
+            plan_id: planId,
+            user_confirmed: userConfirmed,
+            double_confirm_input: doubleConfirmInput ?? null,
+          }),
+        });
+  },
+
+  listSnapshots(): Promise<SnapshotSummary[]> {
+    return isTauri() ? invoke("list_snapshots") : httpJson("/api/snapshots");
+  },
+
+  createManualSnapshot(name: string, description: string): Promise<SnapshotSummary> {
+    return isTauri()
+      ? invoke("create_manual_snapshot", { name, description })
+      : httpJson("/api/snapshots", {
+          method: "POST",
+          body: JSON.stringify({ name, description }),
+        });
+  },
+
+  diffSnapshot(snapshotId: string): Promise<SnapshotDiff> {
+    return isTauri()
+      ? invoke("diff_snapshot", { snapshotId })
+      : httpJson(`/api/snapshots/diff?id=${encodeURIComponent(snapshotId)}`);
+  },
+
+  planSnapshotRestore(snapshotId: string, selectedIds?: string[]): Promise<OperationPlan> {
+    return isTauri()
+      ? invoke("plan_snapshot_restore", { snapshotId, selectedIds: selectedIds ?? null })
+      : httpJson("/api/snapshots/restore-plan", {
+          method: "POST",
+          body: JSON.stringify({
+            snapshot_id: snapshotId,
+            selected_ids: selectedIds ?? null,
+          }),
+        });
+  },
+
+  listAuditLogs(limit = 100): Promise<AuditEntry[]> {
+    return isTauri() ? invoke("list_audit_logs", { limit }) : httpJson("/api/audit");
+  },
+
+  openSettingsUri(uri: string): Promise<string> {
+    return isTauri()
+      ? invoke("open_settings_uri", { uri })
+      : httpJson<{ message: string }>("/api/uri", {
+          method: "POST",
+          body: JSON.stringify({ uri }),
+        }).then((r) => r.message);
+  },
+};

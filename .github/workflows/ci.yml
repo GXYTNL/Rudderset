@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main, feat/*]
+  pull_request:
+
+jobs:
+  linux-core-and-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Rust Workspace Tests
+        run: cargo test --workspace
+      - name: Rust Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+      - name: Frontend Build & Test
+        working-directory: apps/desktop
+        run: |
+          pnpm install --frozen-lockfile || pnpm install
+          pnpm build
+          pnpm test
+
+  windows-11-tauri-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Rust Windows Native Tests
+        run: cargo test --workspace
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Frontend
+        working-directory: apps/desktop
+        run: |
+          pnpm install
+          pnpm build
+          pnpm test
+      - name: Install Tauri CLI & Build Windows Installers (NSIS/MSI)
+        run: |
+          cargo install tauri-cli --version "^2" --locked
+          cargo tauri build
+      - name: Upload Windows Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: new-settings-windows-x64
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/new-settings-desktop.exe

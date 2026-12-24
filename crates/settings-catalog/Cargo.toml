@@ -1,0 +1,9 @@
+[package]
+name = "new-settings-catalog"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+new-settings-domain = { path = "../domain" }
+serde.workspace = true

@@ -1,0 +1,403 @@
+use chrono::Utc;
+use new_settings_audit_log::AuditLogStore;
+use new_settings_catalog::SettingsCatalog;
+use new_settings_config_schema::validate_setting_value;
+use new_settings_config_versioning::SnapshotManager;
+use new_settings_domain::{
+    AppliedChange, AuditEntry, DomainError, OperationPlan, OperationResult, PermissionScope,
+    PlannedChange, RiskLevel, SettingValue, SnapshotTrigger, WorkflowStage,
+};
+use new_settings_windows_integration::SystemProvider;
+use std::collections::HashMap;
+use std::sync::Mutex;
+use uuid::Uuid;
+
+pub const CRITICAL_CONFIRM_PHRASE: &str = "CONFIRM CRITICAL";
+
+#[derive(Debug, Clone)]
+pub struct ProposedChange {
+    pub setting_id: String,
+    pub target_value: SettingValue,
+}
+
+/// Enforces DISCOVER -> VALIDATE -> SNAPSHOT -> PREVIEW -> USER_CONFIRM -> EXECUTE -> VERIFY -> COMMIT
+/// and ROLLBACK -> VERIFY_ROLLBACK -> REPORT_ERROR on any failure.
+pub struct OperationEngine {
+    pending_plans: Mutex<HashMap<String, OperationPlan>>,
+}
+
+impl Default for OperationEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl OperationEngine {
+    pub fn new() -> Self {
+        Self {
+            pending_plans: Mutex::new(HashMap::new()),
+        }
+    }
+
+    pub fn create_plan(
+        &self,
+        catalog: &SettingsCatalog,
+        provider: &dyn SystemProvider,
+        summary_zh: String,
+        proposals: Vec<ProposedChange>,
+        simulate_failure: bool,
+    ) -> Result<OperationPlan, DomainError> {
+        if proposals.is_empty() {
+            return Err(DomainError::ValidationFailed("操作计划不能为空".into()));
+        }
+
+        let mut changes = Vec::new();
+        let mut highest_risk = RiskLevel::Low;
+        let mut requires_admin = false;
+        let mut warnings = Vec::new();
+
+        // DISCOVER + VALIDATE
+        for prop in proposals {
+            let item = catalog
+                .get(&prop.setting_id)
+                .ok_or_else(|| DomainError::SettingNotFound(prop.setting_id.clone()))?;
+
+            validate_setting_value(item, &prop.target_value)?;
+
+            let previous_value = provider.read_setting(&item.id)?;
+            if item.risk_level > highest_risk {
+                highest_risk = item.risk_level;
+            }
+            if matches!(
+                item.permission_scope,
+                PermissionScope::Admin | PermissionScope::System
+            ) {
+                requires_admin = true;
+            }
+            if !item.recoverable {
+                warnings.push(format!(
+                    "「{}」不支持自动状态回滚，请谨慎确认。",
+                    item.title_zh
+                ));
+            }
+            if let Some(note) = &item.notes_zh {
+                warnings.push(note.clone());
+            }
+
+            changes.push(PlannedChange {
+                setting_id: item.id.clone(),
+                title_zh: item.title_zh.clone(),
+                previous_value,
+                target_value: prop.target_value,
+                risk_level: item.risk_level,
+                permission_scope: item.permission_scope,
+                recoverable: item.recoverable,
+                registry_or_api_hint: item.registry_or_api_hint.clone(),
+            });
+        }
+
+        let requires_snapshot = highest_risk >= RiskLevel::Medium || changes.len() > 1;
+        let requires_double_confirm = highest_risk == RiskLevel::Critical;
+        if requires_double_confirm {
+            warnings.push(format!(
+                "CRITICAL 级系统安全操作：必须输入二次确认短语 「{}」 才能执行（高级模式也不可跳过）。",
+                CRITICAL_CONFIRM_PHRASE
+            ));
+        }
+        if requires_admin {
+            warnings.push("包含需要管理员权限（UAC）的系统级设置项。".to_string());
+        }
+
+        let plan_id = format!("plan-{}", &Uuid::new_v4().to_string()[..12]);
+        let plan = OperationPlan {
+            plan_id: plan_id.clone(),
+            created_at: Utc::now(),
+            stage: WorkflowStage::Preview,
+            summary_zh,
+            changes,
+            highest_risk,
+            requires_admin,
+            requires_snapshot,
+            requires_double_confirm,
+            double_confirm_phrase: if requires_double_confirm {
+                Some(CRITICAL_CONFIRM_PHRASE.to_string())
+            } else {
+                None
+            },
+            pre_snapshot_id: None,
+            warnings,
+            provider_mode: provider.mode(),
+            simulate_failure,
+        };
+
+        let mut guard = self
+            .pending_plans
+            .lock()
+            .map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+        guard.insert(plan_id, plan.clone());
+        Ok(plan)
+    }
+
+    pub fn confirm_and_execute(
+        &self,
+        plan_id: &str,
+        user_confirmed: bool,
+        double_confirm_input: Option<&str>,
+        catalog: &SettingsCatalog,
+        provider: &dyn SystemProvider,
+        snapshots: &SnapshotManager,
+        audit: &AuditLogStore,
+    ) -> Result<OperationResult, DomainError> {
+        if !user_confirmed {
+            return Err(DomainError::ConfirmationRequired(
+                "必须由用户明确确认后才能执行任何系统修改".into(),
+            ));
+        }
+
+        let plan = {
+            let mut guard = self
+                .pending_plans
+                .lock()
+                .map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+            let existing = guard
+                .get(plan_id)
+                .cloned()
+                .ok_or_else(|| DomainError::PlanNotFound(plan_id.to_string()))?;
+
+            // Enforce CRITICAL double confirmation BEFORE removing plan
+            if existing.requires_double_confirm {
+                let provided = double_confirm_input.unwrap_or("").trim();
+                if provided != CRITICAL_CONFIRM_PHRASE {
+                    return Err(DomainError::ConfirmationRequired(format!(
+                        "CRITICAL 级操作需要输入精确二次确认短语 「{}」，拒绝静默执行",
+                        CRITICAL_CONFIRM_PHRASE
+                    )));
+                }
+            }
+            guard.remove(plan_id).unwrap()
+        };
+
+        // SNAPSHOT stage (mandatory for Medium/High/Critical or batch operations)
+        let pre_snapshot_id = if plan.requires_snapshot {
+            let values = provider.read_all_recoverable(catalog)?;
+            let non_rec: Vec<String> = catalog
+                .all()
+                .iter()
+                .filter(|i| !i.recoverable)
+                .map(|i| i.id.clone())
+                .collect();
+            let snap = snapshots.create_snapshot(
+                format!("操作前自动快照：{}", plan.summary_zh),
+                format!("计划 {} 执行前自动保护备份", plan.plan_id),
+                SnapshotTrigger::PreOperation,
+                provider.mode(),
+                values,
+                non_rec,
+            )?;
+            Some(snap.id)
+        } else {
+            None
+        };
+
+        // EXECUTE + VERIFY
+        let mut applied = Vec::new();
+        let mut failure_reason: Option<String> = None;
+
+        for change in &plan.changes {
+            if let Err(err) = provider.write_setting(&change.setting_id, &change.target_value) {
+                failure_reason = Some(format!("写入 {} 失败: {}", change.setting_id, err));
+                break;
+            }
+
+            if plan.simulate_failure {
+                failure_reason = Some(format!(
+                    "验证阶段触发模拟故障（{}），自动启动安全回滚",
+                    change.setting_id
+                ));
+                applied.push(AppliedChange {
+                    setting_id: change.setting_id.clone(),
+                    previous_value: change.previous_value.clone(),
+                    target_value: change.target_value.clone(),
+                    verified_value: SettingValue::None,
+                    matched: false,
+                });
+                break;
+            }
+
+            let verified = provider
+                .read_setting(&change.setting_id)
+                .unwrap_or(SettingValue::None);
+            let matched = verified == change.target_value;
+            applied.push(AppliedChange {
+                setting_id: change.setting_id.clone(),
+                previous_value: change.previous_value.clone(),
+                target_value: change.target_value.clone(),
+                verified_value: verified,
+                matched,
+            });
+            if !matched {
+                failure_reason = Some(format!(
+                    "写入后回读校验失败：{} 预期 {}，实际不一致",
+                    change.setting_id,
+                    change.target_value.display_human()
+                ));
+                break;
+            }
+        }
+
+        // ROLLBACK + VERIFY_ROLLBACK on failure
+        let mut rolled_back = false;
+        let mut rollback_verified = false;
+        let final_stage;
+        let success;
+
+        if failure_reason.is_some() {
+            rolled_back = true;
+            let mut all_restored = true;
+            for item in applied.iter().rev() {
+                if provider
+                    .write_setting(&item.setting_id, &item.previous_value)
+                    .is_ok()
+                {
+                    let recheck = provider
+                        .read_setting(&item.setting_id)
+                        .unwrap_or(SettingValue::None);
+                    if recheck != item.previous_value {
+                        all_restored = false;
+                    }
+                } else {
+                    all_restored = false;
+                }
+            }
+            rollback_verified = all_restored;
+            final_stage = if rollback_verified {
+                WorkflowStage::VerifyRollback
+            } else {
+                WorkflowStage::ReportError
+            };
+            success = false;
+        } else {
+            final_stage = WorkflowStage::Commit;
+            success = true;
+        }
+
+        let audit_entry_id = format!("aud-{}", &Uuid::new_v4().to_string()[..12]);
+        let audit_entry = AuditEntry {
+            id: audit_entry_id.clone(),
+            timestamp: Utc::now(),
+            action: if success {
+                "EXECUTE_AND_COMMIT".into()
+            } else {
+                "EXECUTE_FAILED_ROLLBACK".into()
+            },
+            plan_id: Some(plan.plan_id.clone()),
+            setting_ids: plan.changes.iter().map(|c| c.setting_id.clone()).collect(),
+            risk_level: plan.highest_risk,
+            user_confirmed,
+            double_confirmed: plan.requires_double_confirm,
+            snapshot_id: pre_snapshot_id.clone(),
+            success,
+            rolled_back,
+            provider_mode: provider.mode(),
+            details: failure_reason
+                .clone()
+                .unwrap_or_else(|| format!("成功应用并验证 {} 项设置：{}", applied.len(), plan.summary_zh)),
+        };
+        let _ = audit.append(&audit_entry);
+
+        Ok(OperationResult {
+            plan_id: plan.plan_id,
+            executed_at: Utc::now(),
+            success,
+            final_stage,
+            pre_snapshot_id,
+            applied_changes: applied,
+            rolled_back,
+            rollback_verified,
+            error_message: failure_reason,
+            audit_entry_id,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use new_settings_windows_integration::sandbox::SandboxProvider;
+
+    #[test]
+    fn enforces_critical_double_confirm_and_auto_rollback() {
+        let dir = std::env::temp_dir().join(format!("ns-op-test-{}", Uuid::new_v4()));
+        let catalog = SettingsCatalog::new();
+        let provider = SandboxProvider::new(&dir, &catalog).unwrap();
+        let snapshots = SnapshotManager::new(dir.join("snapshots")).unwrap();
+        let audit = AuditLogStore::new(dir.join("audit")).unwrap();
+        let engine = OperationEngine::new();
+
+        // 1. CRITICAL setting must reject without double confirm phrase
+        let crit_plan = engine
+            .create_plan(
+                &catalog,
+                &provider,
+                "修改 UAC".into(),
+                vec![ProposedChange {
+                    setting_id: "advanced.uac_prompt_policy".into(),
+                    target_value: SettingValue::String("always_notify".into()),
+                }],
+                false,
+            )
+            .unwrap();
+        assert!(crit_plan.requires_double_confirm);
+        assert!(engine
+            .confirm_and_execute(&crit_plan.plan_id, true, Some("wrong"), &catalog, &provider, &snapshots, &audit)
+            .is_err());
+
+        // Succeeds with exact phrase
+        let ok_res = engine
+            .confirm_and_execute(
+                &crit_plan.plan_id,
+                true,
+                Some(CRITICAL_CONFIRM_PHRASE),
+                &catalog,
+                &provider,
+                &snapshots,
+                &audit,
+            )
+            .unwrap();
+        assert!(ok_res.success);
+        assert!(ok_res.pre_snapshot_id.is_some());
+        assert_eq!(
+            provider.read_setting("advanced.uac_prompt_policy").unwrap(),
+            SettingValue::String("always_notify".into())
+        );
+
+        // 2. Simulated failure must trigger automatic ROLLBACK + VERIFY_ROLLBACK
+        let before = provider.read_setting("personalization.app_theme").unwrap();
+        let fail_plan = engine
+            .create_plan(
+                &catalog,
+                &provider,
+                "测试自动回滚".into(),
+                vec![ProposedChange {
+                    setting_id: "personalization.app_theme".into(),
+                    target_value: SettingValue::Bool(false),
+                }],
+                true,
+            )
+            .unwrap();
+        let fail_res = engine
+            .confirm_and_execute(&fail_plan.plan_id, true, None, &catalog, &provider, &snapshots, &audit)
+            .unwrap();
+        assert!(!fail_res.success);
+        assert!(fail_res.rolled_back);
+        assert!(fail_res.rollback_verified);
+        assert_eq!(fail_res.final_stage, WorkflowStage::VerifyRollback);
+        assert_eq!(provider.read_setting("personalization.app_theme").unwrap(), before);
+
+        // Audit log recorded both operations
+        let logs = audit.list_recent(10).unwrap();
+        assert_eq!(logs.len(), 2);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

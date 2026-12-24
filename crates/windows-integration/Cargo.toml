@@ -1,0 +1,21 @@
+[package]
+name = "new-settings-windows-integration"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+new-settings-domain = { path = "../domain" }
+new-settings-catalog = { path = "../settings-catalog" }
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+sysinfo.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }

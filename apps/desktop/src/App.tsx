@@ -1,0 +1,479 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { api } from "./api/client";
+import type {
+  AdvancedSnapshot,
+  AppMode,
+  AppStateSnapshot,
+  AuditEntry,
+  OperationPlan,
+  OperationResult,
+  SettingCategory,
+  SettingDetail,
+  SettingValue,
+  SnapshotDiff,
+  SnapshotSummary,
+  SystemOverview,
+} from "./types";
+import {
+  CategoryIcon,
+  IconFileText,
+  IconHistory,
+  IconHome,
+  IconLogo,
+  IconMoon,
+  IconSearch,
+  IconSun,
+  IconZap,
+} from "./components/Icons";
+import { SettingCard } from "./components/SettingCard";
+import { SafetyWorkflowModal } from "./components/SafetyWorkflowModal";
+import { CommandPalette } from "./components/CommandPalette";
+import { HomeDashboard } from "./pages/HomeDashboard";
+import { IntegrationCenter } from "./pages/IntegrationCenter";
+import { AdvancedManagement } from "./pages/AdvancedManagement";
+import { SnapshotsView } from "./pages/SnapshotsView";
+import { AuditLogView } from "./pages/AuditLogView";
+import { GlobalSearchView } from "./pages/GlobalSearchView";
+
+const ACCENTS = [
+  { id: "blue", color: "#4cc2ff", label: "Windows 蓝" },
+  { id: "emerald", color: "#57d18c", label: "翡翠绿" },
+  { id: "violet", color: "#b49cff", label: "极光紫" },
+  { id: "coral", color: "#ff8e88", label: "珊瑚红" },
+  { id: "amber", color: "#f7c948", label: "琥珀金" },
+];
+
+export const App: React.FC = () => {
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [accent, setAccent] = useState("blue");
+  const [activeView, setActiveView] = useState<string>("home");
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  const [appState, setAppState] = useState<AppStateSnapshot | null>(null);
+  const [overview, setOverview] = useState<SystemOverview | null>(null);
+  const [advanced, setAdvanced] = useState<AdvancedSnapshot | null>(null);
+  const [allSettings, setAllSettings] = useState<SettingDetail[]>([]);
+  const [snapshots, setSnapshots] = useState<SnapshotSummary[]>([]);
+  const [activeDiff, setActiveDiff] = useState<SnapshotDiff | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
+
+  const [pendingPlan, setPendingPlan] = useState<OperationPlan | null>(null);
+  const [execResult, setExecResult] = useState<OperationResult | null>(null);
+  const [executing, setExecuting] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 4200);
+  }, []);
+
+  const refreshAll = useCallback(async () => {
+    try {
+      const [st, ov, settings, snaps, logs, adv] = await Promise.all([
+        api.getAppState(),
+        api.getSystemOverview(),
+        api.listSettings(),
+        api.listSnapshots(),
+        api.listAuditLogs(100),
+        api.getAdvancedSnapshot(),
+      ]);
+      setAppState(st);
+      setOverview(ov);
+      setAllSettings(settings);
+      setSnapshots(snaps);
+      setAuditLogs(logs);
+      setAdvanced(adv);
+      setLoadError(null);
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-accent", accent);
+  }, [accent]);
+
+  useEffect(() => {
+    refreshAll();
+  }, [refreshAll]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      } else if (e.key === "Escape") {
+        setPaletteOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const handleProposeChange = async (
+    settingId: string,
+    targetValue: SettingValue,
+    simulateFailure = false
+  ) => {
+    try {
+      const plan = await api.createOperationPlan(settingId, targetValue, simulateFailure);
+      setExecResult(null);
+      setPendingPlan(plan);
+    } catch (e) {
+      showToast(`无法创建操作计划：${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const handleOneClickReplace = async (enableAll: boolean) => {
+    try {
+      const plan = await api.createOneClickIntegrationPlan(enableAll);
+      setExecResult(null);
+      setPendingPlan(plan);
+    } catch (e) {
+      showToast(`操作失败：${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const handleConfirmPlan = async (doubleConfirmInput: string) => {
+    if (!pendingPlan) return;
+    setExecuting(true);
+    try {
+      const res = await api.confirmAndExecutePlan(
+        pendingPlan.plan_id,
+        true,
+        doubleConfirmInput || undefined
+      );
+      setExecResult(res);
+      await refreshAll();
+    } catch (e) {
+      showToast(`确认被拒绝：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setExecuting(false);
+    }
+  };
+
+  const handleOpenUri = async (uri: string) => {
+    try {
+      const msg = await api.openSettingsUri(uri);
+      showToast(msg);
+    } catch (e) {
+      showToast(`URI 打开失败：${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const handleToggleFavorite = async (settingId: string) => {
+    try {
+      await api.toggleFavorite(settingId);
+      await refreshAll();
+    } catch {}
+  };
+
+  const handleSetMode = async (mode: AppMode) => {
+    try {
+      await api.setAppMode(mode);
+      await refreshAll();
+      showToast(
+        mode === "ADVANCED"
+          ? "已切换至高级模式（权限不变，安全确认仍完整生效）"
+          : "已切换至标准模式"
+      );
+    } catch {}
+  };
+
+  const handleCreateSnapshot = async (name: string, desc: string) => {
+    try {
+      const snap = await api.createManualSnapshot(name, desc);
+      await refreshAll();
+      showToast(`已创建快照「${snap.name}」（SHA-256 校验通过）`);
+    } catch (e) {
+      showToast(`创建快照失败：${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const handleDiffSnapshot = async (id: string) => {
+    try {
+      const diff = await api.diffSnapshot(id);
+      setActiveDiff(diff);
+    } catch (e) {
+      showToast(`对比失败：${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const handlePlanRestore = async (id: string) => {
+    try {
+      const plan = await api.planSnapshotRestore(id);
+      setExecResult(null);
+      setPendingPlan(plan);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const currentCategory = activeView.startsWith("cat:")
+    ? (activeView.slice(4) as SettingCategory)
+    : null;
+
+  const categorySettings = currentCategory
+    ? allSettings.filter((d) => d.item.category === currentCategory)
+    : [];
+
+  const quickSettings = allSettings.filter((d) => d.item.tags.includes("quick")).slice(0, 6);
+
+  const pageTitle = (() => {
+    if (activeView === "home") return { title: "系统概览", sub: "设备状态、快捷控制与一键替代总览" };
+    if (activeView === "search") return { title: "全局智能搜索", sub: "离线中文、英文、拼音、首字母与自然语言意图检索" };
+    if (activeView === "snapshots") return { title: "配置版本与快照", sub: "SHA-256 校验、差异对比与一键安全恢复" };
+    if (activeView === "audit") return { title: "安全审计日志", sub: "所有变更、确认、验证与回滚的不可篡改记录" };
+    if (currentCategory && appState) {
+      const cat = appState.categories.find((c) => c.category === currentCategory);
+      if (cat) return { title: cat.title_zh, sub: cat.description_zh };
+    }
+    return { title: "New Settings", sub: "Your Windows, Your Control." };
+  })();
+
+  if (loadError && !appState) {
+    return (
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", padding: 24 }}>
+        <div className="metric-card" style={{ maxWidth: 520, textAlign: "center", padding: 28 }}>
+          <h2 style={{ marginBottom: 10 }}>无法连接到 New Settings Rust 后端</h2>
+          <p style={{ color: "var(--text-secondary)", fontSize: 13.5, marginBottom: 16 }}>
+            错误详情：{loadError}。在浏览器预览模式下，请确保已启动 <code>cargo run --bin new-settings-server</code>。
+          </p>
+          <button className="btn btn-primary" onClick={refreshAll}>重新连接</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="app-shell">
+      {/* Left Navigation Sidebar */}
+      <aside className="sidebar">
+        <div className="brand-header">
+          <div className="brand-logo"><IconLogo size={20} /></div>
+          <div>
+            <div className="brand-title">New Settings</div>
+            <div className="brand-sub">Your Windows, Your Control.</div>
+          </div>
+        </div>
+
+        <button className="sidebar-search-btn" onClick={() => setPaletteOpen(true)}>
+          <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <IconSearch size={15} />
+            搜索设置、拼音、意图...
+          </span>
+          <span className="kbd-chip">Ctrl K</span>
+        </button>
+
+        <nav className="sidebar-nav">
+          <button className={`nav-item ${activeView === "home" ? "active" : ""}`} onClick={() => setActiveView("home")}>
+            <IconHome size={16} /> <span>系统概览</span>
+          </button>
+          <button className={`nav-item ${activeView === "cat:integration_center" ? "active" : ""}`} onClick={() => setActiveView("cat:integration_center")}>
+            <IconZap size={16} /> <span>一键替代 Win11 设置</span>
+          </button>
+          <button className={`nav-item ${activeView === "search" ? "active" : ""}`} onClick={() => setActiveView("search")}>
+            <IconSearch size={16} /> <span>全局智能搜索</span>
+          </button>
+
+          <div className="nav-section-label">Windows 11 设置分类</div>
+          {appState?.categories
+            .filter((c) => c.category !== "advanced_management" && c.category !== "integration_center")
+            .map((cat) => (
+              <button
+                key={cat.id}
+                className={`nav-item ${activeView === `cat:${cat.category}` ? "active" : ""}`}
+                onClick={() => setActiveView(`cat:${cat.category}`)}
+              >
+                <CategoryIcon id={cat.id} size={16} />
+                <span>{cat.title_zh}</span>
+                <span className="nav-count">{cat.total_count}</span>
+              </button>
+            ))}
+
+          <div className="nav-section-label">系统管理与恢复</div>
+          <button
+            className={`nav-item ${activeView === "cat:advanced_management" ? "active" : ""}`}
+            onClick={() => setActiveView("cat:advanced_management")}
+          >
+            <CategoryIcon id="advanced_management" size={16} />
+            <span>高级系统管理</span>
+          </button>
+          <button
+            className={`nav-item ${activeView === "snapshots" ? "active" : ""}`}
+            onClick={() => setActiveView("snapshots")}
+          >
+            <IconHistory size={16} />
+            <span>配置快照与恢复</span>
+            <span className="nav-count">{appState?.snapshot_count ?? 0}</span>
+          </button>
+          <button
+            className={`nav-item ${activeView === "audit" ? "active" : ""}`}
+            onClick={() => setActiveView("audit")}
+          >
+            <IconFileText size={16} />
+            <span>安全审计日志</span>
+            <span className="nav-count">{appState?.audit_count ?? 0}</span>
+          </button>
+        </nav>
+
+        <div className="sidebar-footer">
+          <div className="mode-switch-card">
+            <div>
+              <div style={{ fontSize: 12.5, fontWeight: 600 }}>
+                {appState?.mode === "ADVANCED" ? "高级模式" : "标准模式"}
+              </div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)" }}>不自动提权 · 保留确认</div>
+            </div>
+            <button
+              className={`fluent-toggle ${appState?.mode === "ADVANCED" ? "checked" : ""}`}
+              aria-label="切换标准或高级模式"
+              onClick={() =>
+                handleSetMode(appState?.mode === "ADVANCED" ? "STANDARD" : "ADVANCED")
+              }
+            />
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content Workspace */}
+      <main className="main-area">
+        <header className="topbar">
+          <div className="topbar-title-group">
+            <h1>{pageTitle.title}</h1>
+            <p>{pageTitle.sub}</p>
+          </div>
+          <div className="topbar-actions">
+            <span className={`env-pill ${appState?.provider_mode === "windows_native" ? "native" : "sandbox"}`}>
+              ● {appState?.provider_mode === "windows_native" ? "Windows 11 原生后端" : "Sandbox 仿真模式 (Linux)"}
+            </span>
+            <div className="accent-dots" title="切换 Fluent 强调色">
+              {ACCENTS.map((a) => (
+                <button
+                  key={a.id}
+                  className={`accent-dot ${accent === a.id ? "selected" : ""}`}
+                  style={{ background: a.color }}
+                  title={a.label}
+                  onClick={() => setAccent(a.id)}
+                />
+              ))}
+            </div>
+            <button
+              className="btn"
+              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              title="切换浅色/深色主题"
+            >
+              {theme === "dark" ? <IconSun size={15} /> : <IconMoon size={15} />}
+              <span>{theme === "dark" ? "浅色" : "深色"}</span>
+            </button>
+          </div>
+        </header>
+
+        <div className="content-scroll">
+          {appState && activeView === "home" && (
+            <HomeDashboard
+              appState={appState}
+              overview={overview}
+              quickSettings={quickSettings}
+              onProposeChange={handleProposeChange}
+              onOpenUri={handleOpenUri}
+              onToggleFavorite={handleToggleFavorite}
+              onNavigate={setActiveView}
+              onOneClickReplace={handleOneClickReplace}
+              onCreateSnapshot={() =>
+                handleCreateSnapshot(
+                  `快速快照 ${new Date().toLocaleTimeString()}`,
+                  "从系统概览一键创建的配置快照"
+                )
+              }
+            />
+          )}
+
+          {appState && activeView === "cat:integration_center" && (
+            <IntegrationCenter
+              status={appState.integration_status}
+              details={allSettings.filter((d) => d.item.category === "integration_center")}
+              onOneClickReplace={handleOneClickReplace}
+              onProposeChange={handleProposeChange}
+              onOpenUri={handleOpenUri}
+              onToggleFavorite={handleToggleFavorite}
+            />
+          )}
+
+          {appState && activeView === "cat:advanced_management" && (
+            <AdvancedManagement
+              appMode={appState.mode}
+              overview={overview}
+              advanced={advanced}
+              policyDetails={allSettings.filter((d) => d.item.category === "advanced_management")}
+              onSwitchMode={handleSetMode}
+              onProposeChange={handleProposeChange}
+              onOpenUri={handleOpenUri}
+              onToggleFavorite={handleToggleFavorite}
+            />
+          )}
+
+          {appState && currentCategory && currentCategory !== "integration_center" && currentCategory !== "advanced_management" && (
+            <div className="settings-list">
+              {categorySettings.map((detail) => (
+                <SettingCard
+                  key={detail.item.id}
+                  detail={detail}
+                  onProposeChange={handleProposeChange}
+                  onOpenUri={handleOpenUri}
+                  onToggleFavorite={handleToggleFavorite}
+                />
+              ))}
+            </div>
+          )}
+
+          {appState && activeView === "search" && (
+            <GlobalSearchView
+              searchHistory={appState.search_history}
+              onNavigateCategory={(cat) => setActiveView(`cat:${cat}`)}
+            />
+          )}
+
+          {activeView === "snapshots" && (
+            <SnapshotsView
+              snapshots={snapshots}
+              activeDiff={activeDiff}
+              onCreateSnapshot={handleCreateSnapshot}
+              onDiffSnapshot={handleDiffSnapshot}
+              onPlanRestore={handlePlanRestore}
+            />
+          )}
+
+          {activeView === "audit" && <AuditLogView logs={auditLogs} />}
+        </div>
+      </main>
+
+      {pendingPlan && (
+        <SafetyWorkflowModal
+          plan={pendingPlan}
+          result={execResult}
+          executing={executing}
+          onConfirm={handleConfirmPlan}
+          onClose={() => {
+            setPendingPlan(null);
+            setExecResult(null);
+          }}
+        />
+      )}
+
+      <CommandPalette
+        open={paletteOpen}
+        searchHistory={appState?.search_history ?? []}
+        onClose={() => setPaletteOpen(false)}
+        onSelectCategory={(cat) => setActiveView(`cat:${cat}`)}
+      />
+
+      {toast && <div className="toast-banner">{toast}</div>}
+    </div>
+  );
+};

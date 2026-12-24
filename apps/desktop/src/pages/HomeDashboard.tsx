@@ -1,0 +1,164 @@
+import React from "react";
+import type {
+  AppStateSnapshot,
+  SettingCategory,
+  SettingDetail,
+  SettingValue,
+  SystemOverview,
+} from "../types";
+import { SettingCard } from "../components/SettingCard";
+
+interface Props {
+  appState: AppStateSnapshot;
+  overview: SystemOverview | null;
+  quickSettings: SettingDetail[];
+  onProposeChange: (settingId: string, value: SettingValue, simulateFailure?: boolean) => void;
+  onOpenUri: (uri: string) => void;
+  onToggleFavorite: (settingId: string) => void;
+  onNavigate: (view: string) => void;
+  onOneClickReplace: (enableAll: boolean) => void;
+  onCreateSnapshot: () => void;
+}
+
+export const HomeDashboard: React.FC<Props> = ({
+  appState,
+  overview,
+  quickSettings,
+  onProposeChange,
+  onOpenUri,
+  onToggleFavorite,
+  onNavigate,
+  onOneClickReplace,
+  onCreateSnapshot,
+}) => {
+  const integ = appState.integration_status;
+  const integrated = integ.win_i_hotkey_enabled && integ.protocol_registered;
+
+  return (
+    <div>
+      {/* Hero Banner */}
+      <div className="hero-banner">
+        <div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+            <span className="badge badge-native">Your Windows, Your Control.</span>
+            <span className="badge badge-managed">
+              {integrated ? "已启用一键替代 Win11 设置" : "未接管 Win+I（原生入口保持默认）"}
+            </span>
+          </div>
+          <h2>欢迎使用 New Settings</h2>
+          <p>
+            比 Windows 原生设置更容易找到功能，比传统优化软件更安全、透明、可恢复。
+            {overview
+              ? ` 当前主机：${overview.hostname} · ${overview.os_name} · ${overview.cpu_cores} 核处理器。`
+              : ""}
+          </p>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, flexShrink: 0 }}>
+          <button
+            className="btn btn-primary"
+            onClick={() => onOneClickReplace(!integrated)}
+          >
+            {integrated ? "一键还原 Win11 默认设置" : "一键替代 Win11 设置"}
+          </button>
+          <button className="btn" onClick={() => onNavigate("cat:integration_center")}>
+            进入替代集成中心 →
+          </button>
+        </div>
+      </div>
+
+      {/* Live Telemetry Metrics */}
+      {overview && (
+        <div className="stats-grid">
+          <div className="metric-card">
+            <div className="metric-label">处理器负载 (CPU)</div>
+            <div className="metric-value">{overview.cpu_usage_percent.toFixed(1)}%</div>
+            <div className="metric-sub">{overview.cpu_brand}</div>
+            <div className="progress-track">
+              <div className="progress-fill" style={{ width: `${Math.min(100, overview.cpu_usage_percent)}%` }} />
+            </div>
+          </div>
+
+          <div className="metric-card">
+            <div className="metric-label">内存使用 (RAM)</div>
+            <div className="metric-value">{overview.memory_usage_percent.toFixed(1)}%</div>
+            <div className="metric-sub">
+              {(overview.memory_used_mb / 1024).toFixed(1)} GB / {(overview.memory_total_mb / 1024).toFixed(1)} GB
+            </div>
+            <div className="progress-track">
+              <div className="progress-fill" style={{ width: `${Math.min(100, overview.memory_usage_percent)}%` }} />
+            </div>
+          </div>
+
+          <div className="metric-card">
+            <div className="metric-label">配置快照与恢复保护</div>
+            <div className="metric-value">{appState.snapshot_count} 份</div>
+            <div className="metric-sub">SHA-256 完整性校验已开启</div>
+            <div style={{ marginTop: 10 }}>
+              <button className="btn" style={{ padding: "4px 10px", fontSize: 12 }} onClick={onCreateSnapshot}>
+                立即创建基线快照
+              </button>
+            </div>
+          </div>
+
+          <div className="metric-card">
+            <div className="metric-label">安全与审计状态</div>
+            <div className="metric-value">{appState.audit_count} 条记录</div>
+            <div className="metric-sub">{overview.security_health.defender_status}</div>
+            <div style={{ marginTop: 10 }}>
+              <button className="btn" style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => onNavigate("audit")}>
+                查看完整审计日志 →
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Settings */}
+      <div className="section-header">
+        <h3>高频快捷开关（经过完整安全工作流与回读验证）</h3>
+        <button className="btn" onClick={() => onNavigate("search")}>
+          全局智能搜索 (Ctrl+K)
+        </button>
+      </div>
+      <div className="settings-list">
+        {quickSettings.map((detail) => (
+          <SettingCard
+            key={detail.item.id}
+            detail={detail}
+            onProposeChange={onProposeChange}
+            onOpenUri={onOpenUri}
+            onToggleFavorite={onToggleFavorite}
+          />
+        ))}
+      </div>
+
+      {/* Category Overview Cards */}
+      <div className="section-header">
+        <h3>全部 Windows 11 设置分类（诚实状态分布）</h3>
+      </div>
+      <div className="two-col-grid">
+        {appState.categories
+          .filter((c) => c.category !== "advanced_management" && c.category !== "integration_center")
+          .map((cat) => (
+            <button
+              key={cat.id}
+              className="metric-card"
+              style={{ textAlign: "left", cursor: "pointer" }}
+              onClick={() => onNavigate(`cat:${cat.category as SettingCategory}`)}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontWeight: 700, fontSize: 14.5 }}>{cat.title_zh}</span>
+                <span className="badge badge-native">{cat.native_count + cat.managed_count} 原生/受控</span>
+              </div>
+              <div style={{ fontSize: 12.5, color: "var(--text-secondary)", marginTop: 6 }}>
+                {cat.description_zh}
+              </div>
+              <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginTop: 8 }}>
+                共 {cat.total_count} 项 · {cat.uri_count} 项 URI 跳转 · {cat.read_only_count} 项只读
+              </div>
+            </button>
+          ))}
+      </div>
+    </div>
+  );
+};
