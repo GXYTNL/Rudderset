@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Bluetooth: PnP adapter power on/off via SetupAPI/CfgMgr, list paired/connected devices; pairing still uses system page
+- VPN: connect with optional username/password; create basic PPTP/L2TP/SSTP/IKEv2 entries via RasSetEntryPropertiesW
+- Default apps: Managed read-only AssocQueryString summary; changes remain system-page only (UserChoice protected)
+- Honest URI remainders reduced to 4 (Windows Hello, Family, Windows Backup, Voice Access)
+
+
 ## Unreleased — Rudderset upgrade
 
 - Product identity renamed to **Rudderset** (user-facing). Dual license MIT OR Apache-2.0 unchanged.

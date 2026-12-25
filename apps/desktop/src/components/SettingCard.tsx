@@ -54,6 +54,16 @@ function friendlyCurrent(detail: SettingDetail): string {
       ? "已连接 " + active.join("、") + " · 共 " + entries + " 条"
       : "未连接 · 共 " + entries + " 条";
   }
+  if (id === "devices.bluetooth_uri") {
+    const power = takeField(s, "power") ?? "unknown";
+    const devices = parsePipeList(takeField(s, "devices")).length;
+    const radio = takeField(s, "radio") ?? "";
+    return "电源 " + power + (radio ? " · " + radio : "") + " · 设备 " + devices;
+  }
+  if (id === "apps.default_apps_uri") {
+    const parts = parsePipeList(s.replace(/^defaults:\s*/, "").split(" ;")[0]);
+    return parts.length ? "已读取 " + parts.length + " 项关联" : s;
+  }
   if (id === "system.sound_endpoints") {
     const outs = parsePipeList(takeField(s, "out")).map((x) => x.replace(/\*$/, ""));
     const inns = parsePipeList(takeField(s, "in")).map((x) => x.replace(/\*$/, ""));
@@ -75,6 +85,11 @@ const EndpointPanel: React.FC<{
   const raw = detail.current_value.type === "string" ? detail.current_value.value : "";
   const [joinSsid, setJoinSsid] = useState("");
   const [joinPass, setJoinPass] = useState("");
+  const [vpnUser, setVpnUser] = useState("");
+  const [vpnPass, setVpnPass] = useState("");
+  const [vpnNewName, setVpnNewName] = useState("");
+  const [vpnNewServer, setVpnNewServer] = useState("");
+  const [vpnNewType, setVpnNewType] = useState("sstp");
 
   const send = (command: string) =>
     onProposeChange(id, { type: "string", value: command });
@@ -183,13 +198,159 @@ const EndpointPanel: React.FC<{
               {active.has(name) ? (
                 <button className="btn" onClick={() => send("hangup:" + name)}>断开</button>
               ) : (
-                <button className="btn btn-primary" onClick={() => send("connect:" + name)}>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => {
+                    if (vpnUser.trim() || vpnPass) {
+                      send(
+                        "connect_auth:" +
+                          name +
+                          String.fromCharCode(0x1f) +
+                          vpnUser.trim() +
+                          String.fromCharCode(0x1f) +
+                          vpnPass
+                      );
+                    } else {
+                      send("connect:" + name);
+                    }
+                  }}
+                >
                   连接
                 </button>
               )}
             </div>
           </div>
         ))}
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">连接凭据（可选）</div>
+          <div className="endpoint-join">
+            <input
+              className="input"
+              placeholder="用户名"
+              value={vpnUser}
+              onChange={(e) => setVpnUser(e.target.value)}
+            />
+            <input
+              className="input"
+              type="password"
+              placeholder="密码"
+              value={vpnPass}
+              onChange={(e) => setVpnPass(e.target.value)}
+            />
+          </div>
+          <div className="endpoint-hint">留空则使用已保存凭据；交互式弹窗仍请用系统 VPN 页</div>
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">新建 VPN（基础）</div>
+          <div className="endpoint-join">
+            <input
+              className="input"
+              placeholder="名称"
+              value={vpnNewName}
+              onChange={(e) => setVpnNewName(e.target.value)}
+            />
+            <input
+              className="input"
+              placeholder="服务器"
+              value={vpnNewServer}
+              onChange={(e) => setVpnNewServer(e.target.value)}
+            />
+            <select
+              className="input"
+              value={vpnNewType}
+              onChange={(e) => setVpnNewType(e.target.value)}
+            >
+              <option value="sstp">SSTP</option>
+              <option value="ikev2">IKEv2</option>
+              <option value="l2tp">L2TP</option>
+              <option value="pptp">PPTP</option>
+            </select>
+            <button
+              className="btn btn-primary"
+              disabled={!vpnNewName.trim() || !vpnNewServer.trim()}
+              onClick={() =>
+                send(
+                  "create:" +
+                    vpnNewName.trim() +
+                    String.fromCharCode(0x1f) +
+                    vpnNewServer.trim() +
+                    String.fromCharCode(0x1f) +
+                    vpnNewType
+                )
+              }
+            >
+              创建
+            </button>
+          </div>
+          <div className="endpoint-hint">证书/EAP/预共享密钥等复杂配置请用系统向导</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (id === "devices.bluetooth_uri") {
+    const power = takeField(raw, "power") ?? "unknown";
+    const radio = takeField(raw, "radio") ?? "";
+    const devices = parsePipeList(takeField(raw, "devices"));
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <span className="meta-chip">电源：{power}</span>
+          {radio ? <span className="meta-chip">{radio}</span> : null}
+          <button className="btn btn-primary" onClick={() => send("power:on")}>打开</button>
+          <button className="btn" onClick={() => send("power:off")}>关闭</button>
+          <button className="btn" onClick={() => send("refresh")}>刷新</button>
+          {detail.item.ms_settings_uri && (
+            <button className="btn" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>
+              配对 / 系统页 <IconExternal size={14} />
+            </button>
+          )}
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">已配对 / 已连接设备</div>
+          {devices.length === 0 ? (
+            <div className="endpoint-empty">暂无设备（新设备请用系统蓝牙页配对）</div>
+          ) : (
+            devices.map((d) => (
+              <div className="endpoint-row" key={d}>
+                <span>
+                  {d.replace(/\[connected\*\]$/, "").replace(/\[paired\]$/, "").replace(/\*$/, "")}
+                  {d.includes("connected") ? <span className="meta-chip">已连接</span> : null}
+                  {d.includes("[paired]") ? <span className="meta-chip">已配对</span> : null}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+        <div className="endpoint-hint">电源开关通过启用/禁用蓝牙适配器设备节点实现，可能需要管理员权限</div>
+      </div>
+    );
+  }
+
+  if (id === "apps.default_apps_uri") {
+    const blob = raw.replace(/^defaults:\s*/, "");
+    const main = blob.split(" ;")[0] ?? blob;
+    const parts = parsePipeList(main);
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <button className="btn" onClick={() => send("refresh")}>刷新关联</button>
+          {detail.item.ms_settings_uri && (
+            <button className="btn btn-primary" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>
+              更改默认应用 <IconExternal size={14} />
+            </button>
+          )}
+        </div>
+        {parts.length === 0 ? (
+          <div className="endpoint-empty">未能读取关联</div>
+        ) : (
+          parts.map((p) => (
+            <div className="endpoint-row" key={p}>
+              <span>{p.replace(/=/g, " → ")}</span>
+            </div>
+          ))
+        )}
+        <div className="endpoint-hint">UserChoice 受系统保护，应用内只读展示，拒绝伪造写入</div>
       </div>
     );
   }
@@ -276,6 +437,8 @@ const ENDPOINT_IDS = new Set([
   "network.vpn_uri",
   "system.sound_endpoints",
   "devices.printers_uri",
+  "devices.bluetooth_uri",
+  "apps.default_apps_uri",
 ]);
 
 export const SettingCard: React.FC<Props> = ({

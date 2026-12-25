@@ -1000,6 +1000,14 @@ html, body, #root {
   color: var(--text-muted);
   padding: 4px 0;
 }
+
+.endpoint-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
 .endpoint-join {
   display: flex;
   flex-wrap: wrap;

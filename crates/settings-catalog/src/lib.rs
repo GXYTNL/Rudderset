@@ -648,17 +648,17 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "devices.bluetooth_uri",
             "蓝牙设备配对与管理",
             "Bluetooth Devices",
-            "打开 Windows 原生蓝牙配对、音频连接与设备管理页面",
+            "应用内开关蓝牙适配器电源、枚举已配对设备；新设备配对打开系统蓝牙页",
             BluetoothAndDevices, "蓝牙", "Bluetooth",
         )
         .pinyin("lanya shebei peidui", "lysb")
         .aliases(&["蓝牙", "连耳机", "bluetooth"])
         .uri("ms-settings:bluetooth")
-        .status(Managed).risk(Low).perm(User)
-        .control(SettingControl::Toggle, SettingValue::Bool(true))
-        .hint(r"BluetoothFindFirstRadio / BluetoothEnableDiscovery / BluetoothEnableIncomingConnections")
-        .note("应用内切换可发现/可连接并校验 API 返回值与状态；非完整无线电电源开关，配对仍用系统页")
-        .source_hint("Bluetooth radio API")
+        .status(Managed).risk(Medium).perm(Admin)
+        .control(SettingControl::Action { action_label: "刷新蓝牙状态".into() }, SettingValue::String("idle".into()))
+        .hint(r"SetupDiGetClassDevs(GUID_DEVCLASS_BLUETOOTH)+CM_Enable/Disable_DevNode; BluetoothFindFirstDevice")
+        .note("应用内通过 PnP 启用/禁用蓝牙适配器实现电源开关，并列出已配对/已连接设备；新设备配对与高级选项仍用系统页")
+        .source_hint("Bluetooth PnP + device enumeration")
         .build(),
 
         ItemBuilder::new(
@@ -792,16 +792,17 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "apps.default_apps_uri",
             "默认应用与文件关联",
             "Default Apps",
-            "打开 Windows 原生默认浏览器、媒体播放器与文件扩展名关联设置",
+            "应用内只读展示常见协议/扩展的当前默认应用；更改因 UserChoice 保护仍打开系统页",
             Apps, "默认应用", "Default Apps",
         )
         .pinyin("moren yingyong wenjian guanlian", "mryy")
         .aliases(&["默认浏览器", "默认软件", "default apps"])
         .uri("ms-settings:defaultapps")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:defaultapps")
-        .note("默认应用 UserChoice 哈希受系统保护，应用内无法安全伪造；保持跳转系统设置")
+        .status(Managed).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::Action { action_label: "刷新默认关联".into() }, SettingValue::String("idle".into()))
+        .hint(r"AssocQueryStringW(ASSOCSTR_FRIENDLYAPPNAME); 更改 -> ms-settings:defaultapps")
+        .note("只读枚举 http/https/html/pdf/mp4/mp3/mailto 等关联；UserChoice 哈希受保护，拒绝伪造写入")
+        .source_hint("AssocQueryString 只读")
         .build(),
 
         ItemBuilder::new(
@@ -2613,6 +2614,7 @@ mod tests {
             "devices.printers_add_by_ip",
             "network.adapter_advanced",
             "apps.installed_apps_uri",
+            "apps.default_apps_uri",
             "system.storage_spaces",
             "devices.bluetooth_uri",
             "devices.printers_uri",
@@ -2631,7 +2633,6 @@ mod tests {
         let spaces = catalog.get("system.storage_spaces").unwrap();
         assert_eq!(spaces.status, Managed);
         let stay_uri = [
-            "apps.default_apps_uri",
             "accounts.signin_options_uri",
             "accounts.family_uri",
             "accounts.windows_backup_uri",
@@ -2642,6 +2643,9 @@ mod tests {
             assert_eq!(item.status, Uri, "{} must stay Uri", id);
             assert!(matches!(item.control, SettingControl::UriLink), "{} must be UriLink", id);
         }
+        let default_apps = catalog.get("apps.default_apps_uri").unwrap();
+        assert_eq!(default_apps.status, Managed, "default apps should be Managed read-only associations");
+        assert!(!matches!(default_apps.control, SettingControl::UriLink));
         let summaries = catalog.category_summaries();
         let totals = summaries.iter().fold((0, 0, 0, 0, 0, 0), |acc, s| {
             (
@@ -2653,7 +2657,7 @@ mod tests {
                 acc.5 + s.unsupported_count,
             )
         });
-        assert_eq!(totals.2, 5, "expected exactly 5 honest URI remainders, got {}", totals.2);
+        assert_eq!(totals.2, 4, "expected exactly 4 honest URI remainders, got {}", totals.2);
         assert_eq!(totals.4, 0, "storage spaces should no longer be Planned");
     }
 }

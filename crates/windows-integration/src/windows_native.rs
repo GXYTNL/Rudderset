@@ -535,7 +535,10 @@ impl SystemProvider for WindowsNativeProvider {
             "system.display_uri" => SettingValue::String(format!("{} | {}", Self::current_display_mode(), crate::windows_endpoints::display_topology_summary())),
             "system.sound_uri" => SettingValue::Int(Self::master_volume_percent()),
             "devices.bluetooth_uri" => {
-                SettingValue::Bool(crate::windows_endpoints::bluetooth_radio_present())
+                SettingValue::String(crate::windows_endpoints::bluetooth_summary())
+            }
+            "apps.default_apps_uri" => {
+                SettingValue::String(crate::windows_endpoints::default_apps_summary())
             }
             "devices.printers_uri" => SettingValue::String(crate::windows_endpoints::printers_summary()),
             "network.wifi_uri" => {
@@ -986,8 +989,14 @@ impl SystemProvider for WindowsNativeProvider {
             ("system.sound_uri", SettingValue::Int(v)) => {
                 Self::set_master_volume_percent(*v)?;
             }
+            ("devices.bluetooth_uri", SettingValue::String(cmd)) => {
+                crate::windows_endpoints::apply_bluetooth_command(cmd)?;
+            }
             ("devices.bluetooth_uri", SettingValue::Bool(on)) => {
                 crate::windows_endpoints::apply_bluetooth_toggle(*on)?;
+            }
+            ("apps.default_apps_uri", SettingValue::String(cmd)) => {
+                crate::windows_endpoints::apply_default_apps_command(cmd)?;
             }
             ("devices.printers_uri", SettingValue::String(cmd)) => {
                 crate::windows_endpoints::apply_printer_command(cmd)?;

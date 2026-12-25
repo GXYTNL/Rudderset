@@ -564,7 +564,7 @@ pub fn vpn_summary() -> String {
     }
 }
 
-fn vpn_connect(entry: &str) -> Result<(), DomainError> {
+fn vpn_connect(entry: &str, username: Option<&str>, password: Option<&str>) -> Result<(), DomainError> {
     use windows_sys::Win32::NetworkManagement::Rras::{
         RasDialW, RasGetEntryDialParamsW, RASDIALPARAMSW,
     };
@@ -579,8 +579,15 @@ fn vpn_connect(entry: &str) -> Result<(), DomainError> {
         let mut password_saved: BOOL = 0;
         let e = RasGetEntryDialParamsW(ptr::null(), &mut params, &mut password_saved);
         if e != 0 {
-            // Still try dial with just the entry name — credentials may be stored elsewhere.
             copy_to_fixed(&mut params.szEntryName, entry);
+        }
+        if let Some(user) = username {
+            if !user.is_empty() {
+                copy_to_fixed(&mut params.szUserName, user);
+            }
+        }
+        if let Some(pass) = password {
+            copy_to_fixed(&mut params.szPassword, pass);
         }
         let mut conn: windows_sys::Win32::NetworkManagement::Rras::HRASCONN = ptr::null_mut();
         let e = RasDialW(
@@ -591,9 +598,10 @@ fn vpn_connect(entry: &str) -> Result<(), DomainError> {
             ptr::null(),
             &mut conn,
         );
+        params.szPassword.fill(0);
         if e != 0 {
             return Err(DomainError::ProviderError(format!(
-                "RasDialW 失败 code={}（条目 '{}'）。若需交互式凭据，请用系统 VPN 页",
+                "RasDialW 失败 code={}（条目 '{}'）。可在应用内填写用户名/密码后重试；交互式凭据对话框仍请用系统 VPN 页",
                 e, entry
             )));
         }
@@ -630,14 +638,11 @@ fn vpn_hangup(entry: Option<&str>) -> Result<(), DomainError> {
                 e
             )));
         }
+        let want = entry.map(|s| s.trim()).filter(|s| !s.is_empty());
         let mut hung = 0u32;
         for i in 0..ccount as usize {
             let name = from_wide(&conns[i].szEntryName);
-            let matched = match entry {
-                None | Some("") => true,
-                Some(want) => name.eq_ignore_ascii_case(want.trim()),
-            };
-            if matched {
+            if want.map(|w| w == name).unwrap_or(true) {
                 let he = RasHangUpW(conns[i].hrasconn);
                 if he != 0 {
                     return Err(DomainError::ProviderError(format!(
@@ -649,9 +654,66 @@ fn vpn_hangup(entry: Option<&str>) -> Result<(), DomainError> {
             }
         }
         if hung == 0 {
-            return Err(DomainError::ValidationFailed(format!(
+            return Err(DomainError::ProviderError(format!(
                 "未找到要断开的 VPN 连接 '{}'",
-                entry.unwrap_or("")
+                want.unwrap_or("(any)")
+            )));
+        }
+        Ok(())
+    }
+}
+
+fn vpn_create_entry(name: &str, server: &str, kind: &str) -> Result<(), DomainError> {
+    use windows_sys::Win32::NetworkManagement::Rras::{
+        RasSetEntryPropertiesW, ET_Optional, RASET_Vpn, RASFP_Ppp, RASNP_Ip, RASNP_Ipv6,
+        RASEO_RemoteDefaultGateway, RASEO_RequireMsCHAP2, RASEO_ShowDialingProgress,
+        VS_Ikev2Only, VS_L2tpOnly, VS_PptpOnly, VS_SstpOnly, RASENTRYW,
+    };
+    let name = name.trim();
+    let server = server.trim();
+    if name.is_empty() || server.is_empty() {
+        return Err(DomainError::ValidationFailed(
+            "新建 VPN 需要非空的名称与服务器地址".into(),
+        ));
+    }
+    let strategy = match kind.trim().to_ascii_lowercase().as_str() {
+        "pptp" => VS_PptpOnly,
+        "l2tp" => VS_L2tpOnly,
+        "sstp" => VS_SstpOnly,
+        "ikev2" | "ike" => VS_Ikev2Only,
+        "" => VS_SstpOnly,
+        other => {
+            return Err(DomainError::ValidationFailed(format!(
+                "未知 VPN 类型 '{}'（支持 pptp/l2tp/sstp/ikev2）",
+                other
+            )));
+        }
+    };
+    unsafe {
+        let mut entry: RASENTRYW = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<RASENTRYW>() as u32;
+        entry.dwType = RASET_Vpn;
+        entry.dwfOptions =
+            RASEO_RemoteDefaultGateway | RASEO_RequireMsCHAP2 | RASEO_ShowDialingProgress;
+        entry.dwfNetProtocols = RASNP_Ip | RASNP_Ipv6;
+        entry.dwFramingProtocol = RASFP_Ppp;
+        entry.dwEncryptionType = ET_Optional;
+        entry.dwVpnStrategy = strategy;
+        copy_to_fixed(&mut entry.szLocalPhoneNumber, server);
+        copy_to_fixed(&mut entry.szDeviceType, "vpn");
+        let name_w = wide(name);
+        let e = RasSetEntryPropertiesW(
+            ptr::null(),
+            name_w.as_ptr(),
+            &entry,
+            entry.dwSize,
+            ptr::null(),
+            0,
+        );
+        if e != 0 {
+            return Err(DomainError::ProviderError(format!(
+                "RasSetEntryPropertiesW 失败 code={}（名称 '{}'）。复杂认证/证书 VPN 请用系统向导",
+                e, name
             )));
         }
         Ok(())
@@ -669,55 +731,148 @@ pub fn apply_vpn_command(cmd: &str) -> Result<(), DomainError> {
     if let Some(name) = c.strip_prefix("hangup:") {
         return vpn_hangup(Some(name));
     }
+    if let Some(rest) = c.strip_prefix("connect_auth:") {
+        let parts: Vec<&str> = rest.split('\u{1f}').collect();
+        if parts.len() < 3 {
+            return Err(DomainError::ValidationFailed(
+                "connect_auth 格式为 connect_auth:名称<US>用户名<US>密码".into(),
+            ));
+        }
+        return vpn_connect(parts[0], Some(parts[1]), Some(parts[2]));
+    }
+    if let Some(rest) = c.strip_prefix("create:") {
+        let parts: Vec<&str> = rest.split('\u{1f}').collect();
+        if parts.len() < 2 {
+            return Err(DomainError::ValidationFailed(
+                "create 格式为 create:名称<US>服务器<US>类型(pptp|l2tp|sstp|ikev2)".into(),
+            ));
+        }
+        let kind = parts.get(2).copied().unwrap_or("sstp");
+        return vpn_create_entry(parts[0], parts[1], kind);
+    }
     if let Some(name) = c.strip_prefix("connect:") {
-        return vpn_connect(name);
+        return vpn_connect(name, None, None);
     }
     Err(DomainError::ValidationFailed(format!(
-        "未知 VPN 命令 '{}'",
+        "未知 VPN 命令 '{}'（支持 connect: / connect_auth: / create: / hangup: / disconnect）",
         c
     )))
 }
 
 // -------------------- Bluetooth --------------------
 
-pub fn bluetooth_summary() -> String {
+fn bluetooth_list_devices() -> Vec<String> {
     use windows_sys::Win32::Devices::Bluetooth::{
-        BluetoothFindFirstRadio, BluetoothFindRadioClose, BluetoothGetRadioInfo,
-        BluetoothIsConnectable, BluetoothIsDiscoverable, BLUETOOTH_FIND_RADIO_PARAMS,
-        BLUETOOTH_RADIO_INFO,
+        BluetoothFindDeviceClose, BluetoothFindFirstDevice, BluetoothFindNextDevice,
+        BLUETOOTH_DEVICE_INFO, BLUETOOTH_DEVICE_SEARCH_PARAMS,
     };
+    let mut out = Vec::new();
     unsafe {
-        let params = BLUETOOTH_FIND_RADIO_PARAMS {
-            dwSize: std::mem::size_of::<BLUETOOTH_FIND_RADIO_PARAMS>() as u32,
-        };
-        let mut radio: HANDLE = ptr::null_mut();
-        let find = BluetoothFindFirstRadio(&params, &mut radio);
-        if find.is_null() || radio.is_null() {
-            return "bluetooth: no_radio".into();
+        let mut search: BLUETOOTH_DEVICE_SEARCH_PARAMS = std::mem::zeroed();
+        search.dwSize = std::mem::size_of::<BLUETOOTH_DEVICE_SEARCH_PARAMS>() as u32;
+        search.fReturnAuthenticated = 1;
+        search.fReturnRemembered = 1;
+        search.fReturnUnknown = 0;
+        search.fReturnConnected = 1;
+        search.fIssueInquiry = 0;
+        search.cTimeoutMultiplier = 0;
+        search.hRadio = ptr::null_mut();
+        let mut info: BLUETOOTH_DEVICE_INFO = std::mem::zeroed();
+        info.dwSize = std::mem::size_of::<BLUETOOTH_DEVICE_INFO>() as u32;
+        let find = BluetoothFindFirstDevice(&search, &mut info);
+        if find.is_null() {
+            return out;
         }
-        let mut info: BLUETOOTH_RADIO_INFO = std::mem::zeroed();
-        info.dwSize = std::mem::size_of::<BLUETOOTH_RADIO_INFO>() as u32;
-        let g = BluetoothGetRadioInfo(radio, &mut info);
-        let name = if g == 0 {
-            from_wide(&info.szName)
-        } else {
-            "radio".into()
-        };
-        let connectable = BluetoothIsConnectable(radio) != 0;
-        let discoverable = BluetoothIsDiscoverable(radio) != 0;
-        BluetoothFindRadioClose(find);
-        format!(
-            "bluetooth: radio_present name={} connectable={} discoverable={} (not full radio power / pairing)",
-            name, connectable, discoverable
-        )
+        loop {
+            let name = from_wide(&info.szName);
+            if !name.is_empty() {
+                let tag = if info.fConnected != 0 {
+                    format!("{}[connected*]", name)
+                } else if info.fAuthenticated != 0 || info.fRemembered != 0 {
+                    format!("{}[paired]", name)
+                } else {
+                    name
+                };
+                out.push(tag);
+            }
+            info = std::mem::zeroed();
+            info.dwSize = std::mem::size_of::<BLUETOOTH_DEVICE_INFO>() as u32;
+            if BluetoothFindNextDevice(find, &mut info) == 0 {
+                break;
+            }
+        }
+        BluetoothFindDeviceClose(find);
     }
+    out
 }
 
-pub fn bluetooth_radio_present() -> bool {
-    !bluetooth_summary().contains("no_radio")
+fn bluetooth_pnp_adapters() -> Vec<(u32, String, bool)> {
+    use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
+        CM_Get_DevNode_Status, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo,
+        SetupDiGetClassDevsW, SetupDiGetDeviceRegistryPropertyW, CM_PROB_DISABLED, CR_SUCCESS,
+        DIGCF_PRESENT, GUID_DEVCLASS_BLUETOOTH, SPDRP_DEVICEDESC, SPDRP_FRIENDLYNAME,
+        SP_DEVINFO_DATA,
+    };
+    let mut adapters = Vec::new();
+    unsafe {
+        let set = SetupDiGetClassDevsW(
+            &GUID_DEVCLASS_BLUETOOTH,
+            ptr::null(),
+            ptr::null_mut(),
+            DIGCF_PRESENT,
+        );
+        // HDEVINFO is isize in windows-sys 0.59; invalid is -1
+        if set == -1 || set == 0 {
+            return adapters;
+        }
+        let mut index = 0u32;
+        loop {
+            let mut data: SP_DEVINFO_DATA = std::mem::zeroed();
+            data.cbSize = std::mem::size_of::<SP_DEVINFO_DATA>() as u32;
+            if SetupDiEnumDeviceInfo(set, index, &mut data) == 0 {
+                break;
+            }
+            index += 1;
+            let mut name_buf = vec![0u16; 512];
+            let mut reg_type = 0u32;
+            let mut required = 0u32;
+            let mut ok = SetupDiGetDeviceRegistryPropertyW(
+                set,
+                &data,
+                SPDRP_FRIENDLYNAME,
+                &mut reg_type,
+                name_buf.as_mut_ptr() as *mut u8,
+                (name_buf.len() * 2) as u32,
+                &mut required,
+            );
+            if ok == 0 {
+                ok = SetupDiGetDeviceRegistryPropertyW(
+                    set,
+                    &data,
+                    SPDRP_DEVICEDESC,
+                    &mut reg_type,
+                    name_buf.as_mut_ptr() as *mut u8,
+                    (name_buf.len() * 2) as u32,
+                    &mut required,
+                );
+            }
+            let name = if ok != 0 {
+                from_wide(&name_buf)
+            } else {
+                format!("bt-{}", data.DevInst)
+            };
+            let mut status = 0u32;
+            let mut problem = 0u32;
+            let cr = CM_Get_DevNode_Status(&mut status, &mut problem, data.DevInst, 0);
+            let is_disabled = cr == CR_SUCCESS && problem == CM_PROB_DISABLED;
+            adapters.push((data.DevInst, name, !is_disabled));
+        }
+        SetupDiDestroyDeviceInfoList(set);
+    }
+    adapters
 }
 
-pub fn apply_bluetooth_toggle(enable: bool) -> Result<(), DomainError> {
+fn apply_bluetooth_discovery_toggle(enable: bool) -> Result<(), DomainError> {
     use windows_sys::Win32::Devices::Bluetooth::{
         BluetoothEnableDiscovery, BluetoothEnableIncomingConnections, BluetoothFindFirstRadio,
         BluetoothFindRadioClose, BluetoothIsConnectable, BluetoothIsDiscoverable,
@@ -740,27 +895,242 @@ pub fn apply_bluetooth_toggle(enable: bool) -> Result<(), DomainError> {
         let connectable = BluetoothIsConnectable(radio) != 0;
         let discoverable = BluetoothIsDiscoverable(radio) != 0;
         BluetoothFindRadioClose(find);
-
         if ok_in == 0 || ok_disc == 0 {
             return Err(DomainError::ProviderError(format!(
-                "蓝牙可发现/可连接切换 API 返回失败 (incoming={}, discovery={})。这不是完整无线电电源开关，配对请用系统页",
+                "蓝牙可发现/可连接切换 API 返回失败 (incoming={}, discovery={})",
                 ok_in, ok_disc
             )));
         }
         if enable && (!connectable || !discoverable) {
             return Err(DomainError::ProviderError(format!(
-                "蓝牙 API 调用成功但状态未变为可连接/可发现 (connectable={connectable}, discoverable={discoverable})。完整电源/配对仍需系统蓝牙页"
+                "蓝牙 API 调用成功但状态未变为可连接/可发现 (connectable={connectable}, discoverable={discoverable})"
             )));
         }
         if !enable && (connectable || discoverable) {
             return Err(DomainError::ProviderError(format!(
-                "蓝牙 API 调用成功但状态仍为可连接/可发现 (connectable={connectable}, discoverable={discoverable})。完整关闭无线电请用系统蓝牙页"
+                "蓝牙 API 调用成功但状态仍为可连接/可发现 (connectable={connectable}, discoverable={discoverable})"
             )));
         }
         Ok(())
     }
 }
 
+fn bluetooth_set_pnp_power(enable: bool) -> Result<(), DomainError> {
+    use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
+        CM_Disable_DevNode, CM_Enable_DevNode, CM_DISABLE_PERSIST, CR_SUCCESS,
+    };
+    let adapters = bluetooth_pnp_adapters();
+    if adapters.is_empty() {
+        return apply_bluetooth_discovery_toggle(enable);
+    }
+    let mut changed = 0u32;
+    let mut last_err = 0u32;
+    for (devinst, _name, currently_enabled) in &adapters {
+        if enable == *currently_enabled {
+            continue;
+        }
+        let cr = unsafe {
+            if enable {
+                CM_Enable_DevNode(*devinst, 0)
+            } else {
+                CM_Disable_DevNode(*devinst, CM_DISABLE_PERSIST)
+            }
+        };
+        if cr != CR_SUCCESS {
+            last_err = cr;
+        } else {
+            changed += 1;
+        }
+    }
+    if changed == 0 && last_err != 0 {
+        return Err(DomainError::ProviderError(format!(
+            "蓝牙 PnP 电源切换失败 CONFIGRET={}（可能需要管理员权限）。配对仍请用系统蓝牙页",
+            last_err
+        )));
+    }
+    if changed == 0 {
+        return Ok(());
+    }
+    let after = bluetooth_pnp_adapters();
+    let any_on = after.iter().any(|(_, _, on)| *on);
+    if enable && !any_on {
+        return Err(DomainError::ProviderError(
+            "已请求启用蓝牙适配器，但设备节点仍显示禁用。请确认权限或使用系统蓝牙页".into(),
+        ));
+    }
+    if !enable && any_on {
+        return Err(DomainError::ProviderError(
+            "已请求禁用蓝牙适配器，但仍有设备节点处于启用。请确认权限或使用系统蓝牙页".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub fn bluetooth_summary() -> String {
+    use windows_sys::Win32::Devices::Bluetooth::{
+        BluetoothFindFirstRadio, BluetoothFindRadioClose, BluetoothGetRadioInfo,
+        BluetoothIsConnectable, BluetoothIsDiscoverable, BLUETOOTH_FIND_RADIO_PARAMS,
+        BLUETOOTH_RADIO_INFO,
+    };
+    let adapters = bluetooth_pnp_adapters();
+    let any_enabled = adapters.iter().any(|(_, _, on)| *on);
+    let devices = bluetooth_list_devices();
+    let devices_field = if devices.is_empty() {
+        "(none)".to_string()
+    } else {
+        devices.join("||")
+    };
+
+    unsafe {
+        let params = BLUETOOTH_FIND_RADIO_PARAMS {
+            dwSize: std::mem::size_of::<BLUETOOTH_FIND_RADIO_PARAMS>() as u32,
+        };
+        let mut radio: HANDLE = ptr::null_mut();
+        let find = BluetoothFindFirstRadio(&params, &mut radio);
+        if !find.is_null() && !radio.is_null() {
+            let mut info: BLUETOOTH_RADIO_INFO = std::mem::zeroed();
+            info.dwSize = std::mem::size_of::<BLUETOOTH_RADIO_INFO>() as u32;
+            let g = BluetoothGetRadioInfo(radio, &mut info);
+            let name = if g == 0 {
+                from_wide(&info.szName)
+            } else {
+                adapters
+                    .first()
+                    .map(|(_, n, _)| n.clone())
+                    .unwrap_or_else(|| "radio".into())
+            };
+            let connectable = BluetoothIsConnectable(radio) != 0;
+            let discoverable = BluetoothIsDiscoverable(radio) != 0;
+            BluetoothFindRadioClose(find);
+            return format!(
+                "bluetooth: power=on radio={} connectable={} discoverable={} devices={} ; note=pairing_via_system",
+                name, connectable, discoverable, devices_field
+            );
+        }
+    }
+
+    if !adapters.is_empty() && !any_enabled {
+        let name = adapters
+            .first()
+            .map(|(_, n, _)| n.clone())
+            .unwrap_or_else(|| "adapter".into());
+        return format!(
+            "bluetooth: power=off radio={} connectable=false discoverable=false devices={} ; note=pairing_via_system",
+            name, devices_field
+        );
+    }
+    if adapters.is_empty() {
+        return "bluetooth: power=unknown radio=(none) connectable=false discoverable=false devices=(none) ; note=no_adapter".into();
+    }
+    format!(
+        "bluetooth: power=unknown radio={} connectable=false discoverable=false devices={} ; note=pairing_via_system",
+        adapters.first().map(|(_, n, _)| n.as_str()).unwrap_or("adapter"),
+        devices_field
+    )
+}
+
+#[allow(dead_code)]
+pub fn bluetooth_radio_powered() -> bool {
+    bluetooth_summary().contains("power=on")
+}
+
+pub fn apply_bluetooth_command(cmd: &str) -> Result<(), DomainError> {
+    let c = cmd.trim();
+    if c.is_empty() || c.eq_ignore_ascii_case("refresh") || c.eq_ignore_ascii_case("idle") {
+        return Ok(());
+    }
+    if c.eq_ignore_ascii_case("power:on") || c.eq_ignore_ascii_case("on") {
+        return bluetooth_set_pnp_power(true);
+    }
+    if c.eq_ignore_ascii_case("power:off") || c.eq_ignore_ascii_case("off") {
+        return bluetooth_set_pnp_power(false);
+    }
+    if let Some(rest) = c.strip_prefix("discovery:") {
+        let on = rest.eq_ignore_ascii_case("on") || rest == "1" || rest.eq_ignore_ascii_case("true");
+        let off = rest.eq_ignore_ascii_case("off") || rest == "0" || rest.eq_ignore_ascii_case("false");
+        if on {
+            return apply_bluetooth_discovery_toggle(true);
+        }
+        if off {
+            return apply_bluetooth_discovery_toggle(false);
+        }
+    }
+    Err(DomainError::ValidationFailed(format!(
+        "未知蓝牙命令 '{}'（支持 power:on / power:off / discovery:on|off / refresh）。配对请用系统蓝牙页",
+        c
+    )))
+}
+
+/// Backward-compatible toggle used by older Bool control paths.
+pub fn apply_bluetooth_toggle(enable: bool) -> Result<(), DomainError> {
+    bluetooth_set_pnp_power(enable)
+}
+
+pub fn default_apps_summary() -> String {
+    use windows_sys::Win32::UI::Shell::{
+        AssocQueryStringW, ASSOCF_NONE, ASSOCSTR_FRIENDLYAPPNAME,
+    };
+    const ASSOCS: &[(&str, &str)] = &[
+        ("http", "浏览器(http)"),
+        ("https", "浏览器(https)"),
+        (".html", "HTML"),
+        (".pdf", "PDF"),
+        (".mp4", "视频(mp4)"),
+        (".mp3", "音频(mp3)"),
+        ("mailto", "邮件"),
+    ];
+    let mut parts = Vec::new();
+    for (assoc, label) in ASSOCS {
+        let wassoc = wide(assoc);
+        let mut needed: u32 = 0;
+        unsafe {
+            let hr = AssocQueryStringW(
+                ASSOCF_NONE,
+                ASSOCSTR_FRIENDLYAPPNAME,
+                wassoc.as_ptr(),
+                ptr::null(),
+                ptr::null_mut(),
+                &mut needed,
+            );
+            // S_FALSE (1) often means buffer too small — still gives size
+            let _ = hr;
+            if needed == 0 {
+                parts.push(format!("{}=未知", label));
+                continue;
+            }
+            let mut buf = vec![0u16; needed as usize];
+            let hr2 = AssocQueryStringW(
+                ASSOCF_NONE,
+                ASSOCSTR_FRIENDLYAPPNAME,
+                wassoc.as_ptr(),
+                ptr::null(),
+                buf.as_mut_ptr(),
+                &mut needed,
+            );
+            if hr2 < 0 {
+                parts.push(format!("{}=未知", label));
+            } else {
+                parts.push(format!("{}={}", label, from_wide(&buf)));
+            }
+        }
+    }
+    format!(
+        "defaults: {} ; note=UserChoice_protected_change_via_system",
+        parts.join("||")
+    )
+}
+
+pub fn apply_default_apps_command(cmd: &str) -> Result<(), DomainError> {
+    let c = cmd.trim();
+    if c.is_empty() || c.eq_ignore_ascii_case("refresh") || c.eq_ignore_ascii_case("idle") {
+        return Ok(());
+    }
+    Err(DomainError::ValidationFailed(
+        "默认应用关联受 UserChoice 保护，应用内仅支持只读刷新；更改请打开系统默认应用页".into(),
+    ))
+}
+
+// -------------------- Audio devices --------------------
 // -------------------- Audio devices --------------------
 
 pub fn audio_devices_summary() -> String {
