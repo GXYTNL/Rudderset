@@ -1383,6 +1383,67 @@ mod tests {
             &SettingValue::Bool(false),
         );
         assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "personalization.wallpaper_fit",
+            &SettingValue::String("fill".into()),
+            &SettingValue::String("fit".into()),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "personalization.auto_accent_color",
+            &SettingValue::Bool(false),
+            &SettingValue::Bool(true),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "system.notifications_sound",
+            &SettingValue::Bool(true),
+            &SettingValue::Bool(false),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "system.virtual_desktop_taskbar",
+            &SettingValue::String("current".into()),
+            &SettingValue::String("all".into()),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "system.virtual_desktop_alttab",
+            &SettingValue::String("current".into()),
+            &SettingValue::String("all".into()),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "devices.mouse_pointer_trails",
+            &SettingValue::String("off".into()),
+            &SettingValue::String("long".into()),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "devices.mouse_hide_while_typing",
+            &SettingValue::Bool(false),
+            &SettingValue::Bool(true),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "devices.mouse_pointer_sonar",
+            &SettingValue::Bool(false),
+            &SettingValue::Bool(true),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "system.battery_percentage",
+            &SettingValue::Bool(false),
+            &SettingValue::Bool(true),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "apps.default_terminal",
+            &SettingValue::String("auto".into()),
+            &SettingValue::String("windows_terminal".into()),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+
 
     }
 

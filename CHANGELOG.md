@@ -1,3 +1,23 @@
+## Unreleased — local upgrade (battery % + mouse trails/sonar/vanish + auto accent + wallpaper fit + notif sound + virtual desktops + default terminal, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +10 Native** (total **262**): Native **174** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `system.battery_percentage` — IsBatteryPercentageEnabled, readback
+  - `devices.mouse_pointer_trails` — MouseTrails + SPI_SETMOUSETRAILS (off/short/long), readback
+  - `devices.mouse_hide_while_typing` — MouseVanish + SPI_SETMOUSEVANISH, readback
+  - `devices.mouse_pointer_sonar` — SPI_GET/SETMOUSESONAR (no UserPreferencesMask bit edits), readback
+  - `personalization.auto_accent_color` — AutoColorization, readback
+  - `personalization.wallpaper_fit` — WallpaperStyle + TileWallpaper (fill/fit/stretch/tile/center/span) + SPI refresh, readback; path setter no longer forces Fill
+  - `system.notifications_sound` — NOC_GLOBAL_SETTING_ALLOW_NOTIFICATION_SOUND, readback (lock-screen toasts already system.notifications_settings)
+  - `system.virtual_desktop_taskbar` — VirtualDesktopTaskbarFilter (all/current), readback
+  - `system.virtual_desktop_alttab` — VirtualDesktopAltTabFilter (all/current), readback
+  - `apps.default_terminal` — Console/%Startup DelegationConsole/DelegationTerminal GUIDs, readback
+- History: PreviousValue restore for all new Native items.
+- Placement: Power & Battery; Mouse; Colors; Background; Notifications; Multitasking; Advanced app settings.
+- Skipped this round (honesty): time zone / DST (Admin + incomplete TZ list UX); Start recently added apps (unstable user/policy key); country/region GeoID beyond existing LocaleName (time.region_uri); touchpad taps/scroll (already devices.touchpad_uri); Explorer preview pane.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (taskbar multi-monitor/show-desktop + explorer checkboxes + mouse/cursor + snap natives, 2026-12-25 Asia/Shanghai)
 
 - **Catalog +9 Native** (total **252**): Native **164** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.

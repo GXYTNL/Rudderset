@@ -693,6 +693,35 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .note("应用内可设静态壁纸路径；Windows 聚焦/幻灯片复杂源仍可通过 ms-settings 补充")
         .build(),
 
+
+        ItemBuilder::new(
+            "personalization.wallpaper_fit",
+            "桌面背景适应方式",
+            "Desktop background fit",
+            "选择桌面背景图片的填充、适应、拉伸、平铺、居中或跨区显示方式",
+            Personalization, "背景", "Background",
+        )
+        .pinyin("zhuomian beijing shiying fangshi", "zmbj")
+        .aliases(&["壁纸适应", "填充", "拉伸", "平铺", "WallpaperStyle", "background fit", "Fill Fit Stretch Tile Center Span"])
+        .tags(&["personalization", "wallpaper"])
+        .uri("ms-settings:personalization-background")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("fill", "填充", "Fill"),
+                opt("fit", "适应", "Fit"),
+                opt("stretch", "拉伸", "Stretch"),
+                opt("tile", "平铺", "Tile"),
+                opt("center", "居中", "Center"),
+                opt("span", "跨区", "Span"),
+            ],
+        }, SettingValue::String("fill".into()))
+        .hint(r"HKCU\Control Panel\Desktop\WallpaperStyle + TileWallpaper (+ SPI_SETDESKWALLPAPER 刷新)")
+        .note("Native：写入 WallpaperStyle/TileWallpaper 并回读；刷新当前壁纸路径。不改变图片文件本身。")
+        .source_hint("WallpaperStyle/TileWallpaper")
+        .build(),
+
+
         ItemBuilder::new(
             "personalization.lockscreen_uri",
             "锁屏壁纸路径",
@@ -889,6 +918,26 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PushNotifications\ToastEnabled")
         .build(),
 
+
+        ItemBuilder::new(
+            "system.notifications_sound",
+            "通知到达时播放声音",
+            "Play a sound when a notification arrives",
+            "开启或关闭所有通知发送者的提示音",
+            System, "通知", "Notifications",
+        )
+        .pinyin("tongzhi daoda bofang shengyin", "tzsy")
+        .aliases(&["通知声音", "提示音", "notification sound", "ALLOW_NOTIFICATION_SOUND"])
+        .tags(&["notifications", "sound"])
+        .uri("ms-settings:notifications")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\NOC_GLOBAL_SETTING_ALLOW_NOTIFICATION_SOUND")
+        .note("Native：写入 NOC_GLOBAL_SETTING_ALLOW_NOTIFICATION_SOUND 并回读。锁屏横幅见 system.notifications_settings；总开关见 system.notifications_toast。")
+        .source_hint("Notifications\\Settings\\ALLOW_NOTIFICATION_SOUND")
+        .build(),
+
+
         ItemBuilder::new(
             "system.snap_assist",
             "窗口贴靠布局（Snap Assist）",
@@ -994,6 +1043,56 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .note("Native：写入 JointResize 并回读。")
         .source_hint("Explorer\\Advanced\\JointResize")
         .build(),
+
+
+        ItemBuilder::new(
+            "system.virtual_desktop_taskbar",
+            "任务栏上显示打开的窗口（虚拟桌面）",
+            "On the taskbar, show windows that are open on",
+            "在任务栏上显示所有虚拟桌面的窗口，或仅当前桌面的窗口",
+            System, "多任务处理", "Multitasking",
+        )
+        .pinyin("xuni zhuomian renwulan chuangkou", "xnzm")
+        .aliases(&["虚拟桌面任务栏", "VirtualDesktopTaskbarFilter", "taskbar all desktops"])
+        .tags(&["multitasking", "virtual-desktop"])
+        .uri("ms-settings:multitasking")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("all", "所有桌面", "All desktops"),
+                opt("current", "仅我正在使用的桌面", "Only the desktop I'm using"),
+            ],
+        }, SettingValue::String("current".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\VirtualDesktopTaskbarFilter (0=all,1=current)")
+        .note("Native：写入 VirtualDesktopTaskbarFilter 并回读。资源管理器可能需重启后完全生效。")
+        .source_hint("Explorer\\Advanced\\VirtualDesktopTaskbarFilter")
+        .build(),
+
+
+        ItemBuilder::new(
+            "system.virtual_desktop_alttab",
+            "按下 Alt+Tab 时显示窗口（虚拟桌面）",
+            "Show windows from when I press Alt+Tab",
+            "Alt+Tab 显示所有虚拟桌面的窗口，或仅当前桌面的窗口",
+            System, "多任务处理", "Multitasking",
+        )
+        .pinyin("xuni zhuomian alttab chuangkou", "xnzm")
+        .aliases(&["虚拟桌面 Alt+Tab", "VirtualDesktopAltTabFilter", "Alt+Tab all desktops"])
+        .tags(&["multitasking", "virtual-desktop"])
+        .uri("ms-settings:multitasking")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("all", "所有桌面", "All desktops"),
+                opt("current", "仅我正在使用的桌面", "Only the desktop I'm using"),
+            ],
+        }, SettingValue::String("current".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\VirtualDesktopAltTabFilter (0=all,1=current)")
+        .note("Native：写入 VirtualDesktopAltTabFilter 并回读。")
+        .source_hint("Explorer\\Advanced\\VirtualDesktopAltTabFilter")
+        .build(),
+
+
 
 
         ItemBuilder::new(
@@ -1210,6 +1309,72 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .note("Native：写入 CursorBlinkRate（-1=不闪烁）并用 SPI 立即生效，再回读。")
         .source_hint("CursorBlinkRate")
         .build(),
+
+
+        ItemBuilder::new(
+            "devices.mouse_pointer_trails",
+            "显示指针轨迹",
+            "Display pointer trails",
+            "移动鼠标时显示指针轨迹（可关/短/长）",
+            BluetoothAndDevices, "鼠标", "Mouse",
+        )
+        .pinyin("xianshi zhizhen guiji", "xszz")
+        .aliases(&["鼠标轨迹", "指针轨迹", "MouseTrails", "pointer trails"])
+        .tags(&["input", "mouse", "accessibility"])
+        .uri("ms-settings:mousetouchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("off", "关闭", "Off"),
+                opt("short", "短", "Short"),
+                opt("long", "长", "Long"),
+            ],
+        }, SettingValue::String("off".into()))
+        .hint(r"HKCU\Control Panel\Mouse\MouseTrails + SystemParametersInfoW(SPI_SETMOUSETRAILS)")
+        .note("Native：写入 MouseTrails（0/4/7）并用 SPI 立即生效，再回读。")
+        .source_hint("MouseTrails")
+        .build(),
+
+
+        ItemBuilder::new(
+            "devices.mouse_hide_while_typing",
+            "键入时隐藏指针",
+            "Hide pointer while typing",
+            "在键盘输入时暂时隐藏鼠标指针",
+            BluetoothAndDevices, "鼠标", "Mouse",
+        )
+        .pinyin("jianru yincong zhizhen", "jryc")
+        .aliases(&["键入隐藏指针", "MouseVanish", "hide pointer while typing"])
+        .tags(&["input", "mouse"])
+        .uri("ms-settings:mousetouchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Control Panel\Mouse\MouseVanish + SystemParametersInfoW(SPI_SETMOUSEVANISH)")
+        .note("Native：写入 MouseVanish 并用 SPI 立即生效，再回读。")
+        .source_hint("MouseVanish")
+        .build(),
+
+
+        ItemBuilder::new(
+            "devices.mouse_pointer_sonar",
+            "按 Ctrl 键时显示指针位置",
+            "Show location of pointer when I press the CTRL key",
+            "按下 Ctrl 时以动画标出鼠标指针位置（鼠标定位）",
+            BluetoothAndDevices, "鼠标", "Mouse",
+        )
+        .pinyin("ctrl xianshi zhizhen weizhi", "ctrl")
+        .aliases(&["鼠标定位", "指针位置", "MouseSonar", "show pointer location", "Ctrl key pointer"])
+        .tags(&["input", "mouse", "accessibility"])
+        .uri("ms-settings:mousetouchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"SystemParametersInfoW(SPI_SETMOUSESONAR / SPI_GETMOUSESONAR)；权威路径，不手改 UserPreferencesMask 位域")
+        .note("Native：用 SPI_GET/SETMOUSESONAR 读写并回读。不直接编辑 UserPreferencesMask。")
+        .source_hint("SPI_MOUSESONAR")
+        .build(),
+
+
+
 
 
         ItemBuilder::new(
@@ -2679,6 +2844,26 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .control(SettingControl::Text { placeholder: "#0078D4".into() }, SettingValue::String("#0078D4".into()))
         .hint(r"HKCU\Software\Microsoft\Windows\DWM\AccentColor / ColorizationColor")
         .build(),
+
+
+        ItemBuilder::new(
+            "personalization.auto_accent_color",
+            "从我的背景自动选择强调色",
+            "Automatically pick an accent color from my background",
+            "根据当前桌面背景自动选取系统强调色",
+            Personalization, "颜色", "Colors",
+        )
+        .pinyin("zidong qiangdiao se beijing", "zdqd")
+        .aliases(&["自动强调色", "从背景取色", "AutoColorization", "accent from background"])
+        .tags(&["personalization", "colors"])
+        .uri("ms-settings:colors")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Control Panel\Desktop\AutoColorization")
+        .note("Native：写入 AutoColorization 并回读。手动强调色见 personalization.colors_accent_uri。")
+        .source_hint("Desktop\\AutoColorization")
+        .build(),
+
 
         ItemBuilder::new(
             "personalization.themes_uri",
@@ -4572,6 +4757,32 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .note("Native：AicEnabled；应用归档等其余高级项仍可回落系统页")
         .build(),
 
+
+        ItemBuilder::new(
+            "apps.default_terminal",
+            "默认终端应用程序",
+            "Default terminal application",
+            "选择 Windows 控制台主机、Windows 终端，或让 Windows 决定",
+            Apps, "高级应用设置", "Advanced app settings",
+        )
+        .pinyin("moren zhongduan yingyong", "mrzd")
+        .aliases(&["默认终端", "Windows Terminal", "Console Host", "DelegationConsole", "default terminal"])
+        .tags(&["apps", "terminal"])
+        .uri("ms-settings:developers")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("auto", "让 Windows 决定", "Let Windows decide"),
+                opt("console_host", "Windows 控制台主机", "Windows Console Host"),
+                opt("windows_terminal", "Windows 终端", "Windows Terminal"),
+            ],
+        }, SettingValue::String("auto".into()))
+        .hint(r"HKCU\Console\%Startup DelegationConsole + DelegationTerminal (GUID)")
+        .note("Native：写入 DelegationConsole/DelegationTerminal 并回读。需已安装对应终端；未安装 Windows 终端时选它可能无法生效。")
+        .source_hint("Console\\\\%Startup")
+        .build(),
+
+
         ItemBuilder::new(
             "devices.connected_devices",
             "已连接的设备",
@@ -4622,6 +4833,26 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .hint(r"powercfg /setdcvalueindex SCHEME_CURRENT SUB_ENERGYSAVER ESBATTTHRESHOLD")
         .note("Managed：写 DC 阈值并 setactive；立即开关节能视系统电源 UI 而定")
         .build(),
+
+
+        ItemBuilder::new(
+            "system.battery_percentage",
+            "在任务栏上显示电池电量百分比",
+            "Show battery percentage on the taskbar",
+            "在系统托盘电池图标旁显示剩余电量百分比（笔记本等有电池设备）",
+            System, "电源和电池", "Power & Battery",
+        )
+        .pinyin("renwulan dianchi baifenbi", "dcb")
+        .aliases(&["电池百分比", "电量百分比", "IsBatteryPercentageEnabled", "battery percentage"])
+        .tags(&["power", "battery", "taskbar"])
+        .uri("ms-settings:batterysaver")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\IsBatteryPercentageEnabled")
+        .note("Native：写入 IsBatteryPercentageEnabled 并回读。台式机无电池时开关仍可写，界面可能不显示百分比。")
+        .source_hint("Explorer\\Advanced\\IsBatteryPercentageEnabled")
+        .build(),
+
 
         ItemBuilder::new(
             "personalization.start_folders",
@@ -5148,6 +5379,16 @@ mod tests {
             "system.snap_suggest",
             "system.snap_layouts_drag_top",
             "system.snap_joint_resize",
+            "personalization.wallpaper_fit",
+            "personalization.auto_accent_color",
+            "system.notifications_sound",
+            "system.virtual_desktop_taskbar",
+            "system.virtual_desktop_alttab",
+            "devices.mouse_pointer_trails",
+            "devices.mouse_hide_while_typing",
+            "devices.mouse_pointer_sonar",
+            "system.battery_percentage",
+            "apps.default_terminal",
         ] {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Native, "{} should be Native", id);

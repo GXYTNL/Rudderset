@@ -183,14 +183,143 @@ impl WindowsNativeProvider {
 
     fn set_desktop_wallpaper(path: &str) -> Result<(), DomainError> {
         Self::write_hkcu_string(r"Control Panel\Desktop", "Wallpaper", path)?;
-        Self::write_hkcu_string(r"Control Panel\Desktop", "WallpaperStyle", "10")?;
-        Self::write_hkcu_string(r"Control Panel\Desktop", "TileWallpaper", "0")?;
+        // Preserve existing WallpaperStyle/TileWallpaper (fit is personalization.wallpaper_fit).
         let mut wide = Self::wide(path);
         let ok = unsafe {
             SystemParametersInfoW(0x0014, 0, wide.as_mut_ptr() as *mut _, 0x01 | 0x02)
         };
         if ok == 0 {
             return Err(DomainError::ProviderError("SystemParametersInfoW(SPI_SETDESKWALLPAPER) 失败".into()));
+        }
+        Ok(())
+    }
+
+    fn wallpaper_fit_from_reg() -> String {
+        let style = Self::read_hkcu_string(r"Control Panel\Desktop", "WallpaperStyle", "10");
+        let tile = Self::read_hkcu_string(r"Control Panel\Desktop", "TileWallpaper", "0");
+        match (style.as_str(), tile.as_str()) {
+            (_, "1") => "tile".into(),
+            ("6", _) => "fit".into(),
+            ("2", _) => "stretch".into(),
+            ("22", _) => "span".into(),
+            ("0", _) => "center".into(),
+            _ => "fill".into(),
+        }
+    }
+
+    fn set_wallpaper_fit(mode: &str) -> Result<(), DomainError> {
+        let (style, tile) = match mode {
+            "fit" => ("6", "0"),
+            "stretch" => ("2", "0"),
+            "tile" => ("0", "1"),
+            "center" => ("0", "0"),
+            "span" => ("22", "0"),
+            _ => ("10", "0"),
+        };
+        Self::write_hkcu_string(r"Control Panel\Desktop", "WallpaperStyle", style)?;
+        Self::write_hkcu_string(r"Control Panel\Desktop", "TileWallpaper", tile)?;
+        let path = Self::read_hkcu_string(r"Control Panel\Desktop", "Wallpaper", "");
+        if !path.is_empty() {
+            let mut wide = Self::wide(&path);
+            let ok = unsafe {
+                SystemParametersInfoW(0x0014, 0, wide.as_mut_ptr() as *mut _, 0x01 | 0x02)
+            };
+            if ok == 0 {
+                return Err(DomainError::ProviderError(
+                    "SPI_SETDESKWALLPAPER 刷新适应方式失败".into(),
+                ));
+            }
+        }
+        let got = Self::wallpaper_fit_from_reg();
+        let want = match mode {
+            "fit" | "stretch" | "tile" | "center" | "span" => mode,
+            _ => "fill",
+        };
+        if got != want {
+            return Err(DomainError::ProviderError(format!(
+                "WallpaperStyle 回读不匹配：want={want} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn mouse_trails_from_reg() -> String {
+        let raw = Self::read_hkcu_string(r"Control Panel\Mouse", "MouseTrails", "0");
+        let n: i32 = raw.parse().unwrap_or(0);
+        if n <= 0 {
+            "off".into()
+        } else if n <= 4 {
+            "short".into()
+        } else {
+            "long".into()
+        }
+    }
+
+    fn spi_get_bool(spi_get: u32) -> bool {
+        let mut v: i32 = 0;
+        unsafe {
+            SystemParametersInfoW(spi_get, 0, &mut v as *mut i32 as *mut _, 0);
+        }
+        v != 0
+    }
+
+    fn spi_set_bool(spi_set: u32, on: bool) -> Result<(), DomainError> {
+        let mut v: i32 = if on { 1 } else { 0 };
+        let ok = unsafe {
+            SystemParametersInfoW(spi_set, 0, &mut v as *mut i32 as *mut _, 0x01 | 0x02)
+        };
+        if ok == 0 {
+            return Err(DomainError::ProviderError(format!(
+                "SystemParametersInfoW(0x{spi_set:X}) 失败"
+            )));
+        }
+        Ok(())
+    }
+
+    fn default_terminal_from_reg() -> String {
+        let path = r"Console\%Startup";
+        let console = Self::read_hkcu_string(
+            path,
+            "DelegationConsole",
+            "{00000000-0000-0000-0000-000000000000}",
+        );
+        let c = console.to_ascii_uppercase();
+        if c.contains("B23D10C0-E52E-411E-9D5B-C09FDF709C7D") {
+            "console_host".into()
+        } else if c.contains("2EACA947-7F5F-4CFA-BA87-8F7DBEEFBE69") {
+            "windows_terminal".into()
+        } else {
+            "auto".into()
+        }
+    }
+
+    fn set_default_terminal(mode: &str) -> Result<(), DomainError> {
+        let path = r"Console\%Startup";
+        let (console, terminal) = match mode {
+            "console_host" => (
+                "{B23D10C0-E52E-411E-9D5B-C09FDF709C7D}",
+                "{B23D10C0-E52E-411E-9D5B-C09FDF709C7D}",
+            ),
+            "windows_terminal" => (
+                "{2EACA947-7F5F-4CFA-BA87-8F7DBEEFBE69}",
+                "{E12CFF52-A866-4C77-9A90-F809A23AEFA5}",
+            ),
+            _ => (
+                "{00000000-0000-0000-0000-000000000000}",
+                "{00000000-0000-0000-0000-000000000000}",
+            ),
+        };
+        Self::write_hkcu_string(path, "DelegationConsole", console)?;
+        Self::write_hkcu_string(path, "DelegationTerminal", terminal)?;
+        let got = Self::default_terminal_from_reg();
+        let want = match mode {
+            "console_host" | "windows_terminal" => mode,
+            _ => "auto",
+        };
+        if got != want {
+            return Err(DomainError::ProviderError(format!(
+                "DefaultTerminal 回读不匹配：want={want} got={got}"
+            )));
         }
         Ok(())
     }
@@ -779,6 +908,35 @@ impl SystemProvider for WindowsNativeProvider {
             "integration.start_menu_pin" => {
                 SettingValue::Bool(Self::read_hkcu_dword(r"Software\NewSettings", "ShortcutsCreated", 0) != 0)
             }
+
+                        "personalization.wallpaper_fit" => SettingValue::String(Self::wallpaper_fit_from_reg()),
+            "personalization.auto_accent_color" => SettingValue::Bool(
+                Self::read_hkcu_dword(r"Control Panel\Desktop", "AutoColorization", 0) != 0
+            ),
+            "system.notifications_sound" => SettingValue::Bool(
+                Self::read_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings",
+                    "NOC_GLOBAL_SETTING_ALLOW_NOTIFICATION_SOUND",
+                    1,
+                ) != 0
+            ),
+            "system.virtual_desktop_taskbar" => {
+                let v = Self::read_hkcu_dword(EXPLORER_ADV, "VirtualDesktopTaskbarFilter", 1);
+                SettingValue::String(if v == 0 { "all" } else { "current" }.into())
+            }
+            "system.virtual_desktop_alttab" => {
+                let v = Self::read_hkcu_dword(EXPLORER_ADV, "VirtualDesktopAltTabFilter", 1);
+                SettingValue::String(if v == 0 { "all" } else { "current" }.into())
+            }
+            "devices.mouse_pointer_trails" => SettingValue::String(Self::mouse_trails_from_reg()),
+            "devices.mouse_hide_while_typing" => SettingValue::Bool(
+                Self::read_hkcu_string(r"Control Panel\Mouse", "MouseVanish", "0") == "1"
+            ),
+            "devices.mouse_pointer_sonar" => SettingValue::Bool(Self::spi_get_bool(0x101C)),
+            "system.battery_percentage" => SettingValue::Bool(
+                Self::read_hkcu_dword(EXPLORER_ADV, "IsBatteryPercentageEnabled", 0) != 0
+            ),
+            "apps.default_terminal" => SettingValue::String(Self::default_terminal_from_reg()),
 
             "personalization.wallpaper_uri" => {
                 SettingValue::String(Self::read_hkcu_string(r"Control Panel\Desktop", "Wallpaper", ""))
@@ -1839,6 +1997,123 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("integration.start_menu_pin", SettingValue::Bool(enable)) => {
                 Self::write_hkcu_dword(r"Software\NewSettings", "ShortcutsCreated", if *enable { 1 } else { 0 })?;
+            }
+
+                        ("personalization.wallpaper_fit", SettingValue::String(mode)) => {
+                Self::set_wallpaper_fit(mode)?;
+            }
+            ("personalization.auto_accent_color", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(r"Control Panel\Desktop", "AutoColorization", if *on { 1 } else { 0 })?;
+                let got = Self::read_hkcu_dword(r"Control Panel\Desktop", "AutoColorization", if *on { 0 } else { 1 });
+                if (got != 0) != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "AutoColorization 回读不匹配：want={on} got={got}"
+                    )));
+                }
+            }
+            ("system.notifications_sound", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings",
+                    "NOC_GLOBAL_SETTING_ALLOW_NOTIFICATION_SOUND",
+                    if *on { 1 } else { 0 },
+                )?;
+                let got = Self::read_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings",
+                    "NOC_GLOBAL_SETTING_ALLOW_NOTIFICATION_SOUND",
+                    if *on { 0 } else { 1 },
+                );
+                if (got != 0) != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "ALLOW_NOTIFICATION_SOUND 回读不匹配：want={on} got={got}"
+                    )));
+                }
+            }
+            ("system.virtual_desktop_taskbar", SettingValue::String(mode)) => {
+                let v: u32 = if mode == "all" { 0 } else { 1 };
+                Self::write_hkcu_dword(EXPLORER_ADV, "VirtualDesktopTaskbarFilter", v)?;
+                let got = Self::read_hkcu_dword(EXPLORER_ADV, "VirtualDesktopTaskbarFilter", 1 ^ v);
+                if got != v {
+                    return Err(DomainError::ProviderError(format!(
+                        "VirtualDesktopTaskbarFilter 回读不匹配：want={v} got={got}"
+                    )));
+                }
+            }
+            ("system.virtual_desktop_alttab", SettingValue::String(mode)) => {
+                let v: u32 = if mode == "all" { 0 } else { 1 };
+                Self::write_hkcu_dword(EXPLORER_ADV, "VirtualDesktopAltTabFilter", v)?;
+                let got = Self::read_hkcu_dword(EXPLORER_ADV, "VirtualDesktopAltTabFilter", 1 ^ v);
+                if got != v {
+                    return Err(DomainError::ProviderError(format!(
+                        "VirtualDesktopAltTabFilter 回读不匹配：want={v} got={got}"
+                    )));
+                }
+            }
+            ("devices.mouse_pointer_trails", SettingValue::String(mode)) => {
+                let n: u32 = match mode.as_str() {
+                    "short" => 4,
+                    "long" => 7,
+                    _ => 0,
+                };
+                Self::write_hkcu_string(r"Control Panel\Mouse", "MouseTrails", &n.to_string())?;
+                unsafe {
+                    // SPI_SETMOUSETRAILS = 0x005D
+                    SystemParametersInfoW(0x005D, n, std::ptr::null_mut(), 0x01 | 0x02);
+                }
+                let got = Self::mouse_trails_from_reg();
+                let want = match mode.as_str() {
+                    "short" | "long" => mode.as_str(),
+                    _ => "off",
+                };
+                if got != want {
+                    return Err(DomainError::ProviderError(format!(
+                        "MouseTrails 回读不匹配：want={want} got={got}"
+                    )));
+                }
+            }
+            ("devices.mouse_hide_while_typing", SettingValue::Bool(on)) => {
+                Self::write_hkcu_string(
+                    r"Control Panel\Mouse",
+                    "MouseVanish",
+                    if *on { "1" } else { "0" },
+                )?;
+                // SPI_SETMOUSEVANISH = 0x1021
+                Self::spi_set_bool(0x1021, *on)?;
+                let got = Self::read_hkcu_string(r"Control Panel\Mouse", "MouseVanish", "0") == "1";
+                if got != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "MouseVanish 回读不匹配：want={on} got={got}"
+                    )));
+                }
+            }
+            ("devices.mouse_pointer_sonar", SettingValue::Bool(on)) => {
+                // SPI_SETMOUSESONAR = 0x101D; SPI_GETMOUSESONAR = 0x101C
+                Self::spi_set_bool(0x101D, *on)?;
+                let got = Self::spi_get_bool(0x101C);
+                if got != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "MouseSonar 回读不匹配：want={on} got={got}"
+                    )));
+                }
+            }
+            ("system.battery_percentage", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    EXPLORER_ADV,
+                    "IsBatteryPercentageEnabled",
+                    if *on { 1 } else { 0 },
+                )?;
+                let got = Self::read_hkcu_dword(
+                    EXPLORER_ADV,
+                    "IsBatteryPercentageEnabled",
+                    if *on { 0 } else { 1 },
+                );
+                if (got != 0) != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "IsBatteryPercentageEnabled 回读不匹配：want={on} got={got}"
+                    )));
+                }
+            }
+            ("apps.default_terminal", SettingValue::String(mode)) => {
+                Self::set_default_terminal(mode)?;
             }
 
             ("personalization.wallpaper_uri", SettingValue::String(path)) => {

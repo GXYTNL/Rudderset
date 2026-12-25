@@ -12,7 +12,7 @@
 - **UNSUPPORTED**：当前 OS/版本不适用。
 - **PLANNED**：已纳入目录与正确分类位置，原生实现尚未完成。
 
-## 当前计数（以代码目录为准；本轮约 **252**）
+## 当前计数（以代码目录为准；本轮约 **262**）
 
 运行 `SettingsCatalog::category_summaries()` 或查看最新 CHANGELOG。本轮在既有目录上新增：
 
@@ -28,6 +28,8 @@
 - `system.rotation_lock`（Native，Admin）：旋转锁定
 - `accounts.signin_info_restart`（Native，Admin）：更新/重启后登录信息自动完成（机器策略）
 - `system.about_info` 只读探测改为真实规格摘要
+
+本轮新增 Native：system.battery_percentage、devices.mouse_pointer_trails / mouse_hide_while_typing / mouse_pointer_sonar、personalization.auto_accent_color、personalization.wallpaper_fit、system.notifications_sound、system.virtual_desktop_taskbar / virtual_desktop_alttab、apps.default_terminal。
 
 URI 仍仅为：**专注助手**、**专注时段**、**Xbox 网络**。
 
