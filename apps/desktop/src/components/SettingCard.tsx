@@ -158,6 +158,7 @@ const EndpointPanel: React.FC<{
   const [btPin, setBtPin] = useState("");
   const [wifiImport, setWifiImport] = useState("");
   const [fontFilter, setFontFilter] = useState("");
+  const [fontInstallPath, setFontInstallPath] = useState("");
 
   const send = (command: string) =>
     onProposeChange(id, { type: "string", value: command });
@@ -1006,7 +1007,7 @@ const EndpointPanel: React.FC<{
 
   if (id === "personalization.fonts_installed") {
     const meta = raw.includes("fonts_installed:") ? (raw.split(";")[0] ?? raw) : raw;
-    const namesMatch = raw.match(/;\s*names=([^;]*)/);
+    const namesMatch = raw.match(/;s*names=([^;]*)/);
     const namesRaw = namesMatch?.[1]?.trim() ?? "";
     const allNames = namesRaw
       ? namesRaw.split("||").map((s) => s.trim()).filter(Boolean)
@@ -1018,7 +1019,7 @@ const EndpointPanel: React.FC<{
     return (
       <div className="endpoint-panel">
         <div className="endpoint-toolbar">
-          <span className="meta-chip">{meta.replace(/^fonts_installed:\s*/, "")}</span>
+          <span className="meta-chip">{meta.replace(/^fonts_installed:s*/, "")}</span>
           <button className="btn" onClick={() => send("refresh")}>刷新列表</button>
           <button className="btn" onClick={() => send("open")}>打开 Fonts 文件夹（后备）</button>
           {detail.item.ms_settings_uri && (
@@ -1036,15 +1037,53 @@ const EndpointPanel: React.FC<{
           />
           <span className="meta-chip">显示 {names.length}/{allNames.length}</span>
         </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">安装字体（需确认，写入历史）</div>
+          <div className="endpoint-toolbar">
+            <input
+              className="fluent-input"
+              placeholder="字体文件完整路径 .ttf/.otf/.ttc/.fon"
+              value={fontInstallPath}
+              onChange={(e) => setFontInstallPath(e.target.value)}
+            />
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                const path = fontInstallPath.trim();
+                if (!path) return;
+                if (!window.confirm("确认安装字体？\n" + path)) return;
+                send("install:" + path);
+              }}
+            >
+              确认安装
+            </button>
+          </div>
+        </div>
         {names.length === 0 && <div className="endpoint-empty">未列举到字体名称</div>}
         <div className="endpoint-list" style={{ maxHeight: 280, overflow: "auto" }}>
           {names.map((name) => (
             <div className="endpoint-row" key={name}>
               <span>{name}</span>
+              <button
+                className="btn"
+                onClick={() => {
+                  const typed = window.prompt(
+                    "卸载字体需二次确认。\n请输入完整注册表显示名以确认卸载（开发中请勿删系统字体）：\n" + name,
+                    ""
+                  );
+                  if (typed !== name) return;
+                  if (!window.confirm("最后确认：卸载字体\n" + name + "\n此操作不可自动恢复源文件。")) return;
+                  send("confirm_uninstall:" + name);
+                }}
+              >
+                卸载…
+              </button>
             </div>
           ))}
         </div>
-        <div className="endpoint-hint">应用内列举注册表字体名称。安装/卸载请用 Fonts 文件夹后备；ClearType 见同分类开关。打开文件夹不算字体管理本身。</div>
+        <div className="endpoint-hint">
+          应用内列举注册表字体名称；install 经确认复制到 Fonts 并注册；confirm_uninstall 需输入完整名称二次确认，并拒绝常见系统字体。open 仅为 Fonts 文件夹后备，不算字体管理本身。开发中不要删除字体。
+        </div>
       </div>
     );
   }
@@ -1147,7 +1186,44 @@ const EndpointPanel: React.FC<{
           </button>
         </div>
         <div className="endpoint-hint">
-          应用内读取 WorkingSetRules 并写回 Include；重启 WSearch 使生效。open/srchadmin 仅后备，不算完整索引管理本身。
+          写入经 ISearchCrawlScopeManager（AddUserScopeRule + SaveAll）并 IncludedInCrawlScope 回读；列举优先 EnumerateScopeRules，失败时只读 WorkingSetRules 持久化镜像。open/srchadmin 仅后备，不算完整索引管理本身。
+        </div>
+      </div>
+    );
+  }
+
+  if (id === "advanced.cleanmgr") {
+    const categories = parsePipeList(takeField(raw, "items")).map((row) => {
+      const parts = row.split("|");
+      return { key: parts[0] || "?", display: parts[1] || parts[0] || "?" };
+    });
+    const n = takeField(raw, "categories") ?? String(categories.length);
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <span className="meta-chip">类别 {n}</span>
+          <button className="btn" onClick={() => send("scan")}>扫描类别</button>
+          <button className="btn" onClick={() => send("open")}>
+            打开 cleanmgr 交互窗口（后备） <IconExternal size={14} />
+          </button>
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">VolumeCaches 清理类别（只列举，不删除）</div>
+          <div className="endpoint-list" style={{ maxHeight: 280, overflow: "auto" }}>
+            {categories.length === 0 ? (
+              <div className="endpoint-hint">尚未扫描或无类别</div>
+            ) : (
+              categories.map((c) => (
+                <div className="endpoint-row" key={c.key}>
+                  <span>{c.display}</span>
+                  <span className="meta-chip">{c.key}</span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+        <div className="endpoint-hint">
+          应用内仅扫描列举注册表 VolumeCaches 类别，不调用 Purge，不会静默删除文件。实际清理请用 cleanmgr 交互窗口后备并由你确认。
         </div>
       </div>
     );
@@ -1196,6 +1272,7 @@ const ENDPOINT_IDS = new Set([
   "accessibility.keyboard_page",
   "system.user_profiles",
   "personalization.fonts_installed",
+  "advanced.cleanmgr",
   "network.wifi_uri",
   "network.vpn_uri",
   "system.sound_endpoints",

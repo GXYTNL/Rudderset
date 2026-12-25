@@ -1139,15 +1139,69 @@ pub fn advanced_sharing_apply(cmd: &str) -> Result<String, DomainError> {
     ))
 }
 
-/// Windows Search indexing summary: WSearch service + CrawlScope WorkingSetRules include/exclude.
+/// Windows Search indexing: authoritative crawl scope via ISearchCrawlScopeManager
+/// (CSearchManager -> GetCatalog -> GetCrawlScopeManager). Writes use AddUserScopeRule + SaveAll
+/// with IncludedInCrawlScope readback. Listing prefers EnumerateScopeRules; if the COM enumerator
+/// cannot be walked from PowerShell late-bind, falls back to the CSM WorkingSetRules persistence
+/// mirror for display only (never used as the write path).
 pub fn search_indexing_summary() -> String {
     let script = r#"
+$ErrorActionPreference = 'SilentlyContinue'
 $svc = Get-Service -Name WSearch -ErrorAction SilentlyContinue
 $svcState = if ($svc) { $svc.Status.ToString().ToLowerInvariant() } else { 'missing' }
-$rulesPath = 'HKLM:\SOFTWARE\Microsoft\Windows Search\CrawlScopeManager\Windows\SystemIndex\WorkingSetRules'
 $inc = New-Object System.Collections.Generic.List[string]
 $exc = New-Object System.Collections.Generic.List[string]
-if (Test-Path $rulesPath) {
+$listSrc = 'unavailable'
+function Short-ScopeUrl([string]$url) {
+  if ([string]::IsNullOrWhiteSpace($url)) { return $null }
+  $short = ($url -replace '^file:///','') -replace '/$',''
+  return $short
+}
+function Add-Rule([string]$url, [bool]$include) {
+  $short = Short-ScopeUrl $url
+  if (-not $short) { return }
+  if ($include) { if (-not $inc.Contains($short)) { [void]$inc.Add($short) } }
+  else { if (-not $exc.Contains($short)) { [void]$exc.Add($short) } }
+}
+function Try-EnumerateCsm($csm) {
+  try {
+    $enum = $csm.EnumerateScopeRules()
+    if ($null -eq $enum) { return $false }
+    $walked = $false
+    try {
+      foreach ($rule in $enum) {
+        $walked = $true
+        $url = $null; $isInc = $false
+        try { $url = [string]$rule.PatternOrURL } catch { try { $url = [string]$rule.get_PatternOrURL() } catch {} }
+        try { $isInc = [bool]$rule.IsIncluded } catch { try { $isInc = [bool]$rule.get_IsIncluded() } catch { $isInc = $false } }
+        Add-Rule $url $isInc
+      }
+      if ($walked) { return $true }
+    } catch {}
+    for ($i = 0; $i -lt 512; $i++) {
+      $rule = $null
+      try {
+        $arr = New-Object Object[] 1
+        $fetched = [uint32]0
+        $null = $enum.Next(1, $arr, [ref]$fetched)
+        if ($fetched -lt 1 -or $null -eq $arr[0]) { break }
+        $rule = $arr[0]
+      } catch {
+        try { $rule = $enum.Next(1) } catch { break }
+        if ($null -eq $rule) { break }
+      }
+      $walked = $true
+      $url = $null; $isInc = $false
+      try { $url = [string]$rule.PatternOrURL } catch { try { $url = [string]$rule.get_PatternOrURL() } catch {} }
+      try { $isInc = [bool]$rule.IsIncluded } catch { try { $isInc = [bool]$rule.get_IsIncluded() } catch { $isInc = $false } }
+      Add-Rule $url $isInc
+    }
+    return $walked
+  } catch { return $false }
+}
+function Read-WorkingSetRulesMirror {
+  $rulesPath = 'HKLM:\SOFTWARE\Microsoft\Windows Search\CrawlScopeManager\Windows\SystemIndex\WorkingSetRules'
+  if (-not (Test-Path $rulesPath)) { return }
   Get-ChildItem $rulesPath -ErrorAction SilentlyContinue | ForEach-Object {
     $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
     if (-not $p) { return }
@@ -1155,13 +1209,29 @@ if (Test-Path $rulesPath) {
     if ([string]::IsNullOrWhiteSpace($url)) { return }
     $include = 0
     try { $include = [int]$p.Include } catch { $include = 0 }
-    $short = ($url -replace '^file:///','') -replace '/$',''
-    if ($include -ne 0) { [void]$inc.Add($short) } else { [void]$exc.Add($short) }
+    Add-Rule $url ($include -ne 0)
   }
+}
+try {
+  $t = [type]::GetTypeFromCLSID([guid]'7D096C5F-AC08-4F1F-BEB7-5C22C517CE39')
+  if ($null -eq $t) { throw 'CSearchManager CLSID unavailable' }
+  $mgr = [Activator]::CreateInstance($t)
+  $cat = $mgr.GetCatalog('SystemIndex')
+  $csm = $cat.GetCrawlScopeManager()
+  if (Try-EnumerateCsm $csm) {
+    $listSrc = 'ISearchCrawlScopeManager.EnumerateScopeRules'
+  } else {
+    Read-WorkingSetRulesMirror
+    $listSrc = 'WorkingSetRules_CSM_persistence_mirror'
+  }
+} catch {
+  Read-WorkingSetRulesMirror
+  if ($listSrc -eq 'unavailable') { $listSrc = 'WorkingSetRules_CSM_persistence_mirror' }
+  if ($inc.Count -eq 0 -and $exc.Count -eq 0) { $listSrc = "error:$($_.Exception.Message)" }
 }
 $incS = if ($inc.Count -eq 0) { '(none)' } else { ($inc | Select-Object -First 24) -join '||' }
 $excS = if ($exc.Count -eq 0) { '(none)' } else { ($exc | Select-Object -First 24) -join '||' }
-"search_index: service=$svcState included=$incS excluded=$excS ; note=WorkingSetRules+WSearch; open=srchadmin_fallback"
+"search_index: service=$svcState included=$incS excluded=$excS ; note=write=ISearchCrawlScopeManager.AddUserScopeRule+SaveAll; list=$listSrc; open=srchadmin_fallback"
 "#;
     match run_powershell(script) {
         Ok(s) => {
@@ -1180,40 +1250,37 @@ $excS = if ($exc.Count -eq 0) { '(none)' } else { ($exc | Select-Object -First 2
 
 fn search_set_scope_include(url: &str, include: bool) -> Result<(), DomainError> {
     let url_ps = url.replace('\'', "''");
-    let inc = if include { "1" } else { "0" };
+    let inc = if include { "$true" } else { "$false" };
     let script = format!(
         r#"
 $ErrorActionPreference = 'Stop'
 $url = '{url_ps}'
 $include = {inc}
-$rulesPath = 'HKLM:\SOFTWARE\Microsoft\Windows Search\CrawlScopeManager\Windows\SystemIndex\WorkingSetRules'
-if (-not (Test-Path $rulesPath)) {{ New-Item -Path $rulesPath -Force | Out-Null }}
-$found = $null
-Get-ChildItem $rulesPath -ErrorAction SilentlyContinue | ForEach-Object {{
-  $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
-  if ($p -and [string]$p.URL -eq $url) {{ $found = $_.PSPath }}
+$t = [type]::GetTypeFromCLSID([guid]'7D096C5F-AC08-4F1F-BEB7-5C22C517CE39')
+if ($null -eq $t) {{ throw 'CSearchManager CLSID unavailable' }}
+$mgr = [Activator]::CreateInstance($t)
+$cat = $mgr.GetCatalog('SystemIndex')
+$csm = $cat.GetCrawlScopeManager()
+$csm.AddUserScopeRule($url, $include, $true, 0)
+$csm.SaveAll()
+$check = $false
+try {{ $check = [bool]$csm.IncludedInCrawlScope($url) }} catch {{
+  throw "IncludedInCrawlScope readback failed: $($_.Exception.Message)"
 }}
-if ($null -eq $found) {{
-  $nums = @(Get-ChildItem $rulesPath -ErrorAction SilentlyContinue | ForEach-Object {{
-    if ($_.PSChildName -match '^\d+$') {{ [int]$_.PSChildName }}
-  }})
-  $next = if ($nums.Count -eq 0) {{ 0 }} else {{ ($nums | Measure-Object -Maximum).Maximum + 1 }}
-  $found = Join-Path $rulesPath ([string]$next)
-  New-Item -Path $found -Force | Out-Null
-  New-ItemProperty -Path $found -Name URL -PropertyType String -Value $url -Force | Out-Null
-}}
-New-ItemProperty -Path $found -Name Include -PropertyType DWord -Value $include -Force | Out-Null
-Set-ItemProperty -Path $found -Name Include -Value $include
-New-ItemProperty -Path $found -Name IsActive -PropertyType DWord -Value 1 -Force -ErrorAction SilentlyContinue | Out-Null
-try {{
-  Restart-Service -Name WSearch -Force -ErrorAction Stop
-}} catch {{
-  try {{ Stop-Service WSearch -Force -ErrorAction SilentlyContinue; Start-Service WSearch -ErrorAction SilentlyContinue }} catch {{}}
+if ($include) {{
+  if (-not $check) {{ throw "readback failed: expected IncludedInCrawlScope=true for $url" }}
+}} else {{
+  if ($check) {{ throw "readback failed: expected IncludedInCrawlScope=false for $url (exclusion)" }}
 }}
 'ok'
 "#
     );
-    let _ = run_powershell(&script)?;
+    let out = run_powershell(&script)?;
+    if !out.to_ascii_lowercase().contains("ok") {
+        return Err(DomainError::ProviderError(format!(
+            "ISearchCrawlScopeManager 写入未确认: {out}"
+        )));
+    }
     Ok(())
 }
 
@@ -1235,7 +1302,6 @@ pub fn search_indexing_apply(cmd: &str) -> Result<String, DomainError> {
     if lower == "rebuild" || lower == "reindex" {
         let script = r#"
 $ErrorActionPreference = 'Stop'
-# Best-effort rebuild via Search API catalog reset request through PowerShell COM late bind.
 $t = [type]::GetTypeFromCLSID([guid]'7D096C5F-AC08-4F1F-BEB7-5C22C517CE39')
 $mgr = [Activator]::CreateInstance($t)
 $cat = $mgr.GetCatalog('SystemIndex')
@@ -1403,28 +1469,97 @@ Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameter
     ))
 }
 
-/// Open the interactive Disk Cleanup window. Does not delete files itself.
-pub fn open_disk_cleanup(cmd: &str) -> Result<String, DomainError> {
-    let c = cmd.trim();
-    if !(c.eq_ignore_ascii_case("open") || c.eq_ignore_ascii_case("launch")) {
-        return Err(DomainError::ValidationFailed(format!(
-            "未知磁盘清理命令 '{c}'（支持: open）。不会静默删除文件"
-        )));
+/// Disk Cleanup: in-app VolumeCaches category scan/list (no deletes).
+/// open/launch still opens interactive cleanmgr as an explicitly labeled fallback.
+/// Destructive purge is not implemented in-app — never silently deletes user files.
+pub fn disk_cleanup_summary() -> String {
+    let script = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$path = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches'
+$rows = New-Object System.Collections.Generic.List[string]
+if (Test-Path $path) {
+  Get-ChildItem $path -ErrorAction SilentlyContinue | Sort-Object PSChildName | ForEach-Object {
+    $key = $_.PSChildName
+    $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
+    $display = $null
+    if ($p) {
+      try { $display = [string]$p.Display } catch {}
+      if ([string]::IsNullOrWhiteSpace($display)) {
+        try { $display = [string]$p.PriorityDisplay } catch {}
+      }
+      if ([string]::IsNullOrWhiteSpace($display)) {
+        try { $display = [string]$p.'(default)' } catch {}
+      }
     }
-    let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
-    let exe = std::path::PathBuf::from(&root).join("System32").join("cleanmgr.exe");
-    if !exe.is_file() {
-        return Err(DomainError::ProviderError(format!(
-            "找不到磁盘清理程序 {}，未执行任何删除",
-            exe.display()
-        )));
+    if ([string]::IsNullOrWhiteSpace($display)) { $display = $key }
+    $display = ($display -replace '[\r\n\|]+',' ').Trim()
+    [void]$rows.Add(("{0}|{1}" -f $key, $display))
+  }
+}
+$n = $rows.Count
+$items = if ($n -eq 0) { '(none)' } else { ($rows | Select-Object -First 64) -join '||' }
+$trunc = if ($n -gt 64) { 1 } else { 0 }
+"disk_cleanup: categories=$n truncated=$trunc items=$items ; note=VolumeCaches_scan_only; open=cleanmgr_interactive_fallback; purge_not_implemented"
+"#;
+    match run_powershell(script) {
+        Ok(s) => {
+            let t = s.trim();
+            if t.is_empty() {
+                crate::format_disk_cleanup_summary(&[])
+            } else {
+                t.to_string()
+            }
+        }
+        Err(e) => format!(
+            "disk_cleanup: categories=0 truncated=0 items=(none) ; note=error:{e}; open=cleanmgr_interactive_fallback; purge_not_implemented"
+        ),
     }
-    std::process::Command::new(&exe)
-        .spawn()
-        .map_err(|e| DomainError::ProviderError(format!("启动磁盘清理失败: {e}")))?;
-    Ok("disk_cleanup: opened_ui; no files deleted by Rudderset".into())
 }
 
+pub fn open_disk_cleanup(cmd: &str) -> Result<String, DomainError> {
+    disk_cleanup_apply(cmd)
+}
+
+pub fn disk_cleanup_apply(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim();
+    let lower = c.to_ascii_lowercase();
+    if lower.is_empty() || lower == "refresh" || lower == "list" || lower == "scan" {
+        return Ok(disk_cleanup_summary());
+    }
+    if lower == "idle" || lower == "ready" {
+        return Err(DomainError::ValidationFailed(
+            "磁盘清理状态占位 ready/idle 不是可执行命令；请用 scan 扫描类别或 open 打开 cleanmgr 后备".into(),
+        ));
+    }
+    if lower == "open" || lower == "launch" {
+        let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+        let exe = std::path::PathBuf::from(&root)
+            .join("System32")
+            .join("cleanmgr.exe");
+        if !exe.is_file() {
+            return Err(DomainError::ProviderError(format!(
+                "找不到磁盘清理程序 {}，未执行任何删除",
+                exe.display()
+            )));
+        }
+        std::process::Command::new(&exe)
+            .spawn()
+            .map_err(|e| DomainError::ProviderError(format!("启动磁盘清理失败: {e}")))?;
+        return Ok(format!(
+            "opened_cleanmgr_fallback; {}",
+            disk_cleanup_summary()
+        ));
+    }
+    if lower.starts_with("purge") || lower.starts_with("delete") || lower.starts_with("clean:") {
+        return Err(DomainError::OperationNotPermitted(
+            "advanced.cleanmgr".into(),
+            "Rudderset 不在应用内静默删除磁盘清理类别文件；请用 scan 查看类别，或 open 启动系统 cleanmgr 由你确认。".into(),
+        ));
+    }
+    Err(DomainError::ValidationFailed(format!(
+        "未知磁盘清理命令 '{c}'（支持: scan|refresh|list|open）。不会静默删除文件"
+    )))
+}
 
 pub fn family_options_summary() -> String {
     #[cfg(windows)]
@@ -3722,10 +3857,15 @@ pub fn fonts_installed_summary() -> String {
     crate::format_fonts_installed_summary(&machine, &user)
 }
 
-/// Commands: refresh | open
-/// open launches shell:Fonts as an explicitly labeled install/uninstall fallback only.
+/// Commands:
+/// - refresh | list — enumerate installed font names
+/// - open — shell:Fonts folder fallback only
+/// - install:<path> — copy into Fonts + register (user-confirmed in UI); recorded in history
+/// - confirm_uninstall:<registry display name> — remove user-installed font only after explicit confirm
+/// Development/tests must never call confirm_uninstall.
 pub fn fonts_installed_apply(cmd: &str) -> Result<String, DomainError> {
-    let c = cmd.trim().to_ascii_lowercase();
+    let raw = cmd.trim();
+    let c = raw.to_ascii_lowercase();
     if c.is_empty() || c == "refresh" || c == "idle" || c == "list" {
         return Ok(fonts_installed_summary());
     }
@@ -3736,10 +3876,164 @@ pub fn fonts_installed_apply(cmd: &str) -> Result<String, DomainError> {
             .map_err(|e| DomainError::ProviderError(format!("打开 Fonts 失败: {e}")))?;
         return Ok(format!("opened_fonts_fallback; {}", fonts_installed_summary()));
     }
+    if let Some(path) = raw.strip_prefix("install:") {
+        return fonts_install_from_path(path.trim());
+    }
+    if let Some(name) = raw.strip_prefix("confirm_uninstall:") {
+        return fonts_confirm_uninstall(name.trim());
+    }
+    if c.starts_with("uninstall:") || c.starts_with("remove:") || c.starts_with("delete:") {
+        return Err(DomainError::ValidationFailed(
+            "卸载字体必须使用 confirm_uninstall:<注册表显示名>，并在界面二次确认。开发过程中不要删除字体。".into(),
+        ));
+    }
     Err(DomainError::ValidationFailed(
-        "已安装字体命令: refresh | open（open 仅为 Fonts 文件夹后备，不是应用内字体管理本身）".into(),
+        "已安装字体命令: refresh | open | install:<path> | confirm_uninstall:<name>（open 仅为 Fonts 文件夹后备）".into(),
     ))
 }
+
+
+fn fonts_install_from_path(path: &str) -> Result<String, DomainError> {
+    let p = path.trim().trim_matches('"');
+    if p.is_empty() {
+        return Err(DomainError::ValidationFailed("安装字体路径不能为空".into()));
+    }
+    if p.chars().any(|ch| matches!(ch, '<' | '>' | '|' | '\n' | '\r' | '\0')) {
+        return Err(DomainError::ValidationFailed("字体路径含非法字符".into()));
+    }
+    let lower = p.to_ascii_lowercase();
+    if !(lower.ends_with(".ttf")
+        || lower.ends_with(".otf")
+        || lower.ends_with(".ttc")
+        || lower.ends_with(".fon"))
+    {
+        return Err(DomainError::ValidationFailed(
+            "仅支持 .ttf/.otf/.ttc/.fon 字体文件".into(),
+        ));
+    }
+    let path_ps = p.replace('\'', "''");
+
+    let script = format!(
+        r#"
+$ErrorActionPreference = 'Stop'
+$src = '{path_ps}'
+if (-not (Test-Path -LiteralPath $src)) {{ throw "font file not found: $src" }}
+$fontsDir = Join-Path $env:WINDIR 'Fonts'
+$name = [System.IO.Path]::GetFileName($src)
+$dest = Join-Path $fontsDir $name
+Copy-Item -LiteralPath $src -Destination $dest -Force
+$sig = Add-Type -MemberDefinition @"
+[DllImport("gdi32.dll", CharSet=CharSet.Unicode)]
+public static extern int AddFontResourceW(string lpFileName);
+[DllImport("user32.dll")]
+public static extern int SendMessageTimeoutW(IntPtr hWnd, uint Msg, UIntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+"@ -Name FontInstallApi -Namespace Rudderset -PassThru -ErrorAction SilentlyContinue
+if ($sig) {{
+  [void][Rudderset.FontInstallApi]::AddFontResourceW($dest)
+  $hwndBroadcast = [IntPtr]0xffff
+  $result = [UIntPtr]::Zero
+  [void][Rudderset.FontInstallApi]::SendMessageTimeoutW($hwndBroadcast, 0x001D, [UIntPtr]::Zero, [IntPtr]::Zero, 2, 1000, [ref]$result)
+}}
+$display = [System.IO.Path]::GetFileNameWithoutExtension($name) + ' (TrueType)'
+$regPath = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts'
+New-ItemProperty -Path $regPath -Name $display -Value $name -PropertyType String -Force | Out-Null
+"ok; installed=$display; file=$name"
+"#
+    );
+    let out = run_powershell(&script)?;
+    if !out.to_ascii_lowercase().contains("ok") {
+        return Err(DomainError::ProviderError(format!("安装字体未确认: {out}")));
+    }
+    Ok(format!("{out} ; {}", fonts_installed_summary()))
+}
+
+
+fn fonts_confirm_uninstall(display_name: &str) -> Result<String, DomainError> {
+    let name = display_name.trim();
+    if name.is_empty() {
+        return Err(DomainError::ValidationFailed("卸载字体名称不能为空".into()));
+    }
+    if name.chars().any(|ch| matches!(ch, '<' | '>' | '|' | '\n' | '\r' | '\0')) {
+        return Err(DomainError::ValidationFailed("字体名称含非法字符".into()));
+    }
+    let lower = name.to_ascii_lowercase();
+    for blocked in [
+        "segoe ui",
+        "segoe ui variable",
+        "consolas",
+        "courier new",
+        "times new roman",
+        "arial",
+        "microsoft yahei",
+        "microsoft jhenghei",
+        "simsun",
+        "nirmala ui",
+        "malgun gothic",
+        "yu gothic",
+        "microsoft sans serif",
+        "tahoma",
+        "verdana",
+        "georgia",
+        "comic sans",
+        "impact",
+        "lucida",
+        "palatino",
+        "symbol",
+        "wingdings",
+        "webdings",
+        "marlett",
+        "holo lens",
+    ] {
+        if lower.contains(blocked) {
+            return Err(DomainError::OperationNotPermitted(
+                "personalization.fonts_installed".into(),
+                format!("拒绝卸载疑似系统字体「{name}」。请只卸载用户自行安装的字体。"),
+            ));
+        }
+    }
+    let name_ps = name.replace('\'', "''");
+    let script = format!(
+        r#"
+$ErrorActionPreference = 'Stop'
+$display = '{name_ps}'
+$regPath = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts'
+$userPath = 'HKCU:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts'
+$file = $null
+$hive = $null
+foreach ($rp in @($userPath, $regPath)) {{
+  if (-not (Test-Path $rp)) {{ continue }}
+  $val = (Get-ItemProperty -Path $rp -Name $display -ErrorAction SilentlyContinue).$display
+  if ($val) {{ $file = [string]$val; $hive = $rp; break }}
+}}
+if (-not $file) {{ throw "font registry name not found: $display" }}
+$fontsDir = Join-Path $env:WINDIR 'Fonts'
+$full = if ([System.IO.Path]::IsPathRooted($file)) {{ $file }} else {{ Join-Path $fontsDir $file }}
+$sig = Add-Type -MemberDefinition @"
+[DllImport("gdi32.dll", CharSet=CharSet.Unicode)]
+public static extern int RemoveFontResourceW(string lpFileName);
+[DllImport("user32.dll")]
+public static extern int SendMessageTimeoutW(IntPtr hWnd, uint Msg, UIntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+"@ -Name FontRemoveApi -Namespace RuddersetRemove -PassThru -ErrorAction SilentlyContinue
+if ($sig -and (Test-Path -LiteralPath $full)) {{
+  [void][RuddersetRemove.FontRemoveApi]::RemoveFontResourceW($full)
+  $hwndBroadcast = [IntPtr]0xffff
+  $result = [UIntPtr]::Zero
+  [void][RuddersetRemove.FontRemoveApi]::SendMessageTimeoutW($hwndBroadcast, 0x001D, [UIntPtr]::Zero, [IntPtr]::Zero, 2, 1000, [ref]$result)
+}}
+Remove-ItemProperty -Path $hive -Name $display -Force -ErrorAction Stop
+if ((Test-Path -LiteralPath $full) -and ($full -like (Join-Path $fontsDir '*'))) {{
+  Remove-Item -LiteralPath $full -Force -ErrorAction Stop
+}}
+"ok; uninstalled=$display; file=$file"
+"#
+    );
+    let out = run_powershell(&script)?;
+    if !out.to_ascii_lowercase().contains("ok") {
+        return Err(DomainError::ProviderError(format!("卸载字体未确认: {out}")));
+    }
+    Ok(format!("{out} ; {}", fonts_installed_summary()))
+}
+
 
 
 #[cfg(test)]

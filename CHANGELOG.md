@@ -1,3 +1,14 @@
+## Unreleased — local upgrade (ISearchCrawlScopeManager + disk cleanup scan + fonts install)
+
+- Search Windows: **authoritative** crawl-scope writes via `ISearchCrawlScopeManager` (`AddUserScopeRule` + `SaveAll`) with `IncludedInCrawlScope` readback. Listing prefers `EnumerateScopeRules`; if the COM enumerator cannot be walked, read-only WorkingSetRules is labeled as the CSM persistence mirror (never the write path). Registry-only Include writes removed. `open`/srchadmin remains fallback only.
+- Disk Cleanup: in-app `VolumeCaches` category scan/list (no Purge / no silent deletes). `open` launches interactive cleanmgr as labeled fallback. In-app purge commands are refused.
+- Fonts: `install:<path>` with UI confirmation + history; `confirm_uninstall:<name>` requires typed name + confirmation and blocks common system fonts. Development must not delete fonts. Folder open remains fallback.
+- UI: search/cleanmgr/fonts endpoint panels updated; cleanmgr default action is `scan`.
+- Catalog **210**: Native 124 / Managed 62 / ReadOnly 19 / Uri **3** / AppPreference 1 / Unsupported 1 (unchanged counts; honesty upgrades inside Managed).
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline; desktop vitest; artifacts rebuilt under `portable-win/` when source changed.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (public folder/password sharing + search index + NIC bindings)
 
 - Advanced sharing: in-app **public folder sharing** via 'ISharingConfigurationManager' (DEFSHAREID_PUBLIC) with ShareExists/GetSharePermissions readback; **password-protected sharing** via LSA 'EveryoneIncludesAnonymous' + LanmanServer 'RestrictNullSessAccess' with readback. History restores all four toggles. 'open' remains labeled legacy fallback only.

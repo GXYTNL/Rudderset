@@ -73,9 +73,17 @@ pub fn plan_history_restore(
         "advanced.restart_explorer" => HistoryRestore::Unavailable(
             "重启资源管理器不能撤销。历史记录会保留，但不能把已重启的外壳恢复成操作前的进程状态。".into(),
         ),
-        "advanced.cleanmgr" => HistoryRestore::Unavailable(
-            "磁盘清理只启动系统清理窗口，由用户选择项目。Rudderset 不会静默删除文件，也无法撤销用户在清理窗口中的删除。".into(),
-        ),
+        "advanced.cleanmgr" => {
+            if is_refresh(cmd.as_str()) || cmd.eq_ignore_ascii_case("scan") || cmd.eq_ignore_ascii_case("list") {
+                HistoryRestore::Unavailable("扫描/刷新磁盘清理类别列表没有可恢复的设置变更。".into())
+            } else if cmd.eq_ignore_ascii_case("open") || cmd.eq_ignore_ascii_case("launch") {
+                HistoryRestore::Unavailable(
+                    "打开 cleanmgr 交互窗口为后备；Rudderset 不会静默删除，也无法撤销用户在清理窗口中的删除。".into(),
+                )
+            } else {
+                HistoryRestore::Unavailable(format!("无法识别的磁盘清理命令「{cmd}」，不能恢复。"))
+            }
+        }
         "system.system_restore" => HistoryRestore::Unavailable(
             "创建还原点不能通过写回还原点列表来撤销。".into(),
         ),
@@ -94,6 +102,14 @@ pub fn plan_history_restore(
         "personalization.fonts_installed" => {
             if is_refresh(cmd.as_str()) || cmd.eq_ignore_ascii_case("open") {
                 HistoryRestore::Unavailable("刷新字体列表或打开 Fonts 文件夹后备没有可恢复的设置变更。".into())
+            } else if cmd.starts_with("install:") {
+                HistoryRestore::Unavailable(
+                    "字体安装可通过历史记录保留，但自动卸载有风险；请用 confirm_uninstall 并二次确认，开发中不要删字体。".into(),
+                )
+            } else if cmd.starts_with("confirm_uninstall:") {
+                HistoryRestore::Unavailable(
+                    "字体卸载不能从历史自动恢复源文件；请从备份重新 install:<path>。".into(),
+                )
             } else {
                 HistoryRestore::Unavailable(format!("无法识别的字体命令「{cmd}」，不能恢复。"))
             }

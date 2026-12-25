@@ -25,7 +25,7 @@ describe("action commands", () => {
   it("sends the backend commands for DNS flush, Explorer restart, and disk cleanup", () => {
     expect(actionCommandFor("advanced.flush_dns_cache")).toBe("flush");
     expect(actionCommandFor("advanced.restart_explorer")).toBe("restart");
-    expect(actionCommandFor("advanced.cleanmgr")).toBe("open");
+    expect(actionCommandFor("advanced.cleanmgr")).toBe("scan");
   });
 
   it("sends scan/open for optional updates and reset wizard", () => {

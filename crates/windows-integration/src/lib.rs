@@ -2,8 +2,10 @@ pub mod sandbox;
 pub mod history_restore;
 mod fonts_format;
 mod search_format;
+mod disk_cleanup_format;
 pub use search_format::{parse_search_index_lists, search_scope_url_from_path};
 pub use fonts_format::format_fonts_installed_summary;
+pub use disk_cleanup_format::{format_disk_cleanup_summary, parse_disk_cleanup_categories};
 #[cfg(windows)]
 pub mod windows_native;
 #[cfg(windows)]

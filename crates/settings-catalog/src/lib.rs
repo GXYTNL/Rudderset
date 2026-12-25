@@ -2666,15 +2666,15 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "advanced.cleanmgr",
             "磁盘清理",
             "Disk Cleanup",
-            "清理临时文件与系统文件（受控）",
+            "应用内扫描清理类别；实际删除仅经 cleanmgr 交互后备（受控）",
             AdvancedManagement, "维护", "Maintenance",
         )
         .pinyin("cipan qingli", "cpql")
         .aliases(&["磁盘清理", "cleanmgr"])
         .status(Managed).risk(Medium).perm(Admin).advanced()
-        .control(SettingControl::Action { action_label: "启动清理计划".to_string() }, SettingValue::String("ready".to_string()))
-        .hint("cleanmgr.exe interactive window")
-        .note("Managed：只启动系统磁盘清理窗口，由用户选择要清理的项目。Rudderset 不会静默删除文件，也不会把启动窗口说成已经清理完成。")
+        .control(SettingControl::Action { action_label: "扫描清理类别".to_string() }, SettingValue::String("scan".to_string()))
+        .hint("VolumeCaches registry scan + cleanmgr.exe interactive fallback; purge not implemented in-app")
+        .note("Managed：应用内扫描列举 VolumeCaches 清理类别（不删除）；open 启动 cleanmgr 交互窗口为后备。Rudderset 不会静默删除文件，也不会把扫描或启动窗口说成已经清理完成。")
         .build(),
 
         // ======================== WIN11 IA COVERAGE PASS ========================
@@ -2913,7 +2913,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "personalization.fonts_installed",
             "已安装字体",
             "Installed fonts",
-            "应用内列举注册表已安装字体名称；Fonts 文件夹仅作安装/卸载后备，不算字体管理本身",
+            "应用内列举字体名称；可确认后安装；卸载需 confirm_uninstall 二次确认；Fonts 文件夹仅为后备",
             Personalization, "字体", "Fonts",
         )
         .pinyin("yianzhuang ziti", "yazt")
@@ -2921,9 +2921,9 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .tags(&["fonts", "personalization"])
         .uri("ms-settings:fonts")
         .status(Managed).risk(Low).perm(User)
-        .control(SettingControl::Text { placeholder: "refresh 或 open（后备）".into() }, SettingValue::String("refresh".into()))
-        .hint(r"HKLM/HKCU\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts；open→shell:Fonts 仅后备")
-        .note("Managed：应用内列举字体名称；open 明确为 Fonts 文件夹后备。ClearType 见 personalization.fonts_cleartype。")
+        .control(SettingControl::Text { placeholder: "refresh | install:<path> | confirm_uninstall:<name> | open（后备）".into() }, SettingValue::String("refresh".into()))
+        .hint(r"HKLM/HKCU\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts + AddFontResource; open→shell:Fonts 仅后备")
+        .note("Managed：应用内列举字体名称；install:<path> 经确认安装；confirm_uninstall:<名> 经二次确认卸载（拒绝常见系统字体）；open 明确为 Fonts 文件夹后备。开发中不删除字体。ClearType 见 personalization.fonts_cleartype。")
         .source_hint("Fonts registry names (folder open = fallback only)")
         .build(),
 
@@ -3684,8 +3684,8 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:cortana-windowssearch")
         .status(Managed).risk(Medium).perm(Admin)
         .control(SettingControl::Action { action_label: "刷新索引范围".to_string() }, SettingValue::String("refresh".to_string()))
-        .hint(r"HKLM\SOFTWARE\Microsoft\Windows Search\CrawlScopeManager\Windows\SystemIndex\WorkingSetRules + WSearch; open=srchadmin fallback")
-        .note("Managed：WorkingSetRules 列举与 include/exclude 回读；rebuild 经 Search API；open/srchadmin 仅为文件类型等后备")
+        .hint(r"ISearchCrawlScopeManager AddUserScopeRule+SaveAll + IncludedInCrawlScope readback; list=EnumerateScopeRules or WorkingSetRules mirror; open=srchadmin fallback")
+        .note("Managed：写入经 ISearchCrawlScopeManager（非直接改注册表）；列举优先 EnumerateScopeRules，失败时只读 WorkingSetRules 持久化镜像；rebuild 经 Search API；open/srchadmin 仅为文件类型等后备")
         .build(),
 
         ItemBuilder::new(

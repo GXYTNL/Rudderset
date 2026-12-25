@@ -771,7 +771,7 @@ impl SystemProvider for WindowsNativeProvider {
             "personalization.fonts_installed" => SettingValue::String(crate::windows_managed_ops::fonts_installed_summary()),
             "advanced.flush_dns_cache" => SettingValue::String("ready".into()),
             "advanced.restart_explorer" => SettingValue::String("running".into()),
-            "advanced.cleanmgr" => SettingValue::String("ready".into()),
+            "advanced.cleanmgr" => SettingValue::String(crate::windows_managed_ops::disk_cleanup_summary()),
             "update.pause_restore" => {
                 let v = Self::read_pause_updates_value();
                 SettingValue::String(if v == "off" { "off".into() } else { "paused".into() })

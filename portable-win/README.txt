@@ -17,8 +17,10 @@ Rudderset portable Windows builds (cross-compiled on Linux)
 
 Run Rudderset.exe on Windows 11 x64. WebView2 runtime is required (usually preinstalled on Win11).
 
-Rebuilt 2026-12-25 night Asia/Shanghai (local upgrade; not pushed).
+Rebuilt 2026-12-25 20:47 Asia/Shanghai (local upgrade; not pushed).
 Catalog 210: Native 124 / Managed 62 / ReadOnly 19 / Uri 3.
+Search Windows: ISearchCrawlScopeManager write+readback; WorkingSetRules only as list mirror fallback; srchadmin open is fallback.
+Disk Cleanup: VolumeCaches category scan in-app (no purge); cleanmgr interactive is fallback.
+Fonts: list + confirmed install; confirm_uninstall gated; folder open is fallback.
 Advanced sharing: in-app discovery/fileshare/publicfolder/password with readback; open is fallback only.
-Search Windows: WorkingSetRules include/exclude in-app; srchadmin open is fallback.
 Adapter advanced: NetAdapterBinding IPv4/IPv6 + common bindings in-app.

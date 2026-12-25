@@ -531,6 +531,40 @@ impl SystemProvider for SandboxProvider {
                 return Ok(());
             }
         }
+        if setting_id == "personalization.fonts_installed" {
+            if let SettingValue::String(cmd) = value {
+                let raw = cmd.trim();
+                let lower = raw.to_ascii_lowercase();
+                if lower.is_empty() || lower == "refresh" || lower == "list" || lower == "idle" || lower == "open" {
+                    return Ok(());
+                }
+                if let Some(path) = raw.strip_prefix("install:") {
+                    let path = path.trim();
+                    if path.is_empty() {
+                        return Err(DomainError::ValidationFailed("install path empty".into()));
+                    }
+                    let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                    let name = std::path::Path::new(path)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("InstalledFont");
+                    let display = format!("{name} (TrueType)");
+                    let summary = format!(
+                        "fonts_installed: machine=1 user=0 total=1 truncated=0 ; names={display} ; note=sandbox_install; folder_open_is_fallback_only"
+                    );
+                    guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                    self.persist(&guard)?;
+                    return Ok(());
+                }
+                if raw.starts_with("confirm_uninstall:") {
+                    return Err(DomainError::OperationNotPermitted(
+                        setting_id.to_string(),
+                        "sandbox refuses font uninstall during development".into(),
+                    ));
+                }
+                return Err(DomainError::ValidationFailed(format!("unknown fonts cmd")));
+            }
+        }
         if setting_id == "network.adapter_advanced" {
             if let SettingValue::String(cmd) = value {
                 let lower = cmd.trim().to_ascii_lowercase();
@@ -582,13 +616,37 @@ impl SystemProvider for SandboxProvider {
         }
 
 if setting_id == "advanced.cleanmgr" {
-            return sandbox_command(
-                self,
-                setting_id,
-                value,
-                &["open", "launch"],
-                "disk_cleanup: opened_ui (sandbox); no files deleted",
-            );
+            if let SettingValue::String(cmd) = value {
+                let lower = cmd.trim().to_ascii_lowercase();
+                if lower == "ready" || lower == "idle" {
+                    return Err(DomainError::ValidationFailed(
+                        "disk cleanup ready/idle is not an executable command".into(),
+                    ));
+                }
+                if lower.is_empty() || lower == "refresh" || lower == "list" || lower == "scan" {
+                    let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                    let summary = "disk_cleanup: categories=2 truncated=0 items=Temporary Files|Temporary Files||Thumbnail Cache|Thumbnail Cache ; note=VolumeCaches_scan_only; open=cleanmgr_interactive_fallback; purge_not_implemented; sandbox".to_string();
+                    guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                    self.persist(&guard)?;
+                    return Ok(());
+                }
+                if lower == "open" || lower == "launch" {
+                    return sandbox_command(
+                        self,
+                        setting_id,
+                        value,
+                        &["open", "launch"],
+                        "opened_cleanmgr_fallback; disk_cleanup: categories=2 truncated=0 items=Temporary Files|Temporary Files||Thumbnail Cache|Thumbnail Cache ; note=sandbox; purge_not_implemented",
+                    );
+                }
+                if lower.starts_with("purge") || lower.starts_with("delete") || lower.starts_with("clean:") {
+                    return Err(DomainError::OperationNotPermitted(
+                        setting_id.to_string(),
+                        "sandbox refuses in-app purge".into(),
+                    ));
+                }
+                return Err(DomainError::ValidationFailed(format!("unknown disk cleanup cmd")));
+            }
         }
         if setting_id == "system.system_restore" {
             if let SettingValue::String(cmd) = value {
