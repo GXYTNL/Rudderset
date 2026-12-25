@@ -85,9 +85,10 @@ pub fn plan_history_restore(
         "system.recovery_advanced_startup" => HistoryRestore::Unavailable(
             "高级启动会安排重启，不能从历史恢复撤销。".into(),
         ),
-        "personalization.fonts_folder" | "network.advanced_sharing" | "privacy.search_windows" => {
+        "personalization.fonts_folder" | "privacy.search_windows" => {
             HistoryRestore::Unavailable("该操作只打开界面，没有可恢复的设置变更。".into())
         }
+        "network.advanced_sharing" => restore_advanced_sharing(prev, &cmd),
         "personalization.fonts_installed" => {
             if is_refresh(cmd.as_str()) || cmd.eq_ignore_ascii_case("open") {
                 HistoryRestore::Unavailable("刷新字体列表或打开 Fonts 文件夹后备没有可恢复的设置变更。".into())
@@ -168,6 +169,44 @@ fn is_refresh(cmd: &str) -> bool {
         cmd.to_ascii_lowercase().as_str(),
         "" | "refresh" | "idle" | "list" | "scan" | "ready" | "running"
     )
+}
+
+fn restore_advanced_sharing(prev: &str, cmd: &str) -> HistoryRestore {
+    let c = cmd.trim().to_ascii_lowercase();
+    if c == "open" || c == "launch" || is_refresh(&c) {
+        return HistoryRestore::Unavailable(
+            "打开高级共享旧界面或刷新列表没有可恢复的设置变更。".into(),
+        );
+    }
+    // Prefer restoring discovery/fileshare from previous summary when possible.
+    let mut commands = Vec::new();
+    if let Some(v) = prev.split_whitespace().find_map(|p| p.strip_prefix("discovery=")) {
+        let v = v.trim_matches(|ch| ch == ';' || ch == ',');
+        if v == "on" || v == "off" {
+            commands.push(("network.advanced_sharing".into(), format!("discovery:{v}")));
+        }
+    }
+    if let Some(v) = prev.split_whitespace().find_map(|p| p.strip_prefix("fileshare=")) {
+        let v = v.trim_matches(|ch| ch == ';' || ch == ',');
+        if v == "on" || v == "off" {
+            commands.push(("network.advanced_sharing".into(), format!("fileshare:{v}")));
+        }
+    }
+    if commands.is_empty() {
+        // Fall back: invert the recorded command when it is a toggle.
+        if let Some(rest) = c.strip_prefix("discovery:") {
+            let back = if rest == "on" { "off" } else { "on" };
+            commands.push(("network.advanced_sharing".into(), format!("discovery:{back}")));
+        } else if let Some(rest) = c.strip_prefix("fileshare:").or_else(|| c.strip_prefix("sharing:")) {
+            let back = if rest == "on" { "off" } else { "on" };
+            commands.push(("network.advanced_sharing".into(), format!("fileshare:{back}")));
+        }
+    }
+    if commands.is_empty() {
+        HistoryRestore::Unavailable("无法从历史推断要恢复的高级共享状态。".into())
+    } else {
+        HistoryRestore::Commands(commands)
+    }
 }
 
 fn restore_device(prev: &str, cmd: &str) -> HistoryRestore {
@@ -1033,6 +1072,25 @@ mod tests {
         );
         let refresh = plan_history_restore("accessibility.keyboard_page", &prev, &s("refresh"));
         assert!(matches!(refresh, HistoryRestore::Unavailable(_)));
+    }
+
+    #[test]
+    fn advanced_sharing_discovery_restores_previous() {
+        let prev = s("advanced_sharing: discovery=off fileshare=on ; note=firewall_groups");
+        let plan = plan_history_restore(
+            "network.advanced_sharing",
+            &prev,
+            &s("discovery:on"),
+        );
+        match plan {
+            HistoryRestore::Commands(cmds) => {
+                assert!(
+                    cmds.iter().any(|c| c.0 == "network.advanced_sharing" && c.1 == "discovery:off"),
+                    "expected discovery:off restore, got {cmds:?}"
+                );
+            }
+            other => panic!("expected Commands, got {other:?}"),
+        }
     }
 
     #[test]

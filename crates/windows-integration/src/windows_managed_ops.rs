@@ -841,6 +841,108 @@ pub fn restart_explorer(cmd: &str) -> Result<String, DomainError> {
     ))
 }
 
+/// Language-independent firewall groups (resource DLL ids).
+const FW_GROUP_NETWORK_DISCOVERY: &str = "@FirewallAPI.dll,-32752";
+const FW_GROUP_FILE_PRINTER_SHARING: &str = "@FirewallAPI.dll,-28502";
+
+fn firewall_group_enabled(group: &str) -> Result<bool, DomainError> {
+    let script = format!(
+        "$g = '{}'; $r = Get-NetFirewallRule -Group $g -ErrorAction SilentlyContinue | Select-Object -First 1; if (-not $r) {{ 'missing' }} else {{ [string]$r.Enabled }}",
+        group.replace('\'', "''")
+    );
+    let out = run_powershell(&script)?.trim().to_ascii_lowercase();
+    if out == "missing" || out.is_empty() {
+        return Err(DomainError::ProviderError(format!(
+            "找不到防火墙规则组 {group}"
+        )));
+    }
+    Ok(out == "true" || out == "1")
+}
+
+fn set_firewall_group_enabled(group: &str, enabled: bool) -> Result<(), DomainError> {
+    let en = if enabled { "True" } else { "False" };
+    let script = format!(
+        "$g = '{}'; Get-NetFirewallRule -Group $g -ErrorAction Stop | Set-NetFirewallRule -Enabled {en} -ErrorAction Stop; 'ok'",
+        group.replace('\'', "''")
+    );
+    let _ = run_powershell(&script)?;
+    Ok(())
+}
+
+/// Advanced sharing: in-app Network Discovery + File/Printer Sharing via firewall groups.
+/// `open` still launches the legacy Advanced sharing UI for public-folder / password options.
+pub fn advanced_sharing_summary() -> String {
+    let discovery = match firewall_group_enabled(FW_GROUP_NETWORK_DISCOVERY) {
+        Ok(v) => if v { "on" } else { "off" }.to_string(),
+        Err(e) => format!("err({e})"),
+    };
+    let fileshare = match firewall_group_enabled(FW_GROUP_FILE_PRINTER_SHARING) {
+        Ok(v) => if v { "on" } else { "off" }.to_string(),
+        Err(e) => format!("err({e})"),
+    };
+    format!(
+        "advanced_sharing: discovery={discovery} fileshare={fileshare} ; note=firewall_groups; open=legacy_ui_for_public_folder_password"
+    )
+}
+
+pub fn advanced_sharing_apply(cmd: &str) -> Result<String, DomainError> {
+    let raw = cmd.trim();
+    let lower = raw.to_ascii_lowercase();
+    if lower.is_empty() || lower == "idle" || lower == "ready" || lower == "refresh" || lower == "list" {
+        return Ok(advanced_sharing_summary());
+    }
+    if lower == "open" || lower == "launch" {
+        let _ = std::process::Command::new("control.exe")
+            .args([
+                "/name",
+                "Microsoft.NetworkAndSharingCenter",
+                "/page",
+                "Advanced",
+            ])
+            .spawn();
+        return Ok(format!(
+            "opened_legacy_advanced_sharing_ui ; {}",
+            advanced_sharing_summary()
+        ));
+    }
+    let (group, want, label) = if let Some(rest) = lower.strip_prefix("discovery:") {
+        (
+            FW_GROUP_NETWORK_DISCOVERY,
+            rest == "on" || rest == "1" || rest == "true" || rest == "enable",
+            "discovery",
+        )
+    } else if let Some(rest) = lower.strip_prefix("fileshare:") {
+        (
+            FW_GROUP_FILE_PRINTER_SHARING,
+            rest == "on" || rest == "1" || rest == "true" || rest == "enable",
+            "fileshare",
+        )
+    } else if let Some(rest) = lower.strip_prefix("sharing:") {
+        (
+            FW_GROUP_FILE_PRINTER_SHARING,
+            rest == "on" || rest == "1" || rest == "true" || rest == "enable",
+            "fileshare",
+        )
+    } else {
+        return Err(DomainError::ValidationFailed(
+            "未知高级共享命令（支持 discovery:on|off / fileshare:on|off / refresh / open）".into(),
+        ));
+    };
+    set_firewall_group_enabled(group, want)?;
+    let after = firewall_group_enabled(group)?;
+    if after != want {
+        return Err(DomainError::ProviderError(format!(
+            "已设置 {label}，但回读为 {}（需要管理员权限？）",
+            if after { "on" } else { "off" }
+        )));
+    }
+    Ok(format!(
+        "ok; {label}={} verified=1 ; {}",
+        if after { "on" } else { "off" },
+        advanced_sharing_summary()
+    ))
+}
+
 /// Open the interactive Disk Cleanup window. Does not delete files itself.
 pub fn open_disk_cleanup(cmd: &str) -> Result<String, DomainError> {
     let c = cmd.trim();

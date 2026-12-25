@@ -950,9 +950,11 @@ impl SystemProvider for WindowsNativeProvider {
             }
             "accessibility.keyboard_page" => SettingValue::String(Self::accessibility_keyboard_summary()),
             "gaming.xbox_networking" => SettingValue::String("xbox_networking: open_system_page_for_nat_check".into()),
-                        "network.mobile_hotspot_uri" => {
-                // Honest: do not treat PeerlessTimeoutEnabled as hotspot power.
-                SettingValue::Bool(false)
+            "network.mobile_hotspot" => {
+                SettingValue::Bool(crate::windows_tethering::hotspot_is_on().unwrap_or_else(|_| {
+                    let _ = crate::windows_tethering::hotspot_summary();
+                    false
+                }))
             }
             "network.firewall_uri" => SettingValue::Bool(Self::firewall_enabled()),
             "personalization.themes_uri" => {
@@ -1097,7 +1099,7 @@ impl SystemProvider for WindowsNativeProvider {
                 "EnableGoodbye",
                 0,
             ) != 0),
-            "network.advanced_sharing" => SettingValue::String("idle".into()),
+            "network.advanced_sharing" => SettingValue::String(crate::windows_managed_ops::advanced_sharing_summary()),
             "privacy.search_windows" => SettingValue::String("idle".into()),
 
             "accessibility.mono_audio" => SettingValue::Bool(Self::read_hkcu_dword(
@@ -1848,11 +1850,8 @@ impl SystemProvider for WindowsNativeProvider {
                     *on,
                 )?;
             }
-            ("network.mobile_hotspot_uri", SettingValue::Bool(_on)) => {
-                return Err(DomainError::OperationNotPermitted(
-                    "network.mobile_hotspot_uri".into(),
-                    "移动热点开关需 Windows Runtime / ICS API；拒绝用无关注册表项伪装成功。请用系统移动热点页".into(),
-                ));
+            ("network.mobile_hotspot", SettingValue::Bool(on)) => {
+                let _ = crate::windows_tethering::hotspot_apply(*on)?;
             }
             ("network.firewall_uri", SettingValue::Bool(on)) => {
                 Self::set_firewall_enabled(*on)?;
@@ -2089,10 +2088,8 @@ impl SystemProvider for WindowsNativeProvider {
                     if *on { 1 } else { 0 },
                 )?;
             }
-            ("network.advanced_sharing", SettingValue::String(_)) => {
-                let _ = std::process::Command::new("control.exe")
-                    .args(["/name", "Microsoft.NetworkAndSharingCenter", "/page", "Advanced"])
-                    .spawn();
+            ("network.advanced_sharing", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::advanced_sharing_apply(cmd)?;
             }
             ("privacy.search_windows", SettingValue::String(_)) => {
                 let opened = self.open_ms_settings_uri("ms-settings:cortana-windowssearch");

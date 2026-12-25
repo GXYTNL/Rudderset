@@ -1049,6 +1049,45 @@ const EndpointPanel: React.FC<{
     );
   }
 
+  if (id === "network.advanced_sharing") {
+    const discovery = takeField(raw, "discovery") ?? "?";
+    const fileshare = takeField(raw, "fileshare") ?? "?";
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <span className="meta-chip">网络发现：{discovery}</span>
+          <span className="meta-chip">文件共享：{fileshare}</span>
+          <button className="btn" onClick={() => send("refresh")}>刷新</button>
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">应用内开关（防火墙规则组，需管理员）</div>
+          <div className="endpoint-row">
+            <span>网络发现</span>
+            <div className="endpoint-actions">
+              <button className="btn btn-primary" onClick={() => send("discovery:on")}>开启</button>
+              <button className="btn" onClick={() => send("discovery:off")}>关闭</button>
+            </div>
+          </div>
+          <div className="endpoint-row">
+            <span>文件和打印机共享</span>
+            <div className="endpoint-actions">
+              <button className="btn btn-primary" onClick={() => send("fileshare:on")}>开启</button>
+              <button className="btn" onClick={() => send("fileshare:off")}>关闭</button>
+            </div>
+          </div>
+        </div>
+        <div className="endpoint-toolbar">
+          <button className="btn" onClick={() => send("open")}>
+            高级共享旧界面（公共文件夹/密码保护后备） <IconExternal size={14} />
+          </button>
+        </div>
+        <div className="endpoint-hint">
+          使用 Get-NetFirewallRule 语言无关组 ID（Network Discovery / File and Printer Sharing）并回读 Enabled。公共文件夹与密码保护共享仍走系统旧界面。
+        </div>
+      </div>
+    );
+  }
+
     return null;
 };
 
@@ -1070,6 +1109,7 @@ const ENDPOINT_IDS = new Set([
   "accounts.your_info_uri",
   "network.metered_connection",
   "system.battery_saver",
+  "network.advanced_sharing",
 ]);
 
 export const SettingCard: React.FC<Props> = ({

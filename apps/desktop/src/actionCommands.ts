@@ -17,7 +17,7 @@ export const ACTION_COMMANDS: Record<string, string> = {
   "system.recovery_reset": "open",
   "system.recovery_advanced_startup": "confirm_reboot_winre",
   "personalization.fonts_folder": "open",
-  "network.advanced_sharing": "open",
+  "network.advanced_sharing": "refresh",
   "privacy.search_windows": "open",
   // Endpoint panels render their own buttons; kept here for completeness.
   "devices.bluetooth_uri": "refresh",

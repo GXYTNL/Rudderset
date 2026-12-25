@@ -18,5 +18,6 @@ Rudderset portable Windows builds (cross-compiled on Linux)
 Run Rudderset.exe on Windows 11 x64. WebView2 runtime is required (usually preinstalled on Win11).
 
 Rebuilt 2026-12-25 night Asia/Shanghai (local upgrade; not pushed).
-Catalog 210: fonts in-app name list; taskbar end-task/combine; Print Screen snipping;
-mobile hotspot honest URI; user profiles list (no in-app delete).
+Catalog 210: Native 124 / Managed 62 / ReadOnly 19 / Uri 3.
+Mobile hotspot: WinRT NetworkOperatorTetheringManager with readback.
+Advanced sharing: in-app discovery/fileshare firewall toggles; legacy UI is fallback only.

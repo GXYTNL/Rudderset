@@ -1,3 +1,15 @@
+## Unreleased — local upgrade (mobile hotspot WinRT + advanced sharing)
+
+- Mobile hotspot: `network.mobile_hotspot_uri` removed; new Managed `network.mobile_hotspot` uses WinRT `NetworkOperatorTetheringManager` Start/StopTetheringAsync with `TetheringOperationalState` readback (SSID/client summary). Capability failures refuse fake registry success. System page remains metadata only.
+- Advanced sharing: `network.advanced_sharing` now toggles Network Discovery + File/Printer Sharing in-app via language-independent firewall groups (`@FirewallAPI.dll,-32752/-28502`) with Enabled readback; `open` is labeled legacy UI fallback for public-folder/password options. History can restore discovery/fileshare.
+- UI: advanced sharing endpoint panel (on/off buttons + legacy open). Frontend build + vitest 10 passed.
+- Catalog **210**: Native 124 / Managed 62 / ReadOnly 19 / Uri **3** / AppPreference 1 / Unsupported 1.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Remaining managed/system fallback launches (not counted as full in-app settings): recovery reset → ms-settings:recovery (never resets in-app); cleanmgr interactive; search indexing UI; fonts folder open; user profiles sysdm dialog; optional updates `open`; bluetooth complex-pair system page; advanced sharing `open` legacy UI.
+- Tests: `cargo test --workspace --offline` (incl. tethering + advanced_sharing restore); Windows cross-check of WinRT module OK.
+- Artifacts rebuilt: `portable-win/Rudderset.exe`, WebView2Loader.dll, rudderset-server.exe, NSIS `Rudderset-Setup-0.1.0.exe`.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (fonts list + taskbar + honesty)
 
 - Fonts: `personalization.fonts_installed` is now an **in-app list of registry font names** (machine+user, filterable UI). `open` / Fonts folder is explicitly labeled **fallback only** — not counted as font management itself. `personalization.fonts_folder` note matches.

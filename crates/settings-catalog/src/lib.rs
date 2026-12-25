@@ -1961,20 +1961,20 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .build(),
 
         ItemBuilder::new(
-            "network.mobile_hotspot_uri",
+            "network.mobile_hotspot",
             "移动热点",
             "Mobile hotspot",
-            "诚实 URI：移动热点依赖 ICS/WinRT，本地无对等可验证开关，故跳转系统页",
+            "通过 WinRT NetworkOperatorTetheringManager 开启或关闭移动热点，并回读运行状态",
             NetworkAndInternet, "移动热点", "Mobile hotspot",
         )
         .pinyin("yidong redian", "ydrd")
-        .aliases(&["热点", "mobile hotspot"])
+        .aliases(&["热点", "mobile hotspot", "network.mobile_hotspot_uri"])
         .uri("ms-settings:network-mobilehotspot")
-        .status(Uri).risk(Medium).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint(r"ShellExecuteW -> ms-settings:network-mobilehotspot")
-        .note("诚实 URI：拒绝用无关 icssvc 注册表伪装开关；WinRT/ICS 接入前保持跳转")
-        .source_hint("ms-settings:network-mobilehotspot")
+        .status(Managed).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"NetworkOperatorTetheringManager Start/StopTetheringAsync + TetheringOperationalState verify")
+        .note("Managed：WinRT 开关并回读；能力受限时拒绝伪装成功。系统页仅作 URI 元数据后备，不作本项实现")
+        .source_hint("Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager")
         .build(),
 
         ItemBuilder::new(
@@ -3549,17 +3549,17 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "network.advanced_sharing",
             "高级共享设置",
             "Advanced sharing settings",
-            "打开高级共享设置（网络发现、文件和打印机共享、公共文件夹）",
+            "应用内开关网络发现与文件/打印机共享（防火墙规则组）；公共文件夹与密码保护共享仍用 open 打开旧界面",
             NetworkAndInternet, "高级网络设置", "Advanced network settings",
         )
         .pinyin("gaoji gongxiang shezhi", "gjgx")
-        .aliases(&["网络发现", "文件共享", "advanced sharing"])
+        .aliases(&["网络发现", "文件共享", "advanced sharing", "discovery", "fileshare"])
         .tags(&["network"])
         .uri("ms-settings:network-advancedsettings")
         .status(Managed).risk(Medium).perm(Admin)
-        .control(SettingControl::Action { action_label: "打开高级共享".to_string() }, SettingValue::String("idle".to_string()))
-        .hint("control.exe /name Microsoft.NetworkAndSharingCenter /page Advanced")
-        .note("Managed：启动系统高级共享 UI；不在应用内静默改共享策略")
+        .control(SettingControl::Action { action_label: "刷新/开关共享".to_string() }, SettingValue::String("refresh".to_string()))
+        .hint(r"Get-NetFirewallRule -Group @FirewallAPI.dll,-32752/-28502 ; open -> control.exe Advanced")
+        .note("Managed：discovery:on|off 与 fileshare:on|off 经防火墙规则组回读验证；open 仅为公共文件夹/密码保护旧 UI 后备")
         .build(),
 
         ItemBuilder::new(
@@ -4152,13 +4152,16 @@ mod tests {
             "system.focus_assist",
             "system.focus_session_duration",
             "gaming.xbox_networking",
-            "network.mobile_hotspot_uri",
         ];
         for id in stay_uri {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Uri, "{} must stay Uri", id);
             assert!(matches!(item.control, SettingControl::UriLink), "{} must be UriLink", id);
         }
+        let hotspot = catalog.get("network.mobile_hotspot").expect("network.mobile_hotspot");
+        assert_eq!(hotspot.status, Managed, "mobile hotspot must be Managed WinRT toggle");
+        assert!(matches!(hotspot.control, SettingControl::Toggle));
+        assert!(catalog.get("network.mobile_hotspot_uri").is_none(), "old uri id must be removed");
         let night = catalog.get("system.display_night_light").unwrap();
         assert_eq!(night.status, Native, "night light CloudStore state toggle is Native");
         assert!(matches!(night.control, SettingControl::Toggle));
@@ -4300,7 +4303,7 @@ mod tests {
                 acc.6 + s.app_preference_count,
             )
         });
-        assert_eq!(totals.2, 4, "expected exactly 4 honest URI remainders (focus assist + focus sessions + xbox networking + mobile hotspot), got {}", totals.2);
+        assert_eq!(totals.2, 3, "expected exactly 3 honest URI remainders (focus assist + focus sessions + xbox networking), got {}", totals.2);
         assert_eq!(totals.4, 0, "storage spaces should no longer be Planned");
         assert_eq!(totals.6, 1, "exactly one AppPreference (local account emphasis), got {}", totals.6);
         assert_eq!(
