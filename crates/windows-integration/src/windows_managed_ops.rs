@@ -731,3 +731,218 @@ pub fn open_disk_cleanup(cmd: &str) -> Result<String, DomainError> {
         .map_err(|e| DomainError::ProviderError(format!("启动磁盘清理失败: {e}")))?;
     Ok("disk_cleanup: opened_ui; no files deleted by Rudderset".into())
 }
+
+
+pub fn family_options_summary() -> String {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("net")
+            .args(["user"])
+            .output();
+        let users = match output {
+            Ok(o) if o.status.success() => {
+                let s = String::from_utf8_lossy(&o.stdout);
+                let mut names = Vec::new();
+                for line in s.lines() {
+                    let line = line.trim();
+                    if line.is_empty()
+                        || line.contains("---")
+                        || line.starts_with("User accounts")
+                        || line.starts_with("The command")
+                        || line.contains("accounts for")
+                        || line.starts_with("命令成功")
+                        || line.contains("用户帐户")
+                    {
+                        continue;
+                    }
+                    for part in line.split_whitespace() {
+                        if part.len() > 1 {
+                            names.push(part.to_string());
+                        }
+                    }
+                }
+                names
+            }
+            _ => Vec::new(),
+        };
+        if users.is_empty() {
+            "family: users=(none) ; note=cloud_family_wizard_via_system".into()
+        } else {
+            format!(
+                "family: users={} ; note=cloud_family_wizard_via_system",
+                users.join("||")
+            )
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        "family: users=SandboxUser||ChildDemo ; note=cloud_family_wizard_via_system".into()
+    }
+}
+
+pub fn email_accounts_summary() -> String {
+    #[cfg(windows)]
+    {
+        let mut clues = Vec::new();
+        // IdentityCRL often holds Microsoft account identity hints.
+        let hku = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+        if let Ok(key) = hku.open_subkey(r"Software\Microsoft\IdentityCRL\UserExtendedProperties") {
+            for name in key.enum_keys().filter_map(|k| k.ok()).take(8) {
+                clues.push(format!("msa:{name}"));
+            }
+        }
+        if let Ok(key) = hku.open_subkey(r"Software\Microsoft\Office\16.0\Common\Identity\Identities") {
+            for name in key.enum_keys().filter_map(|k| k.ok()).take(8) {
+                clues.push(format!("office:{name}"));
+            }
+        }
+        let who = std::process::Command::new("whoami")
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default();
+        if !who.is_empty() {
+            clues.insert(0, format!("session:{who}"));
+        }
+        if clues.is_empty() {
+            "email_accounts: (none) ; note=add_remove_via_system".into()
+        } else {
+            format!(
+                "email_accounts: {} ; note=add_remove_via_system",
+                clues.join("||")
+            )
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        "email_accounts: session=sandbox\\user||msa:demo@example.com ; note=add_remove_via_system".into()
+    }
+}
+
+pub fn cabc_brightness_summary() -> String {
+    #[cfg(windows)]
+    {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+        // Ambient adaptive brightness (lighting), not content CABC.
+        let ambient = hklm
+            .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\AdaptiveBrightness")
+            .ok()
+            .and_then(|k| k.get_value::<u32, _>("Enabled").ok());
+        // Content adaptive brightness often surfaces as FeatureTestControl bits on display adapters.
+        let mut feature_hits = 0u32;
+        if let Ok(class_key) =
+            hklm.open_subkey(r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}")
+        {
+            for name in class_key.enum_keys().filter_map(|k| k.ok()) {
+                if name.len() != 4 || !name.chars().all(|c| c.is_ascii_digit()) {
+                    continue;
+                }
+                if let Ok(sub) = class_key.open_subkey(&name) {
+                    if sub.get_value::<u32, _>("FeatureTestControl").ok().is_some() {
+                        feature_hits += 1;
+                    }
+                }
+            }
+        }
+        format!(
+            "cabc: ambient={} feature_test_adapters={} ; note=content_cabc_oem_specific_use_system_display",
+            match ambient {
+                Some(0) => "off",
+                Some(_) => "on",
+                None => "unknown",
+            },
+            feature_hits
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        "cabc: ambient=unknown feature_test_adapters=0 ; note=content_cabc_oem_specific_use_system_display".into()
+    }
+}
+
+pub fn optional_updates_summary() -> String {
+    #[cfg(windows)]
+    {
+        let last = {
+            use winreg::enums::*;
+            use winreg::RegKey;
+            let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+            hklm.open_subkey(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings")
+                .ok()
+                .and_then(|k| k.get_value::<String, _>("LastToastProgressScanTime").ok())
+                .or_else(|| {
+                    hklm.open_subkey(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings")
+                        .ok()
+                        .and_then(|k| k.get_value::<String, _>("LastSuccessfulScanTimestamp").ok())
+                })
+                .unwrap_or_else(|| "unknown".into())
+        };
+        format!("optional_updates: last_scan_clue={last} ; note=scan_via_usoclient_list_may_need_system_page")
+    }
+    #[cfg(not(windows))]
+    {
+        "optional_updates: last_scan_clue=sandbox ; note=scan_via_usoclient_list_may_need_system_page".into()
+    }
+}
+
+pub fn optional_updates_scan(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim().to_ascii_lowercase();
+    if c.is_empty() || c == "refresh" || c == "idle" || c == "ready" {
+        return Ok(optional_updates_summary());
+    }
+    if c == "scan" || c == "startscan" || c == "open" {
+        #[cfg(windows)]
+        {
+            let status = std::process::Command::new("UsoClient.exe")
+                .arg("StartInteractiveScan")
+                .status()
+                .map_err(|e| DomainError::ProviderError(format!("启动 UsoClient 失败: {e}")))?;
+            if !status.success() {
+                return Err(DomainError::ProviderError(format!(
+                    "UsoClient StartInteractiveScan 退出码 {:?}",
+                    status.code()
+                )));
+            }
+            return Ok(format!("scanned ; {}", optional_updates_summary()));
+        }
+        #[cfg(not(windows))]
+        {
+            return Ok(format!("scanned ; {}", optional_updates_summary()));
+        }
+    }
+    Err(DomainError::ValidationFailed(format!(
+        "未知可选更新命令 '{cmd}'（支持 scan / refresh）"
+    )))
+}
+
+pub fn recovery_reset_open(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim().to_ascii_lowercase();
+    if c.is_empty() || c == "idle" || c == "ready" || c == "refresh" {
+        return Ok("idle".into());
+    }
+    if c == "open" || c == "open_wizard" || c == "confirm_open" {
+        #[cfg(windows)]
+        {
+            // Never execute systemreset / factory reset here.
+            let _ = std::process::Command::new("cmd")
+                .args(["/C", "start", "", "ms-settings:recovery"])
+                .status()
+                .map_err(|e| DomainError::ProviderError(format!("打开恢复页失败: {e}")))?;
+            return Ok("opened_system_recovery_page".into());
+        }
+        #[cfg(not(windows))]
+        {
+            return Ok("opened_system_recovery_page".into());
+        }
+    }
+    if c.contains("reset") && c != "open" {
+        return Err(DomainError::ValidationFailed(
+            "拒绝在应用内直接重置此电脑；仅支持 open 打开系统恢复页".into(),
+        ));
+    }
+    Err(DomainError::ValidationFailed(format!(
+        "未知重置命令 '{cmd}'（仅支持 open）"
+    )))
+}

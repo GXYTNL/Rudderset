@@ -168,6 +168,227 @@ impl WindowsNativeProvider {
         snapped.to_string()
     }
 
+    fn read_pause_updates_value() -> String {
+        let end = Self::read_hklm_string(
+            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+            "PauseFeatureUpdatesEndTime",
+            "",
+        );
+        if end.is_empty() {
+            return "off".into();
+        }
+        let owned = Self::read_hklm_dword(
+            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+            "RuddersetAuNoAutoOwned",
+            0,
+        ) != 0;
+        let mode = if let Ok(end_t) = chrono::DateTime::parse_from_rfc3339(&end.replace('Z', "+00:00")) {
+            let days = (end_t.with_timezone(&chrono::Utc) - chrono::Utc::now()).num_days();
+            if owned || days > 1000 {
+                "indefinite"
+            } else if days > 60 {
+                "90d"
+            } else if days > 20 {
+                "35d"
+            } else if days > 10 {
+                "14d"
+            } else if days > 0 {
+                "7d"
+            } else {
+                "off"
+            }
+        } else {
+            "paused"
+        };
+        if mode == "off" {
+            "off".into()
+        } else {
+            format!("{mode}|until={end}")
+        }
+    }
+
+    fn clear_pause_time_values() -> Result<(), DomainError> {
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+        if let Ok(key) = hklm.open_subkey_with_flags(
+            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+            KEY_ALL_ACCESS,
+        ) {
+            for name in [
+                "PauseFeatureUpdatesEndTime",
+                "PauseQualityUpdatesEndTime",
+                "PauseUpdatesExpiryTime",
+                "PauseFeatureUpdatesStartTime",
+                "PauseQualityUpdatesStartTime",
+            ] {
+                let _ = key.delete_value(name);
+            }
+        }
+        Ok(())
+    }
+
+    fn restore_au_noauto_overlay() -> Result<(), DomainError> {
+        let owned = Self::read_hklm_dword(
+            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+            "RuddersetAuNoAutoOwned",
+            0,
+        );
+        if owned == 0 {
+            return Ok(());
+        }
+        let prev = Self::read_hklm_string(
+            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+            "RuddersetAuNoAutoPrev",
+            "missing",
+        );
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+        let au_path = r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU";
+        if prev == "missing" {
+            if let Ok(key) = hklm.open_subkey_with_flags(au_path, KEY_ALL_ACCESS) {
+                let _ = key.delete_value("NoAutoUpdate");
+            }
+        } else if let Ok(v) = prev.parse::<u32>() {
+            Self::write_hklm_dword(au_path, "NoAutoUpdate", v)?;
+        }
+        if let Ok(key) = hklm.open_subkey_with_flags(
+            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+            KEY_ALL_ACCESS,
+        ) {
+            let _ = key.delete_value("RuddersetAuNoAutoOwned");
+            let _ = key.delete_value("RuddersetAuNoAutoPrev");
+        }
+        Ok(())
+    }
+
+    fn apply_au_noauto_overlay() -> Result<(), DomainError> {
+        let owned = Self::read_hklm_dword(
+            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+            "RuddersetAuNoAutoOwned",
+            0,
+        );
+        if owned != 0 {
+            Self::write_hklm_dword(
+                r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU",
+                "NoAutoUpdate",
+                1,
+            )?;
+            return Ok(());
+        }
+        let existing = {
+            let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+            match hklm.open_subkey(r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU") {
+                Ok(key) => key.get_value::<u32, _>("NoAutoUpdate").ok(),
+                Err(_) => None,
+            }
+        };
+        let prev = match existing {
+            Some(v) => v.to_string(),
+            None => "missing".to_string(),
+        };
+        Self::write_hklm_string(
+            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+            "RuddersetAuNoAutoPrev",
+            &prev,
+        )?;
+        Self::write_hklm_dword(
+            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+            "RuddersetAuNoAutoOwned",
+            1,
+        )?;
+        Self::write_hklm_dword(
+            r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU",
+            "NoAutoUpdate",
+            1,
+        )?;
+        Ok(())
+    }
+
+    fn write_pause_window(
+        start: &chrono::DateTime<chrono::Utc>,
+        end: &chrono::DateTime<chrono::Utc>,
+    ) -> Result<(), DomainError> {
+        let start_s = start.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let end_s = end.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let path = r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";
+        Self::write_hklm_string(path, "PauseFeatureUpdatesStartTime", &start_s)?;
+        Self::write_hklm_string(path, "PauseQualityUpdatesStartTime", &start_s)?;
+        Self::write_hklm_string(path, "PauseFeatureUpdatesEndTime", &end_s)?;
+        Self::write_hklm_string(path, "PauseQualityUpdatesEndTime", &end_s)?;
+        Self::write_hklm_string(path, "PauseUpdatesExpiryTime", &end_s)?;
+        Ok(())
+    }
+
+    /// Apply pause updates.
+    /// - off clears pause times and restores any Rudderset-owned AU NoAutoUpdate overlay.
+    /// - 7d/14d/35d/90d/indefinite compute a new end from now.
+    /// - mode|until=RFC3339 restores an exact previously recorded end time.
+    /// Indefinite also sets recoverable local AU\NoAutoUpdate=1 (suggestion #71).
+    fn apply_pause_updates(raw: &str) -> Result<(), DomainError> {
+        let raw = raw.trim();
+        let (mode, until_override) = if let Some((m, rest)) = raw.split_once('|') {
+            let mut until = None;
+            for part in rest.split('|') {
+                if let Some(v) = part.strip_prefix("until=") {
+                    until = Some(v.trim().to_string());
+                }
+            }
+            (m.trim(), until)
+        } else {
+            (raw, None)
+        };
+
+        if mode.is_empty() || mode == "off" {
+            Self::clear_pause_time_values()?;
+            Self::restore_au_noauto_overlay()?;
+            return Ok(());
+        }
+
+        let end = if let Some(ref until) = until_override {
+            let parsed = chrono::DateTime::parse_from_rfc3339(&until.replace('Z', "+00:00"))
+                .map_err(|e| DomainError::ValidationFailed(format!("无效的暂停结束时间: {e}")))?;
+            parsed.with_timezone(&chrono::Utc)
+        } else {
+            let days: i64 = match mode {
+                "7d" => 7,
+                "14d" => 14,
+                "35d" => 35,
+                "90d" => 90,
+                "indefinite" | "paused" => 36500,
+                _ => {
+                    return Err(DomainError::ValidationFailed(format!(
+                        "未知暂停模式 '{mode}'"
+                    )));
+                }
+            };
+            chrono::Utc::now() + chrono::Duration::days(days)
+        };
+
+        let start = if until_override.is_some() {
+            let existing = Self::read_hklm_string(
+                r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+                "PauseFeatureUpdatesStartTime",
+                "",
+            );
+            if let Ok(s) = chrono::DateTime::parse_from_rfc3339(&existing.replace('Z', "+00:00")) {
+                s.with_timezone(&chrono::Utc)
+            } else {
+                chrono::Utc::now()
+            }
+        } else {
+            chrono::Utc::now()
+        };
+
+        Self::write_pause_window(&start, &end)?;
+
+        if mode == "indefinite" || mode == "paused" {
+            Self::apply_au_noauto_overlay()?;
+        } else {
+            Self::restore_au_noauto_overlay()?;
+        }
+        Ok(())
+    }
+
+
+
 
     fn consent_allow(path: &str) -> bool {
         let v = Self::read_hkcu_string(path, "Value", "Allow");
@@ -511,27 +732,8 @@ impl SystemProvider for WindowsNativeProvider {
             "advanced.restart_explorer" => SettingValue::String("running".into()),
             "advanced.cleanmgr" => SettingValue::String("ready".into()),
             "update.pause_restore" => {
-                let end = Self::read_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseFeatureUpdatesEndTime", "");
-                if end.is_empty() {
-                    SettingValue::String("off".into())
-                } else if let Ok(end_t) = chrono::DateTime::parse_from_rfc3339(&end.replace('Z', "+00:00")) {
-                    let days = (end_t.with_timezone(&chrono::Utc) - chrono::Utc::now()).num_days();
-                    SettingValue::String(if days > 1000 {
-                        "indefinite".into()
-                    } else if days > 60 {
-                        "90d".into()
-                    } else if days > 20 {
-                        "35d".into()
-                    } else if days > 10 {
-                        "14d".into()
-                    } else if days > 0 {
-                        "7d".into()
-                    } else {
-                        "off".into()
-                    })
-                } else {
-                    SettingValue::String("paused".into())
-                }
+                let v = Self::read_pause_updates_value();
+                SettingValue::String(if v == "off" { "off".into() } else { "paused".into() })
             }
             "system.system_restore" => SettingValue::String(crate::windows_managed_ops::system_restore_summary()),
             "devices.autoplay_uri" => {
@@ -605,29 +807,7 @@ impl SystemProvider for WindowsNativeProvider {
                 let v = Self::read_hklm_dword(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "ConsentPromptBehaviorAdmin", 5);
                 SettingValue::String(v.to_string())
             }
-                        "update.pause_updates" => {
-                let end = Self::read_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseFeatureUpdatesEndTime", "");
-                if end.is_empty() {
-                    SettingValue::String("off".into())
-                } else if let Ok(end_t) = chrono::DateTime::parse_from_rfc3339(&end.replace('Z', "+00:00")) {
-                    let days = (end_t.with_timezone(&chrono::Utc) - chrono::Utc::now()).num_days();
-                    SettingValue::String(if days > 1000 {
-                        "indefinite".into()
-                    } else if days > 60 {
-                        "90d".into()
-                    } else if days > 20 {
-                        "35d".into()
-                    } else if days > 10 {
-                        "14d".into()
-                    } else if days > 0 {
-                        "7d".into()
-                    } else {
-                        "off".into()
-                    })
-                } else {
-                    SettingValue::String("paused".into())
-                }
-            }
+                        "update.pause_updates" => SettingValue::String(Self::read_pause_updates_value()),
             "personalization.start_show_recommendations" => {
                 SettingValue::Bool(Self::read_hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_IrisRecommendations", 1) != 0)
             }
@@ -933,7 +1113,11 @@ impl SystemProvider for WindowsNativeProvider {
             "privacy.app_diagnostics" => SettingValue::Bool(Self::consent_allow(
                 r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\appDiagnostics",
             )),
-            "update.optional_updates" => SettingValue::String("idle".into()),
+            "update.optional_updates" => SettingValue::String(crate::windows_managed_ops::optional_updates_summary()),
+            "accounts.family_uri" => SettingValue::String(crate::windows_managed_ops::family_options_summary()),
+            "accounts.email_accounts" => SettingValue::String(crate::windows_managed_ops::email_accounts_summary()),
+            "system.display_brightness_adaptive" => SettingValue::String(crate::windows_managed_ops::cabc_brightness_summary()),
+            "system.recovery_reset" => SettingValue::String("idle".into()),
             "update.windows_insider" => {
                 let branch = Self::read_hklm_string(
                     r"SOFTWARE\Microsoft\WindowsSelfHost\Applicability",
@@ -1263,43 +1447,20 @@ impl SystemProvider for WindowsNativeProvider {
                 Self::write_hklm_dword(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "ConsentPromptBehaviorAdmin", v)?;
             }
                         ("update.pause_updates", SettingValue::String(mode)) => {
-                if mode == "off" {
-                    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-                    if let Ok(key) = hklm.open_subkey_with_flags(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", KEY_ALL_ACCESS) {
-                        let _ = key.delete_value("PauseFeatureUpdatesEndTime");
-                        let _ = key.delete_value("PauseQualityUpdatesEndTime");
-                        let _ = key.delete_value("PauseUpdatesExpiryTime");
-                        let _ = key.delete_value("PauseFeatureUpdatesStartTime");
-                        let _ = key.delete_value("PauseQualityUpdatesStartTime");
-                    }
-                } else {
-                    let days: i64 = match mode.as_str() {
-                        "7d" => 7,
-                        "14d" => 14,
-                        "35d" => 35,
-                        "90d" => 90,
-                        "indefinite" | "paused" => 36500,
-                        _ => 7,
-                    };
-                    let start = chrono::Utc::now();
-                    let end = start + chrono::Duration::days(days);
-                    let start_s = start.format("%Y-%m-%dT%H:%M:%SZ").to_string();
-                    let end_s = end.format("%Y-%m-%dT%H:%M:%SZ").to_string();
-                    Self::write_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseFeatureUpdatesStartTime", &start_s)?;
-                    Self::write_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseQualityUpdatesStartTime", &start_s)?;
-                    Self::write_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseFeatureUpdatesEndTime", &end_s)?;
-                    Self::write_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseQualityUpdatesEndTime", &end_s)?;
-                    Self::write_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseUpdatesExpiryTime", &end_s)?;
-                }
+                Self::apply_pause_updates(mode)?;
             }
             ("update.pause_restore", SettingValue::String(_)) => {
-                let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-                if let Ok(key) = hklm.open_subkey_with_flags(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", KEY_ALL_ACCESS) {
-                    let _ = key.delete_value("PauseFeatureUpdatesEndTime");
-                    let _ = key.delete_value("PauseQualityUpdatesEndTime");
-                    let _ = key.delete_value("PauseUpdatesExpiryTime");
-                }
+                Self::apply_pause_updates("off")?;
             }
+            ("update.optional_updates", SettingValue::String(cmd)) => {
+                let summary = crate::windows_managed_ops::optional_updates_scan(cmd)?;
+                // Store last action clue in-process via re-read path; write is the scan itself.
+                let _ = summary;
+            }
+            ("system.recovery_reset", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::recovery_reset_open(cmd)?;
+            }
+
             ("personalization.start_show_recommendations", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_IrisRecommendations", if *on { 1 } else { 0 })?;
             }

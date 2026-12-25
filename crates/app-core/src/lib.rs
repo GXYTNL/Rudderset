@@ -357,9 +357,20 @@ impl AppCore {
             if !entry.recoverable {
                 continue;
             }
-            // Snapshots store the status summary of command settings, not a command.
-            // Writing that summary back is not a restore.
+            // Snapshots store status summaries for command settings, not the command.
+            // For a few reversible endpoints we can derive the command that returns
+            // the machine to the snapshot summary (e.g. bluetooth power).
             if new_settings_windows_integration::is_command_setting(&entry.setting_id) {
+                if let Some(cmd) = derive_snapshot_command_restore(
+                    &entry.setting_id,
+                    &entry.snapshot_value,
+                    &entry.current_value,
+                ) {
+                    proposals.push(ProposedChange {
+                        setting_id: entry.setting_id.clone(),
+                        target_value: SettingValue::String(cmd),
+                    });
+                }
                 continue;
             }
             if let Some(ref filter) = selected_ids {
@@ -470,6 +481,57 @@ impl AppCore {
     pub fn open_settings_uri(&self, uri: &str) -> Result<String, DomainError> {
         self.provider.open_ms_settings_uri(uri)
     }
+}
+
+
+fn derive_snapshot_command_restore(
+    setting_id: &str,
+    snapshot: &SettingValue,
+    current: &SettingValue,
+) -> Option<String> {
+    let snap = match snapshot {
+        SettingValue::String(s) => s.as_str(),
+        _ => return None,
+    };
+    let cur = match current {
+        SettingValue::String(s) => s.as_str(),
+        _ => "",
+    };
+    if snap == cur {
+        return None;
+    }
+    match setting_id {
+        "devices.bluetooth_uri" => {
+            let want = field_from_summary(snap, "power")?;
+            let now = field_from_summary(cur, "power").unwrap_or("");
+            if want == now {
+                return None;
+            }
+            match want {
+                "on" => Some("power:on".into()),
+                "off" => Some("power:off".into()),
+                _ => None,
+            }
+        }
+        "update.pause_restore" => None,
+        _ => None,
+    }
+}
+
+fn field_from_summary<'a>(blob: &'a str, key: &str) -> Option<&'a str> {
+    for part in blob.split(|c| c == ';' || c == ',') {
+        let part = part.trim();
+        if let Some(rest) = part.strip_prefix(&format!("{key}=")) {
+            return Some(rest.trim());
+        }
+        // also allow "bluetooth: power=on ..."
+        if let Some(idx) = part.find(&format!("{key}=")) {
+            let rest = &part[idx + key.len() + 1..];
+            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            return Some(rest[..end].trim());
+        }
+    }
+    None
 }
 
 #[cfg(test)]

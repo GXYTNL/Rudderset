@@ -31,6 +31,13 @@ function parsePipeList(raw: string | undefined): string[] {
     .filter(Boolean);
 }
 
+function selectControlValue(raw: string, options: { value: string }[]): string {
+  if (options.some((o) => o.value === raw)) return raw;
+  const mode = raw.split("|")[0] ?? raw;
+  if (options.some((o) => o.value === mode)) return mode;
+  return raw;
+}
+
 function takeField(blob: string, key: string): string | undefined {
   const re = new RegExp("(?:^|[\s;])" + key + "=([^;]+)");
   const m = blob.match(re);
@@ -80,6 +87,12 @@ function friendlyCurrent(detail: SettingDetail): string {
   if (id === "devices.printers_uri") {
     const m = s.match(/printers \((\d+)\):/);
     return m ? "已安装 " + m[1] + " 台" : s;
+  }
+  if (id === "update.pause_updates") {
+    const mode = s.split("|")[0] ?? s;
+    const until = takeField(s.replace(/\|until=/g, ";until="), "until");
+    if (mode === "off") return "未暂停";
+    return until ? mode + " · 至 " + until : mode;
   }
   return formatSettingValue(v);
 }
@@ -248,6 +261,17 @@ const EndpointPanel: React.FC<{
             />
           </div>
           <div className="endpoint-hint">留空则使用已保存凭据；交互式弹窗仍请用系统 VPN 页</div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">导入企业 WLANProfile</div>
+          <button
+            className="btn"
+            disabled={!joinPass.trim() || (!joinPass.includes("<") && !joinPass.toLowerCase().includes(".xml") && !joinPass.toLowerCase().includes("wlanprofile"))}
+            onClick={() => send("import_profile:" + joinPass.trim())}
+          >
+            从下方/密码框导入 XML 或路径
+          </button>
+          <div className="endpoint-hint">将 WLANProfile XML 路径或内容粘贴到密码框后点导入。不窃取密钥；交互式证书仍用系统页</div>
+        </div>
         </div>
         <div className="endpoint-section">
           <div className="endpoint-section-title">新建 VPN（基础）</div>
@@ -318,20 +342,36 @@ const EndpointPanel: React.FC<{
         <div className="endpoint-section">
           <div className="endpoint-section-title">已配对 / 已连接设备</div>
           {devices.length === 0 ? (
-            <div className="endpoint-empty">暂无设备（新设备请用系统蓝牙页配对）</div>
+            <div className="endpoint-empty">暂无设备（新设备请用 pair:open 或系统蓝牙页配对）</div>
           ) : (
-            devices.map((d) => (
-              <div className="endpoint-row" key={d}>
-                <span>
-                  {d.replace(/\[connected\*\]$/, "").replace(/\[paired\]$/, "").replace(/\*$/, "")}
-                  {d.includes("connected") ? <span className="meta-chip">已连接</span> : null}
-                  {d.includes("[paired]") ? <span className="meta-chip">已配对</span> : null}
-                </span>
-              </div>
-            ))
+            devices.map((d) => {
+              const label = d
+                .replace(/\[connected\*\]$/, "")
+                .replace(/\[paired\]$/, "")
+                .replace(/\*$/, "");
+              return (
+                <div className="endpoint-row" key={d}>
+                  <span>
+                    {label}
+                    {d.includes("connected") ? <span className="meta-chip">已连接</span> : null}
+                    {d.includes("[paired]") ? <span className="meta-chip">已配对</span> : null}
+                  </span>
+                  <div className="endpoint-actions">
+                    <button className="btn" onClick={() => send("remove:" + label)}>
+                      取消配对
+                    </button>
+                  </div>
+                </div>
+              );
+            })
           )}
         </div>
-        <div className="endpoint-hint">电源开关通过启用/禁用蓝牙适配器设备节点实现，可能需要管理员权限</div>
+        <div className="endpoint-toolbar">
+          <button className="btn" onClick={() => send("pair:open")}>打开配对向导</button>
+          <button className="btn" onClick={() => send("discovery:on")}>可被发现</button>
+          <button className="btn" onClick={() => send("discovery:off")}>不可发现</button>
+        </div>
+        <div className="endpoint-hint">电源开关通过启用/禁用蓝牙适配器设备节点实现；新设备配对仍走系统向导（pair:open）</div>
       </div>
     );
   }
@@ -595,7 +635,11 @@ export const SettingCard: React.FC<Props> = ({
         {item.control.kind === "select" && (
           <select
             className="fluent-select"
-            value={current_value.type === "string" ? current_value.value : ""}
+            value={
+              current_value.type === "string"
+                ? selectControlValue(current_value.value, item.control.options)
+                : ""
+            }
             onChange={(e) =>
               onProposeChange(item.id, { type: "string", value: e.target.value })
             }

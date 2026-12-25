@@ -73,6 +73,12 @@ pub fn plan_history_restore(
         "personalization.fonts_folder" | "network.advanced_sharing" | "privacy.search_windows" => {
             HistoryRestore::Unavailable("该操作只打开界面，没有可恢复的设置变更。".into())
         }
+        "update.optional_updates" => HistoryRestore::Unavailable(
+            "可选更新扫描不能撤销；列出/安装结果不由该命令写回。".into(),
+        ),
+        "system.recovery_reset" => HistoryRestore::Unavailable(
+            "打开系统重置向导不能从历史撤销；Rudderset 也不会在应用内执行重置。".into(),
+        ),
         "apps.installed_apps_uri"
         | "apps.optional_features"
         | "privacy.windows_security_uri"
@@ -198,6 +204,11 @@ fn restore_bluetooth(prev: &str, cmd: &str) -> HistoryRestore {
         return HistoryRestore::Unavailable("刷新蓝牙状态没有改变蓝牙设置。".into());
     }
     let lower = cmd.to_ascii_lowercase();
+    if lower.starts_with("remove:") || lower == "pair" || lower == "pair:open" {
+        return HistoryRestore::Unavailable(
+            "蓝牙配对/取消配对不能通过写回状态摘要自动恢复；请用系统蓝牙页或重新配对。".into(),
+        );
+    }
     if lower == "power:on" || lower == "on" || lower == "power:off" || lower == "off" {
         let power = field(prev, "power").unwrap_or("");
         let restore = match power {
@@ -211,11 +222,12 @@ fn restore_bluetooth(prev: &str, cmd: &str) -> HistoryRestore {
         };
         return HistoryRestore::Commands(vec![("devices.bluetooth_uri".into(), restore.into())]);
     }
-    if lower.starts_with("discovery:") {
-        let discoverable = field(prev, "discoverable").unwrap_or("");
-        let restore = match discoverable {
-            "true" => "discovery:on",
-            "false" => "discovery:off",
+    if let Some(rest) = lower.strip_prefix("discovery:") {
+        let _ = rest;
+        let disc = field(prev, "discoverable").unwrap_or("");
+        let restore = match disc {
+            "true" | "1" | "on" => "discovery:on",
+            "false" | "0" | "off" => "discovery:off",
             _ => {
                 return HistoryRestore::Unavailable(
                     "操作前的蓝牙可发现状态未知，不能恢复。".into(),
@@ -226,6 +238,7 @@ fn restore_bluetooth(prev: &str, cmd: &str) -> HistoryRestore {
     }
     HistoryRestore::Unavailable(format!("蓝牙命令「{cmd}」不能从历史恢复。"))
 }
+
 
 fn restore_printer_default(prev: &str, cmd: &str) -> HistoryRestore {
     if is_refresh(cmd) {
@@ -372,24 +385,36 @@ fn wifi_connected(prev: &str) -> Option<Vec<String>> {
 }
 
 fn restore_pause(previous: &SettingValue, cmd: &str) -> HistoryRestore {
-    if is_refresh(cmd) {
-        return HistoryRestore::Unavailable("该操作没有恢复更新暂停状态。".into());
+    let c = cmd.trim().to_ascii_lowercase();
+    if c == "refresh" || c == "idle" || c == "ready" {
+        return HistoryRestore::Unavailable("刷新暂停状态没有改变更新策略。".into());
     }
+    // resume / off cleared pause; restore the recorded previous pause token as-is
+    // (including mode|until=...) so the original end timestamp is reapplied.
     let prev = match previous {
         SettingValue::String(s) => s.trim(),
         _ => "",
     };
-    match prev {
-        "7d" | "14d" | "35d" | "90d" | "indefinite" | "paused" => HistoryRestore::Commands(vec![(
-            "update.pause_updates".into(),
-            if prev == "paused" { "indefinite".into() } else { prev.into() },
-        )]),
-        "off" => HistoryRestore::Unavailable("恢复更新前本来就没有暂停，无需再恢复暂停。".into()),
-        _ => HistoryRestore::Unavailable(
-            "操作前的暂停状态没有记录，不能把更新重新暂停到原来的时长。".into(),
-        ),
+    if prev.is_empty() || prev == "off" {
+        return HistoryRestore::Unavailable("操作前没有可恢复的暂停状态。".into());
     }
+    if c == "resume" || c == "off" || c == "clear" {
+        return HistoryRestore::Commands(vec![("update.pause_updates".into(), prev.to_string())]);
+    }
+    // If previous looked like a pause mode, prefer restoring that exact token.
+    if prev == "7d"
+        || prev == "14d"
+        || prev == "35d"
+        || prev == "90d"
+        || prev == "indefinite"
+        || prev == "paused"
+        || prev.contains("|until=")
+    {
+        return HistoryRestore::Commands(vec![("update.pause_updates".into(), prev.to_string())]);
+    }
+    HistoryRestore::Unavailable(format!("无法从历史恢复暂停命令「{cmd}」。"))
 }
+
 
 fn trailing_field<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     let needle = format!("{key}=");
@@ -471,6 +496,32 @@ mod tests {
         assert_eq!(
             plan,
             HistoryRestore::Commands(vec![("update.pause_updates".into(), "14d".into())])
+        );
+    }
+
+    #[test]
+    fn pause_resume_restores_exact_until_token() {
+        let prev = s("14d|until=2026-12-20T08:00:00Z");
+        let plan = plan_history_restore("update.pause_restore", &prev, &s("resume"));
+        assert_eq!(
+            plan,
+            HistoryRestore::Commands(vec![(
+                "update.pause_updates".into(),
+                "14d|until=2026-12-20T08:00:00Z".into()
+            )])
+        );
+    }
+
+    #[test]
+    fn indefinite_pause_restores_exact_token() {
+        let prev = s("indefinite|until=2126-01-01T00:00:00Z");
+        let plan = plan_history_restore("update.pause_restore", &prev, &s("resume"));
+        assert_eq!(
+            plan,
+            HistoryRestore::Commands(vec![(
+                "update.pause_updates".into(),
+                "indefinite|until=2126-01-01T00:00:00Z".into()
+            )])
         );
     }
 

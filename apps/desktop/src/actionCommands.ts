@@ -13,6 +13,8 @@ export const ACTION_COMMANDS: Record<string, string> = {
   "privacy.windows_security_uri": "refresh",
   "update.windows_update_uri": "refresh",
   "update.pause_restore": "resume",
+  "update.optional_updates": "scan",
+  "system.recovery_reset": "open",
   "system.recovery_advanced_startup": "confirm_reboot_winre",
   "personalization.fonts_folder": "open",
   "network.advanced_sharing": "open",

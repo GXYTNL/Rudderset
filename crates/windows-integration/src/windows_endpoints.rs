@@ -485,6 +485,52 @@ fn wifi_join_new(ssid: &str, password: &str) -> Result<(), DomainError> {
     }
 }
 
+
+fn wifi_import_profile(path_or_xml: &str) -> Result<(), DomainError> {
+    use windows_sys::Win32::NetworkManagement::WiFi::{WlanCloseHandle, WlanSetProfile};
+    let raw = path_or_xml.trim();
+    if raw.is_empty() {
+        return Err(DomainError::ValidationFailed(
+            "import_profile: 需要 WLANProfile XML 文件路径或内联 XML".into(),
+        ));
+    }
+    let xml = if raw.starts_with('<') || raw.starts_with("<?xml") {
+        raw.to_string()
+    } else {
+        std::fs::read_to_string(raw).map_err(|e| {
+            DomainError::ValidationFailed(format!("读取 Wi-Fi 配置文件失败: {e}"))
+        })?
+    };
+    if !xml.to_ascii_lowercase().contains("wlanprofile") {
+        return Err(DomainError::ValidationFailed(
+            "内容不像 WLANProfile XML（企业 EAP 配置请导出系统配置或使用系统向导）".into(),
+        ));
+    }
+    let (handle, guid) = wlan_open()?;
+    unsafe {
+        let xml_w = wide(&xml);
+        let mut reason: u32 = 0;
+        let e = WlanSetProfile(
+            handle,
+            &guid,
+            0,
+            xml_w.as_ptr(),
+            ptr::null(),
+            1,
+            ptr::null(),
+            &mut reason,
+        );
+        WlanCloseHandle(handle, ptr::null());
+        if e != 0 {
+            return Err(DomainError::ProviderError(format!(
+                "WlanSetProfile(import) 失败 code={} reason={}（EAP/证书配置可能仍需系统向导）",
+                e, reason
+            )));
+        }
+    }
+    Ok(())
+}
+
 pub fn apply_wifi_command(cmd: &str) -> Result<(), DomainError> {
     use windows_sys::Win32::NetworkManagement::WiFi::{
         dot11_BSS_type_infrastructure, wlan_connection_mode_profile, WlanCloseHandle, WlanConnect,
@@ -501,6 +547,11 @@ pub fn apply_wifi_command(cmd: &str) -> Result<(), DomainError> {
     if let Some(rest) = c.strip_prefix("join:") {
         let (ssid, pass) = split_join_payload(rest);
         return wifi_join_new(ssid, pass);
+    }
+    if let Some(rest) = c.strip_prefix("import_profile:") {
+        // Enterprise / EAP: accept a full WLANProfile XML path or inline XML.
+        // Does not steal secrets; caller must already have the profile XML.
+        return wifi_import_profile(rest.trim());
     }
 
     let (handle, guid) = wlan_open()?;
@@ -1105,6 +1156,64 @@ pub fn bluetooth_radio_powered() -> bool {
     bluetooth_summary().contains("power=on")
 }
 
+
+fn bluetooth_remove_device(name_or_addr: &str) -> Result<(), DomainError> {
+    use windows_sys::Win32::Devices::Bluetooth::{
+        BluetoothFindDeviceClose, BluetoothFindFirstDevice, BluetoothFindNextDevice,
+        BluetoothRemoveDevice, BLUETOOTH_DEVICE_INFO, BLUETOOTH_DEVICE_SEARCH_PARAMS,
+    };
+    let target = name_or_addr.trim();
+    if target.is_empty() {
+        return Err(DomainError::ValidationFailed("remove: 后需要设备名".into()));
+    }
+    let target_l = target.to_ascii_lowercase();
+    unsafe {
+        let mut search: BLUETOOTH_DEVICE_SEARCH_PARAMS = std::mem::zeroed();
+        search.dwSize = std::mem::size_of::<BLUETOOTH_DEVICE_SEARCH_PARAMS>() as u32;
+        search.fReturnAuthenticated = 1;
+        search.fReturnRemembered = 1;
+        search.fReturnUnknown = 0;
+        search.fReturnConnected = 1;
+        search.fIssueInquiry = 0;
+        search.hRadio = ptr::null_mut();
+        let mut info: BLUETOOTH_DEVICE_INFO = std::mem::zeroed();
+        info.dwSize = std::mem::size_of::<BLUETOOTH_DEVICE_INFO>() as u32;
+        let find = BluetoothFindFirstDevice(&search, &mut info);
+        if find.is_null() {
+            return Err(DomainError::ProviderError("未找到可管理的蓝牙设备列表".into()));
+        }
+        let mut matched_name = None;
+        let mut matched_addr = None;
+        loop {
+            let name = from_wide(&info.szName);
+            let name_l = name.to_ascii_lowercase();
+            if !name.is_empty() && (name_l == target_l || name_l.contains(&target_l)) {
+                matched_name = Some(name);
+                matched_addr = Some(info.Address);
+                break;
+            }
+            info = std::mem::zeroed();
+            info.dwSize = std::mem::size_of::<BLUETOOTH_DEVICE_INFO>() as u32;
+            if BluetoothFindNextDevice(find, &mut info) == 0 {
+                break;
+            }
+        }
+        BluetoothFindDeviceClose(find);
+        let (Some(name), Some(addr)) = (matched_name, matched_addr) else {
+            return Err(DomainError::ProviderError(format!(
+                "未找到名为「{target}」的已配对蓝牙设备"
+            )));
+        };
+        let err = BluetoothRemoveDevice(&addr);
+        if err != 0 {
+            return Err(DomainError::ProviderError(format!(
+                "BluetoothRemoveDevice({name}) 失败 code={err}"
+            )));
+        }
+        Ok(())
+    }
+}
+
 pub fn apply_bluetooth_command(cmd: &str) -> Result<(), DomainError> {
     let c = cmd.trim();
     if c.is_empty() || c.eq_ignore_ascii_case("refresh") || c.eq_ignore_ascii_case("idle") {
@@ -1126,8 +1235,18 @@ pub fn apply_bluetooth_command(cmd: &str) -> Result<(), DomainError> {
             return apply_bluetooth_discovery_toggle(false);
         }
     }
+    if let Some(name) = c.strip_prefix("remove:") {
+        return bluetooth_remove_device(name);
+    }
+    if c.eq_ignore_ascii_case("pair:open") || c.eq_ignore_ascii_case("pair") {
+        // Honest: pairing UI is still the system page; record the intent.
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", "", "ms-settings:bluetooth"])
+            .status();
+        return Ok(());
+    }
     Err(DomainError::ValidationFailed(format!(
-        "未知蓝牙命令 '{}'（支持 power:on / power:off / discovery:on|off / refresh）。配对请用系统蓝牙页",
+        "未知蓝牙命令 '{}'（支持 power:on / power:off / discovery:on|off / remove:<名> / pair:open / refresh）。新设备配对请用系统蓝牙页或 pair:open",
         c
     )))
 }

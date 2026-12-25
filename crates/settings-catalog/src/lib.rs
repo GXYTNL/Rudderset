@@ -2088,16 +2088,17 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "accounts.family_uri",
             "家庭选项",
             "Family",
-            "家庭组与儿童账户",
+            "只读列出本机用户与家庭安全相关线索；儿童/家庭组云向导仍打开系统页",
             Accounts, "家庭", "Family",
         )
         .pinyin("jiating xuanxiang", "jt")
-        .aliases(&["家庭", "儿童账户"])
+        .aliases(&["家庭", "儿童账户", "家庭选项"])
         .uri("ms-settings:otherusers")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:otherusers")
-        .note("家庭组与微软账户云家庭选项依赖在线账户向导")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("family: probing".into()))
+        .hint(r"NetUserEnum / local accounts; Family Safety cloud wizard remains system page")
+        .note("ReadOnly：应用内只读摘要；添加儿童账户/家庭组仍走系统在线向导")
+        .source_hint("本地用户枚举")
         .build(),
 
         ItemBuilder::new(
@@ -2421,7 +2422,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .hint(r"HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings Pause* + AU policy; indefinite uses recoverable local policy overlay")
         .source_hint("用户/本地策略；企业 MDM 可能强制")
         .policy_may_lock()
-        .note("建议 #71：可自定义暂停时间，含永久暂停；操作写入历史，可一键恢复")
+        .note("建议 #71：可自定义暂停时间；永久暂停=长窗口 Pause* + 可恢复的本地 AU\\NoAutoUpdate 覆盖；历史按 until= 恢复原结束时间")
         .build(),
 
         ItemBuilder::new(
@@ -2559,17 +2560,18 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "system.display_brightness_adaptive",
             "根据内容更改亮度",
             "Change brightness based on content",
-            "打开系统显示页。内容自适应亮度依 OEM/驱动，应用内无法可靠回读验证，故不标 Native",
+            "只读探测 OEM/驱动是否暴露内容自适应亮度（CABC）相关注册表；开关依赖硬件，不假装可全局写入",
             System, "显示", "Display",
         )
         .pinyin("zishiying liangdu", "zsyd")
         .aliases(&["自适应亮度", "自动亮度", "adaptive brightness", "CABC", "根据内容更改亮度"])
         .tags(&["display", "battery"])
         .uri("ms-settings:display")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:display")
-        .note("诚实 URI：不再写入未验证的 HKLM Sensors\\Custom\\CABC")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("cabc: unknown".into()))
+        .hint(r"FeatureTestControl / AdaptiveBrightness probe; content CABC is OEM-specific")
+        .note("ReadOnly：内容自适应亮度依 OEM/驱动，应用内只做探测，完整开关请用系统显示页")
+        .source_hint("显示驱动注册表探测")
         .build(),
 
         ItemBuilder::new(
@@ -2666,17 +2668,18 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "system.recovery_reset",
             "重置此电脑",
             "Reset this PC",
-            "打开系统恢复页以重置 Windows（破坏性操作，不在应用内直接执行）",
+            "受控：仅在确认后打开系统恢复页。Rudderset 绝不在应用内直接执行重置或删除用户文件",
             System, "恢复", "Recovery",
         )
         .pinyin("zhongzhi diannao", "zzdn")
         .aliases(&["重置此电脑", "恢复出厂", "reset pc"])
         .tags(&["recovery"])
         .uri("ms-settings:recovery")
-        .status(Uri).risk(Critical).perm(Admin).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:recovery")
-        .note("拒绝在应用内直接执行重置；仅诚实跳转系统恢复页")
+        .status(Managed).risk(Critical).perm(Admin).recoverable(false)
+        .control(SettingControl::Action { action_label: "打开系统重置向导".to_string() }, SettingValue::String("idle".into()))
+        .hint("ShellExecuteW -> ms-settings:recovery only; never runs systemreset silently")
+        .note("Managed：只打开系统向导；开发与测试环境不会执行重置")
+        .source_hint("系统恢复页")
         .build(),
 
         ItemBuilder::new(
@@ -2784,17 +2787,17 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "accounts.email_accounts",
             "电子邮件和账户",
             "Email & accounts",
-            "用于其他应用的电子邮件、日历和联系人账户",
+            "只读探测本机已登录的微软账户/邮箱相关身份；添加或移除仍打开系统页",
             Accounts, "电子邮件和账户", "Email & accounts",
         )
         .pinyin("dianzi youjian zhanghu", "dzyj")
-        .aliases(&["邮箱账户", "email accounts"])
-        .tags(&["accounts"])
+        .aliases(&["邮箱账户", "email accounts", "电子邮件和账户"])
         .uri("ms-settings:emailandaccounts")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:emailandaccounts")
-        .note("账户添加向导依赖系统身份提供程序 UI")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("email_accounts: probing".into()))
+        .hint(r"Whoami / Windows identity + IdentityCRL clues; add/remove via system page")
+        .note("ReadOnly：不在应用内伪造邮箱账户写入")
+        .source_hint("本机账户身份探测")
         .build(),
 
         // Time & language: Typing extras + Speech
@@ -3260,17 +3263,18 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "update.optional_updates",
             "可选更新",
             "Optional updates",
-            "打开系统可选更新页。仅调用 UsoClient 扫描不等于列出或安装可选更新",
+            "受控：触发更新扫描并只读展示最近扫描线索；列出/安装可选驱动仍可能需要系统可选更新页",
             WindowsUpdate, "其他选项", "More options",
         )
         .pinyin("kexuan gengxin", "kxgx")
         .aliases(&["可选更新", "可选驱动", "optional updates"])
         .tags(&["update"])
         .uri("ms-settings:windowsupdate-optionalupdates")
-        .status(Uri).risk(Medium).perm(Admin).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:windowsupdate-optionalupdates")
-        .note("诚实 URI：不把 StartInteractiveScan 冒充可选更新管理")
+        .status(Managed).risk(Medium).perm(Admin).recoverable(false)
+        .control(SettingControl::Action { action_label: "扫描可选更新".to_string() }, SettingValue::String("idle".into()))
+        .hint("UsoClient StartInteractiveScan + update session clues; install UI may still be system page")
+        .note("Managed：扫描是真实系统调用；不把扫描冒充为已列出或已安装可选更新")
+        .source_hint("Windows Update Orchestrator")
         .build(),
 
         ItemBuilder::new(
@@ -3689,6 +3693,8 @@ mod tests {
             "personalization.fonts_folder",
             "network.advanced_sharing",
             "privacy.search_windows",
+            "update.optional_updates",
+            "system.recovery_reset",
         ];
         for id in managed_ids {
             let item = catalog.get(id).expect(id);
@@ -3699,18 +3705,27 @@ mod tests {
         let spaces = catalog.get("system.storage_spaces").unwrap();
         assert_eq!(spaces.status, Managed);
         let stay_uri = [
-            "accounts.family_uri",
-            "accounts.email_accounts",
             "system.focus_assist",
             "system.focus_session_duration",
-            "system.display_brightness_adaptive",
-            "system.recovery_reset",
-            "update.optional_updates",
         ];
         for id in stay_uri {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Uri, "{} must stay Uri", id);
             assert!(matches!(item.control, SettingControl::UriLink), "{} must be UriLink", id);
+        }
+        for id in [
+            "accounts.family_uri",
+            "accounts.email_accounts",
+            "system.display_brightness_adaptive",
+        ] {
+            let item = catalog.get(id).expect(id);
+            assert_eq!(item.status, ReadOnly, "{} should be ReadOnly", id);
+            assert!(!matches!(item.control, SettingControl::UriLink), "{} must not be UriLink", id);
+        }
+        for id in ["update.optional_updates", "system.recovery_reset"] {
+            let item = catalog.get(id).expect(id);
+            assert_eq!(item.status, Managed, "{} should be Managed", id);
+            assert!(!matches!(item.control, SettingControl::UriLink), "{} must not be UriLink", id);
         }
         
         let readonly_now = [
@@ -3723,6 +3738,9 @@ mod tests {
             "personalization.taskbar_corner_overflow",
             "devices.connected_devices",
             "time.language_features",
+            "accounts.family_uri",
+            "accounts.email_accounts",
+            "system.display_brightness_adaptive",
         ];
         for id in readonly_now {
             let item = catalog.get(id).expect(id);
@@ -3753,7 +3771,7 @@ mod tests {
                 acc.5 + s.unsupported_count,
             )
         });
-        assert_eq!(totals.2, 7, "expected exactly 7 honest URI remainders, got {}", totals.2);
+        assert_eq!(totals.2, 2, "expected exactly 2 honest URI remainders (focus assist + focus sessions), got {}", totals.2);
         assert_eq!(totals.4, 0, "storage spaces should no longer be Planned");
     }
 }

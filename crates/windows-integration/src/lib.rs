@@ -76,6 +76,8 @@ pub fn is_command_setting(setting_id: &str) -> bool {
             | "advanced.flush_dns_cache"
             | "advanced.restart_explorer"
             | "advanced.cleanmgr"
+            | "update.optional_updates"
+            | "system.recovery_reset"
     )
 }
 

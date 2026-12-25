@@ -221,7 +221,50 @@ impl SystemProvider for SandboxProvider {
         if setting_id == "advanced.restart_explorer" {
             return sandbox_command(self, setting_id, value, &["restart"], "explorer: restarted (sandbox)");
         }
-        if setting_id == "advanced.cleanmgr" {
+        
+        if setting_id == "update.optional_updates" {
+            return sandbox_command(
+                self,
+                setting_id,
+                value,
+                &["scan", "startscan", "open", "refresh"],
+                "optional_updates: last_scan_clue=sandbox_scanned ; note=scan_via_usoclient_list_may_need_system_page",
+            );
+        }
+        if setting_id == "system.recovery_reset" {
+            match value {
+                SettingValue::String(cmd) => {
+                    let c = cmd.trim().to_ascii_lowercase();
+                    if c.is_empty() || c == "idle" || c == "ready" || c == "refresh" {
+                        return Ok(());
+                    }
+                    if c == "open" || c == "open_wizard" || c == "confirm_open" {
+                        let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                        guard.values.insert(
+                            setting_id.to_string(),
+                            SettingValue::String("opened_system_recovery_page".into()),
+                        );
+                        self.persist(&guard)?;
+                        return Ok(());
+                    }
+                    if c.contains("reset") {
+                        return Err(DomainError::ValidationFailed(
+                            "拒绝在应用内直接重置此电脑；仅支持 open 打开系统恢复页".into(),
+                        ));
+                    }
+                    return Err(DomainError::ValidationFailed(format!(
+                        "未知重置命令 '{}'（仅支持 open）",
+                        cmd
+                    )));
+                }
+                _ => {
+                    return Err(DomainError::ValidationFailed(
+                        "system.recovery_reset 需要字符串命令".into(),
+                    ));
+                }
+            }
+        }
+if setting_id == "advanced.cleanmgr" {
             return sandbox_command(
                 self,
                 setting_id,

@@ -27,6 +27,11 @@ describe("action commands", () => {
     expect(actionCommandFor("advanced.restart_explorer")).toBe("restart");
     expect(actionCommandFor("advanced.cleanmgr")).toBe("open");
   });
+
+  it("sends scan/open for optional updates and reset wizard", () => {
+    expect(actionCommandFor("update.optional_updates")).toBe("scan");
+    expect(actionCommandFor("system.recovery_reset")).toBe("open");
+  });
 });
 
 describe("device summary parsing", () => {
