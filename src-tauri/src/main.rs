@@ -8,9 +8,19 @@ use new_settings_domain::{
 use new_settings_search_engine::{SearchQuery, SearchResponse};
 use std::path::PathBuf;
 use std::sync::Arc;
-use tauri::{Manager, State};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 struct ManagedCore(Arc<AppCore>);
+
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
 
 async fn run_blocking<T, F>(core: &State<'_, ManagedCore>, f: F) -> Result<T, String>
 where
@@ -21,6 +31,45 @@ where
     tauri::async_runtime::spawn_blocking(move || f(&core))
         .await
         .map_err(|e| format!("后台任务执行失败: {e}"))?
+}
+
+#[tauri::command]
+fn app_hide_to_tray(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("main") {
+        window.hide().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn app_exit(app: AppHandle) {
+    app.exit(0);
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") {
+        return Err("仅允许打开 https:// 外部链接".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &url])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| format!("无法打开外部链接: {e}"))?;
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| format!("无法打开外部链接: {e}"))?;
+        Ok(())
+    }
 }
 
 #[tauri::command]
@@ -232,9 +281,59 @@ fn main() {
                 .unwrap_or_else(|_| PathBuf::from(".new-settings-data"));
             let core = AppCore::new(data_dir).expect("failed to initialize AppCore");
             app.manage(ManagedCore(Arc::new(core)));
+
+            // Build system tray icon immediately on launch
+            let show_item = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
+            let settings_item = MenuItem::with_id(app, "settings", "软件设置", true, None::<&str>)?;
+            let quit_item =
+                MenuItem::with_id(app, "quit", "退出 Rudderset", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_item, &settings_item, &quit_item])?;
+
+            let mut tray_builder = TrayIconBuilder::with_id("rudderset-tray")
+                .tooltip("Rudderset — Windows 11 原生设置增强工具")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => show_main_window(app),
+                    "settings" => {
+                        show_main_window(app);
+                        let _ = app.emit("rudderset://navigate-app-settings", ());
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| match event {
+                    TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    }
+                    | TrayIconEvent::DoubleClick {
+                        button: MouseButton::Left,
+                        ..
+                    } => {
+                        show_main_window(tray.app_handle());
+                    }
+                    _ => {}
+                });
+
+            if let Some(icon) = app.default_window_icon() {
+                tray_builder = tray_builder.icon(icon.clone());
+            }
+
+            tray_builder.build(app)?;
             Ok(())
         })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.emit("rudderset://close-requested", ());
+            }
+        })
         .invoke_handler(tauri::generate_handler![
+            app_hide_to_tray,
+            app_exit,
+            open_external_url,
             get_app_state,
             search_settings,
             list_settings_by_category,

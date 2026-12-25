@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "./api/client";
+import { listen } from "@tauri-apps/api/event";
+import { api, isTauri } from "./api/client";
+import { getStrings } from "./i18n";
 import type {
   AdvancedSnapshot,
   AppMode,
@@ -24,6 +26,7 @@ import {
   IconHome,
   IconMoon,
   IconSearch,
+  IconSettings,
   IconSun,
   IconZap,
 } from "./components/Icons";
@@ -32,6 +35,7 @@ import { findSubcategoryForSetting } from "./categoryNav";
 import { SafetyWorkflowModal } from "./components/SafetyWorkflowModal";
 import { CommandPalette } from "./components/CommandPalette";
 import { SetupDialog, type SetupChoices } from "./components/SetupDialog";
+import { CloseConfirmDialog } from "./components/CloseConfirmDialog";
 import { HomeDashboard } from "./pages/HomeDashboard";
 import { IntegrationCenter } from "./pages/IntegrationCenter";
 import { AdvancedManagement } from "./pages/AdvancedManagement";
@@ -39,23 +43,38 @@ import { SnapshotsView } from "./pages/SnapshotsView";
 import { AuditLogView } from "./pages/AuditLogView";
 import { OperationHistoryView } from "./pages/OperationHistoryView";
 import { GlobalSearchView } from "./pages/GlobalSearchView";
+import { AppSettings } from "./pages/AppSettings";
 import {
   isRegularSettingCategory,
   isFirstRun,
   loadAccent,
+  loadCloseBehavior,
   loadDensityMode,
+  loadFontFamily,
+  loadFontScale,
+  loadLanguage,
   loadMaterialStyle,
   loadThemePreference,
   markSetupCompleted,
   pickDefaultSplitCategory,
+  resetAppPreferences,
+  resolveFontStack,
   resolveTheme,
   saveAccent,
+  saveCloseBehavior,
   saveDensityMode,
+  saveFontFamily,
+  saveFontScale,
+  saveLanguage,
   saveMaterialStyle,
   saveThemePreference,
   systemPrefersDark,
   type AccentId,
+  type AppLanguage,
+  type CloseBehavior,
   type DensityMode,
+  type FontFamilyId,
+  type FontScale,
   type MaterialStyle,
   type ThemePreference,
 } from "./uiPrefs";
@@ -77,7 +96,27 @@ export const App: React.FC = () => {
   const [setupFirstRun, setSetupFirstRun] = useState<boolean>(() => isFirstRun());
   const [density, setDensity] = useState<DensityMode>(() => loadDensityMode());
   const [material, setMaterial] = useState<MaterialStyle>(() => loadMaterialStyle());
-  const [activeView, setActiveView] = useState<string>("home");
+  const [closeBehavior, setCloseBehavior] = useState<CloseBehavior>(() => loadCloseBehavior());
+  const [fontFamily, setFontFamily] = useState<FontFamilyId>(() => loadFontFamily());
+  const [fontScale, setFontScale] = useState<FontScale>(() => loadFontScale());
+  const [language, setLanguage] = useState<AppLanguage>(() => loadLanguage());
+  const [closeDialogOpen, setCloseDialogOpen] = useState<boolean>(() => {
+    try {
+      return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("previewCloseDialog") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const closeBehaviorRef = useRef<CloseBehavior>(closeBehavior);
+  const [activeView, setActiveView] = useState<string>(() => {
+    try {
+      const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("view") : null;
+      return q || "home";
+    } catch {
+      return "home";
+    }
+  });
+  const strings = useMemo(() => getStrings(language), [language]);
   const [splitView, setSplitView] = useState(false);
   const [secondaryCategory, setSecondaryCategory] = useState<SettingCategory | null>(null);
   const [focusSettingId, setFocusSettingId] = useState<string | null>(null);
@@ -276,6 +315,61 @@ export const App: React.FC = () => {
   }, [material]);
 
   useEffect(() => {
+    closeBehaviorRef.current = closeBehavior;
+    saveCloseBehavior(closeBehavior);
+  }, [closeBehavior]);
+
+  useEffect(() => {
+    document.documentElement.style.setProperty("--app-font-family", resolveFontStack(fontFamily));
+    document.documentElement.setAttribute("data-font", fontFamily);
+    saveFontFamily(fontFamily);
+  }, [fontFamily]);
+
+  useEffect(() => {
+    document.documentElement.style.setProperty("--app-font-scale", String(fontScale / 100));
+    document.documentElement.setAttribute("data-font-scale", String(fontScale));
+    saveFontScale(fontScale);
+  }, [fontScale]);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    saveLanguage(language);
+  }, [language]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    const unlisteners: Array<() => void> = [];
+    Promise.all([
+      listen("rudderset://close-requested", () => {
+        const pref = closeBehaviorRef.current;
+        if (pref === "tray") {
+          void api.hideToTray();
+        } else if (pref === "exit") {
+          void api.exitApp();
+        } else {
+          setCloseDialogOpen(true);
+        }
+      }),
+      listen("rudderset://navigate-app-settings", () => {
+        setActiveView("app_settings");
+      }),
+    ])
+      .then((fns) => {
+        if (!active) {
+          fns.forEach((fn) => fn());
+        } else {
+          unlisteners.push(...fns);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      unlisteners.forEach((fn) => fn());
+    };
+  }, []);
+
+  useEffect(() => {
     refreshAll();
   }, [refreshAll]);
 
@@ -472,11 +566,12 @@ export const App: React.FC = () => {
   );
 
   const pageTitle = (() => {
-    if (activeView === "home") return { title: "系统概览", sub: "设备状态、快捷控制与一键替代总览" };
-    if (activeView === "search") return { title: "全局智能搜索", sub: "离线中文、英文、拼音、首字母与自然语言意图检索" };
-    if (activeView === "snapshots") return { title: "配置版本与快照", sub: "SHA-256 校验、差异对比与一键安全恢复" };
-    if (activeView === "history") return { title: "操作历史", sub: "每项变更的前后值记录，支持一键恢复误操作" };
-  if (activeView === "audit") return { title: "安全审计日志", sub: "所有变更、确认、验证与回滚的不可篡改记录" };
+    if (activeView === "home") return { title: strings.views.homeTitle, sub: strings.views.homeSub };
+    if (activeView === "search") return { title: strings.views.searchTitle, sub: strings.views.searchSub };
+    if (activeView === "snapshots") return { title: strings.views.snapshotsTitle, sub: strings.views.snapshotsSub };
+    if (activeView === "history") return { title: strings.views.historyTitle, sub: strings.views.historySub };
+    if (activeView === "audit") return { title: strings.views.auditTitle, sub: strings.views.auditSub };
+    if (activeView === "app_settings") return { title: strings.views.appSettingsTitle, sub: strings.views.appSettingsSub };
     if (currentCategory && appState) {
       const cat = appState.categories.find((c) => c.category === currentCategory);
       if (cat) return { title: cat.title_zh, sub: cat.description_zh };
@@ -513,23 +608,23 @@ export const App: React.FC = () => {
         <button className="sidebar-search-btn" onClick={() => setPaletteOpen(true)}>
           <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <IconSearch size={15} />
-            搜索设置、拼音、意图...
+            {strings.sidebar.searchPlaceholder}
           </span>
           <span className="kbd-chip">Ctrl K</span>
         </button>
 
         <nav className="sidebar-nav">
           <button className={`nav-item ${activeView === "home" ? "active" : ""}`} onClick={() => setActiveView("home")}>
-            <IconHome size={16} /> <span>系统概览</span>
+            <IconHome size={16} /> <span>{strings.sidebar.overview}</span>
           </button>
           <button className={`nav-item ${activeView === "cat:integration_center" ? "active" : ""}`} onClick={() => setActiveView("cat:integration_center")}>
-            <IconZap size={16} /> <span>一键替代 Win11 设置</span>
+            <IconZap size={16} /> <span>{strings.sidebar.oneClickReplace}</span>
           </button>
           <button className={`nav-item ${activeView === "search" ? "active" : ""}`} onClick={() => setActiveView("search")}>
-            <IconSearch size={16} /> <span>全局智能搜索</span>
+            <IconSearch size={16} /> <span>{strings.sidebar.globalSearch}</span>
           </button>
 
-          <div className="nav-section-label">Windows 11 设置分类</div>
+          <div className="nav-section-label">{strings.sidebar.win11Categories}</div>
           {appState?.categories
             .filter((c) => c.category !== "advanced_management" && c.category !== "integration_center")
             .map((cat) => (
@@ -549,20 +644,20 @@ export const App: React.FC = () => {
               </button>
             ))}
 
-          <div className="nav-section-label">系统管理与恢复</div>
+          <div className="nav-section-label">{strings.sidebar.systemManagement}</div>
           <button
             className={`nav-item ${activeView === "cat:advanced_management" ? "active" : ""}`}
             onClick={() => setActiveView("cat:advanced_management")}
           >
             <CategoryIcon id="advanced_management" size={16} />
-            <span>高级系统管理</span>
+            <span>{strings.sidebar.advancedManagement}</span>
           </button>
           <button
             className={`nav-item ${activeView === "snapshots" ? "active" : ""}`}
             onClick={() => setActiveView("snapshots")}
           >
             <IconHistory size={16} />
-            <span>配置快照与恢复</span>
+            <span>{strings.sidebar.snapshots}</span>
             <span className="nav-count">{appState?.snapshot_count ?? 0}</span>
           </button>
           <button
@@ -570,7 +665,7 @@ export const App: React.FC = () => {
             onClick={() => setActiveView("history")}
           >
             <IconList size={16} />
-            <span>操作历史</span>
+            <span>{strings.sidebar.history}</span>
             <span className="nav-count">{operationHistory.length}</span>
           </button>
           <button
@@ -578,8 +673,17 @@ export const App: React.FC = () => {
             onClick={() => setActiveView("audit")}
           >
             <IconFileText size={16} />
-            <span>安全审计日志</span>
+            <span>{strings.sidebar.audit}</span>
             <span className="nav-count">{appState?.audit_count ?? 0}</span>
+          </button>
+
+          <div className="nav-section-label">{strings.sidebar.appSection}</div>
+          <button
+            className={`nav-item ${activeView === "app_settings" ? "active" : ""}`}
+            onClick={() => setActiveView("app_settings")}
+          >
+            <IconSettings size={16} />
+            <span>{strings.sidebar.appSettings}</span>
           </button>
         </nav>
 
@@ -587,9 +691,9 @@ export const App: React.FC = () => {
           <div className="mode-switch-card">
             <div>
               <div style={{ fontSize: 12.5, fontWeight: 600 }}>
-                {appState?.mode === "ADVANCED" ? "高级模式" : "标准模式"}
+                {appState?.mode === "ADVANCED" ? strings.sidebar.modeAdvanced : strings.sidebar.modeStandard}
               </div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)" }}>不自动提权 · 保留确认</div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{strings.sidebar.modeHint}</div>
             </div>
             <button
               className={`fluent-toggle ${appState?.mode === "ADVANCED" ? "checked" : ""}`}
@@ -611,7 +715,7 @@ export const App: React.FC = () => {
           </div>
           <div className="topbar-actions">
             <span className={`env-pill ${appState?.provider_mode === "windows_native" ? "native" : "sandbox"}`}>
-              ● {appState?.provider_mode === "windows_native" ? "Windows 11 原生后端" : "Sandbox 仿真模式 (Linux)"}
+              ● {appState?.provider_mode === "windows_native" ? strings.topbar.envNative : strings.topbar.envSandbox}
             </span>
             <div className="accent-dots" title="切换 Fluent 强调色">
               {ACCENTS.map((a) => (
@@ -638,7 +742,7 @@ export const App: React.FC = () => {
                 }}
                 title="在同一窗口内并排对照两个设置分类"
               >
-                <span>{splitView ? "退出并排" : "并排对照"}</span>
+                <span>{splitView ? strings.topbar.splitExit : strings.topbar.splitEnter}</span>
               </button>
             )}
             <button
@@ -646,7 +750,7 @@ export const App: React.FC = () => {
               onClick={() => setDensity((d) => (d === "compact" ? "standard" : "compact"))}
               title="切换标准 / 紧凑桌面信息密度"
             >
-              <span>{density === "compact" ? "紧凑密度" : "标准密度"}</span>
+              <span>{density === "compact" ? strings.topbar.densityCompact : strings.topbar.densityStandard}</span>
             </button>
             <button
               className="btn"
@@ -658,7 +762,7 @@ export const App: React.FC = () => {
               }
             >
               {theme === "dark" ? <IconSun size={15} /> : <IconMoon size={15} />}
-              <span>{theme === "dark" ? "浅色" : "深色"}</span>
+              <span>{theme === "dark" ? strings.topbar.themeLight : strings.topbar.themeDark}</span>
             </button>
             <button
               className="btn"
@@ -669,7 +773,7 @@ export const App: React.FC = () => {
               }}
               title="重新打开初始化设置：主题、强调色、模式与界面密度"
             >
-              <span>初始化设置</span>
+              <span>{strings.topbar.initialSetup}</span>
             </button>
           </div>
         </header>
@@ -836,6 +940,44 @@ export const App: React.FC = () => {
             />
           )}
           {activeView === "audit" && <AuditLogView logs={auditLogs} />}
+          {activeView === "app_settings" && (
+            <AppSettings
+              themePref={themePref}
+              accent={accent}
+              material={material}
+              density={density}
+              closeBehavior={closeBehavior}
+              fontFamily={fontFamily}
+              fontScale={fontScale}
+              language={language}
+              onChangeTheme={setThemePref}
+              onChangeAccent={setAccent}
+              onChangeMaterial={setMaterial}
+              onChangeDensity={setDensity}
+              onChangeCloseBehavior={setCloseBehavior}
+              onChangeFontFamily={setFontFamily}
+              onChangeFontScale={setFontScale}
+              onChangeLanguage={setLanguage}
+              onOpenWizard={() => {
+                setupSnapshotRef.current = { theme: themePref, accent, density, material };
+                setSetupFirstRun(false);
+                setSetupOpen(true);
+              }}
+              onResetPreferences={() => {
+                const defaults = resetAppPreferences();
+                setThemePref(defaults.theme);
+                setAccent(defaults.accent);
+                setMaterial(defaults.material);
+                setDensity(defaults.density);
+                setCloseBehavior(defaults.closeBehavior);
+                setFontFamily(defaults.fontFamily);
+                setFontScale(defaults.fontScale);
+                setLanguage(defaults.language);
+                showToast(getStrings(defaults.language).settings.resetDoneToast);
+              }}
+              onPreviewCloseDialog={() => setCloseDialogOpen(true)}
+            />
+          )}
         </div>
       </main>
 
@@ -899,6 +1041,39 @@ export const App: React.FC = () => {
               showToast(`模式保存失败：${e instanceof Error ? e.message : String(e)}`);
             }
           }}
+        />
+      )}
+
+      {closeDialogOpen && (
+        <CloseConfirmDialog
+          language={language}
+          onMinimizeToTray={(remember) => {
+            if (remember) setCloseBehavior("tray");
+            setCloseDialogOpen(false);
+            if (isTauri()) {
+              void api.hideToTray();
+            } else {
+              showToast(
+                language === "en-US"
+                  ? "Minimized to system tray (Windows desktop)"
+                  : "已选择最小化到系统托盘（Windows 桌面端生效）"
+              );
+            }
+          }}
+          onQuitApp={(remember) => {
+            if (remember) setCloseBehavior("exit");
+            setCloseDialogOpen(false);
+            if (isTauri()) {
+              void api.exitApp();
+            } else {
+              showToast(
+                language === "en-US"
+                  ? "Quit Rudderset (Windows desktop)"
+                  : "已选择彻底退出 Rudderset（Windows 桌面端生效）"
+              );
+            }
+          }}
+          onCancel={() => setCloseDialogOpen(false)}
         />
       )}
 

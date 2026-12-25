@@ -223,3 +223,135 @@ export function loadMaterialStyle(storage?: StorageLike | null): MaterialStyle {
 export function saveMaterialStyle(style: MaterialStyle, storage?: StorageLike | null): void {
   writeKey(MATERIAL_STORAGE_KEY, style === "frosted" ? "frosted" : "soft-glass", storage);
 }
+
+// ---- App behavior, font, scale & language preferences ----
+
+export type CloseBehavior = "ask" | "tray" | "exit";
+export const CLOSE_BEHAVIOR_STORAGE_KEY = "rudderset.closeBehavior";
+export const CLOSE_BEHAVIORS = ["ask", "tray", "exit"] as const;
+
+export function loadCloseBehavior(storage?: StorageLike | null): CloseBehavior {
+  const raw = readKey(CLOSE_BEHAVIOR_STORAGE_KEY, storage);
+  return raw === "tray" || raw === "exit" || raw === "ask" ? raw : "ask";
+}
+
+export function saveCloseBehavior(behavior: CloseBehavior, storage?: StorageLike | null): void {
+  if ((CLOSE_BEHAVIORS as readonly string[]).includes(behavior)) {
+    writeKey(CLOSE_BEHAVIOR_STORAGE_KEY, behavior, storage);
+  }
+}
+
+export type FontFamilyId = "system" | "yahei" | "sans" | "mono";
+export const FONT_FAMILY_STORAGE_KEY = "rudderset.fontFamily";
+export const FONT_FAMILY_IDS = ["system", "yahei", "sans", "mono"] as const;
+
+export const FONT_STACKS: Record<FontFamilyId, string> = {
+  system:
+    '"Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, -apple-system, sans-serif',
+  yahei: '"Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif',
+  sans: '"Inter", "Noto Sans SC", "PingFang SC", "Helvetica Neue", Arial, sans-serif',
+  mono: '"Cascadia Code", "JetBrains Mono", "Consolas", ui-monospace, SFMono-Regular, monospace',
+};
+
+export function loadFontFamily(storage?: StorageLike | null): FontFamilyId {
+  const raw = readKey(FONT_FAMILY_STORAGE_KEY, storage);
+  return (FONT_FAMILY_IDS as readonly string[]).includes(raw ?? "")
+    ? (raw as FontFamilyId)
+    : "system";
+}
+
+export function saveFontFamily(font: FontFamilyId, storage?: StorageLike | null): void {
+  if ((FONT_FAMILY_IDS as readonly string[]).includes(font)) {
+    writeKey(FONT_FAMILY_STORAGE_KEY, font, storage);
+  }
+}
+
+export function resolveFontStack(font: FontFamilyId): string {
+  return FONT_STACKS[font] ?? FONT_STACKS.system;
+}
+
+export type FontScale = 90 | 100 | 110 | 120;
+export const FONT_SCALE_STORAGE_KEY = "rudderset.fontScale";
+export const FONT_SCALES = [90, 100, 110, 120] as const;
+
+export function loadFontScale(storage?: StorageLike | null): FontScale {
+  const raw = Number(readKey(FONT_SCALE_STORAGE_KEY, storage));
+  return (FONT_SCALES as readonly number[]).includes(raw) ? (raw as FontScale) : 100;
+}
+
+export function saveFontScale(scale: FontScale, storage?: StorageLike | null): void {
+  if ((FONT_SCALES as readonly number[]).includes(scale)) {
+    writeKey(FONT_SCALE_STORAGE_KEY, String(scale), storage);
+  }
+}
+
+export type AppLanguage = "zh-CN" | "en-US";
+export const LANGUAGE_STORAGE_KEY = "rudderset.language";
+export const APP_LANGUAGES = ["zh-CN", "en-US"] as const;
+
+export function loadLanguage(storage?: StorageLike | null): AppLanguage {
+  const raw = readKey(LANGUAGE_STORAGE_KEY, storage);
+  return raw === "en-US" ? "en-US" : "zh-CN";
+}
+
+export function saveLanguage(lang: AppLanguage, storage?: StorageLike | null): void {
+  writeKey(LANGUAGE_STORAGE_KEY, lang === "en-US" ? "en-US" : "zh-CN", storage);
+}
+
+export interface DefaultAppPrefs {
+  theme: ThemePreference;
+  accent: AccentId;
+  material: MaterialStyle;
+  density: DensityMode;
+  closeBehavior: CloseBehavior;
+  fontFamily: FontFamilyId;
+  fontScale: FontScale;
+  language: AppLanguage;
+}
+
+export const DEFAULT_APP_PREFS: DefaultAppPrefs = {
+  theme: "dark",
+  accent: "blue",
+  material: "soft-glass",
+  density: "standard",
+  closeBehavior: "ask",
+  fontFamily: "system",
+  fontScale: 100,
+  language: "zh-CN",
+};
+
+export function resetAppPreferences(storage?: StorageLike | null): DefaultAppPrefs {
+  saveThemePreference(DEFAULT_APP_PREFS.theme, storage);
+  saveAccent(DEFAULT_APP_PREFS.accent, storage);
+  saveMaterialStyle(DEFAULT_APP_PREFS.material, storage);
+  saveDensityMode(DEFAULT_APP_PREFS.density, storage);
+  saveCloseBehavior(DEFAULT_APP_PREFS.closeBehavior, storage);
+  saveFontFamily(DEFAULT_APP_PREFS.fontFamily, storage);
+  saveFontScale(DEFAULT_APP_PREFS.fontScale, storage);
+  saveLanguage(DEFAULT_APP_PREFS.language, storage);
+  return { ...DEFAULT_APP_PREFS };
+}
+
+/** Compare two semver-like strings (e.g. "0.1.0" vs "v0.2.0"). Returns -1 if a < b, 0 if equal, 1 if a > b. */
+export function compareVersions(a: string, b: string): -1 | 0 | 1 {
+  const parse = (v: string) =>
+    v
+      .trim()
+      .replace(/^v/i, "")
+      .split("-")[0]
+      .split(".")
+      .map((n) => {
+        const parsed = parseInt(n, 10);
+        return Number.isFinite(parsed) ? parsed : 0;
+      });
+  const pa = parse(a);
+  const pb = parse(b);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] ?? 0;
+    const vb = pb[i] ?? 0;
+    if (va < vb) return -1;
+    if (va > vb) return 1;
+  }
+  return 0;
+}

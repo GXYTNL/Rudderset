@@ -22,7 +22,7 @@ const BRIDGE_BASE =
   (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_BRIDGE_URL ||
   "http://127.0.0.1:14321";
 
-function isTauri(): boolean {
+export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
@@ -205,9 +205,31 @@ export const api = {
   openSettingsUri(uri: string): Promise<string> {
     return isTauri()
       ? invoke("open_settings_uri", { uri })
-      : httpJson<{ message: string }>("/api/uri", {
+      : httpJson("/api/open-uri", {
           method: "POST",
           body: JSON.stringify({ uri }),
-        }).then((r) => r.message);
+        });
+  },
+
+  async hideToTray(): Promise<void> {
+    if (isTauri()) {
+      await invoke("app_hide_to_tray");
+    }
+  },
+
+  async exitApp(): Promise<void> {
+    if (isTauri()) {
+      await invoke("app_exit");
+    }
+  },
+
+  async openExternalUrl(url: string): Promise<void> {
+    if (isTauri()) {
+      await invoke("open_external_url", { url });
+      return;
+    }
+    if (typeof window !== "undefined") {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
   },
 };

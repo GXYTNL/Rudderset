@@ -41,14 +41,19 @@ BrandingText "${APP_NAME} ${APP_VERSION} — Windows 11 原生设置增强工具
 !define MUI_WELCOMEPAGE_TITLE "欢迎安装 ${APP_NAME} ${APP_VERSION}"
 !define MUI_WELCOMEPAGE_TEXT "Rudderset 是一款面向 Windows 11 的轻量级原生设置增强工具。$\r$\n$\r$\n• 支持 400 项系统设置（含 312 项原生读写与回滚）$\r$\n• 安全可逆：绝不替换或修改 SystemSettings.exe$\r$\n• 默认安装到当前用户目录，无需管理员权限$\r$\n$\r$\n点击“下一步”继续安装。"
 
+; Components page copy (Simplified Chinese)
+!define MUI_COMPONENTSPAGE_TEXT_TOP "请选择需要安装的组件与系统快捷方式选项（快捷方式默认已勾选，可按需取消）："
+!define MUI_COMPONENTSPAGE_TEXT_COMPLIST "选择安装选项："
+
 ; Finish page: launch Rudderset by default
 !define MUI_FINISHPAGE_TITLE "已完成 ${APP_NAME} 安装"
-!define MUI_FINISHPAGE_TEXT "${APP_NAME} 已成功安装到您的电脑。您可以随时在应用内管理或一键还原所有设置变更。"
+!define MUI_FINISHPAGE_TEXT "${APP_NAME} 已成功安装到您的电脑。$\r$\n$\r$\n点击“完成”关闭安装向导。"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "立即启动 ${APP_NAME}"
 
 ; Installer pages
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -60,17 +65,13 @@ BrandingText "${APP_NAME} ${APP_VERSION} — Windows 11 原生设置增强工具
 ; Language
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
-Section "Install"
+Section "Rudderset 主程序（必选）" SecCore
+  SectionIn RO
   SetOutPath "$INSTDIR"
   File "Rudderset.exe"
   File /nonfatal "WebView2Loader.dll"
   File /nonfatal "rudderset-server.exe"
   File /nonfatal "README.txt"
-
-  CreateDirectory "$SMPROGRAMS\${APP_NAME}"
-  CreateShortCut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
-  CreateShortCut "$SMPROGRAMS\${APP_NAME}\卸载 ${APP_NAME}.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\Uninstall.exe" 0
-  CreateShortCut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
@@ -83,6 +84,24 @@ Section "Install"
   WriteRegDWORD HKCU "${UNINSTALL_REG_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_REG_KEY}" "NoRepair" 1
 SectionEnd
+
+Section "创建桌面快捷方式" SecDesktop
+  SetOutPath "$INSTDIR"
+  CreateShortCut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
+SectionEnd
+
+Section "创建开始菜单快捷方式" SecStartMenu
+  SetOutPath "$INSTDIR"
+  CreateDirectory "$SMPROGRAMS\${APP_NAME}"
+  CreateShortCut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
+  CreateShortCut "$SMPROGRAMS\${APP_NAME}\卸载 ${APP_NAME}.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\Uninstall.exe" 0
+SectionEnd
+
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "安装 Rudderset 桌面主程序与卸载程序（必需组件，不可取消）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "在当前用户桌面创建 Rudderset 快捷方式图标（默认勾选）。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecStartMenu} "在 Windows 开始菜单中创建 Rudderset 程序组及卸载快捷方式（默认勾选）。"
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
   Delete "$INSTDIR\Rudderset.exe"
