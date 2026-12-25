@@ -119,6 +119,23 @@ impl WindowsNativeProvider {
         Ok(())
     }
 
+    fn read_hkcu_qword(path: &str, name: &str, default: u64) -> u64 {
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        hkcu.open_subkey(path)
+            .and_then(|k| k.get_value::<u64, _>(name))
+            .unwrap_or(default)
+    }
+
+    fn write_hkcu_qword(path: &str, name: &str, value: u64) -> Result<(), DomainError> {
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let (key, _) = hkcu
+            .create_subkey(path)
+            .map_err(|e| DomainError::ProviderError(format!("HKCU open {}: {}", path, e)))?;
+        key.set_value(name, &value)
+            .map_err(|e| DomainError::ProviderError(format!("HKCU write {path} / {name}: {e}")))?;
+        Ok(())
+    }
+
     fn read_hkcu_string(path: &str, name: &str, default: &str) -> String {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         hkcu.open_subkey(path)
@@ -1457,6 +1474,225 @@ impl WindowsNativeProvider {
         Ok(())
     }
 
+
+    fn capture_video_fps() -> String {
+        // VideoEncodingFrameRateMode: 0 = 30 fps, 1 = 60 fps.
+        match Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\GameDVR",
+            "VideoEncodingFrameRateMode",
+            0,
+        ) {
+            1 => "60".to_string(),
+            _ => "30".to_string(),
+        }
+    }
+
+    fn set_capture_video_fps(mode: &str) -> Result<(), DomainError> {
+        let v = match mode {
+            "30" => 0u32,
+            "60" => 1u32,
+            _ => {
+                return Err(DomainError::ValidationFailed(format!(
+                    "capture_video_fps must be 30 or 60, got {mode}"
+                )));
+            }
+        };
+        let path = r"Software\Microsoft\Windows\CurrentVersion\GameDVR";
+        Self::write_hkcu_dword(path, "VideoEncodingFrameRateMode", v)?;
+        let got = Self::capture_video_fps();
+        if got != mode {
+            return Err(DomainError::ProviderError(format!(
+                "VideoEncodingFrameRateMode mismatch: want={mode} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn capture_video_quality() -> String {
+        // VideoEncodingBitrateMode: 1 = High, 2 = Standard.
+        match Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\GameDVR",
+            "VideoEncodingBitrateMode",
+            2,
+        ) {
+            1 => "high".to_string(),
+            _ => "standard".to_string(),
+        }
+    }
+
+    fn set_capture_video_quality(mode: &str) -> Result<(), DomainError> {
+        let v = match mode {
+            "high" => 1u32,
+            "standard" => 2u32,
+            _ => {
+                return Err(DomainError::ValidationFailed(format!(
+                    "capture_video_quality must be standard or high, got {mode}"
+                )));
+            }
+        };
+        let path = r"Software\Microsoft\Windows\CurrentVersion\GameDVR";
+        Self::write_hkcu_dword(path, "VideoEncodingBitrateMode", v)?;
+        let got = Self::capture_video_quality();
+        if got != mode {
+            return Err(DomainError::ProviderError(format!(
+                "VideoEncodingBitrateMode mismatch: want={mode} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn capture_mouse_cursor() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\GameDVR",
+            "CursorCaptureEnabled",
+            1,
+        ) != 0
+    }
+
+    fn set_capture_mouse_cursor(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\GameDVR";
+        Self::write_hkcu_dword(path, "CursorCaptureEnabled", if on { 1 } else { 0 })?;
+        let got = Self::capture_mouse_cursor();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "CursorCaptureEnabled mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn capture_max_duration() -> String {
+        // MaximumRecordLength is REG_QWORD in 100-nanosecond intervals:
+        // 30m = 18_000_000_000, 1h = 36_000_000_000, 2h = 72_000_000_000 (default), 4h = 144_000_000_000.
+        match Self::read_hkcu_qword(
+            r"Software\Microsoft\Windows\CurrentVersion\GameDVR",
+            "MaximumRecordLength",
+            72_000_000_000,
+        ) {
+            18_000_000_000 => "30m".to_string(),
+            36_000_000_000 => "1h".to_string(),
+            144_000_000_000 => "4h".to_string(),
+            _ => "2h".to_string(),
+        }
+    }
+
+    fn set_capture_max_duration(mode: &str) -> Result<(), DomainError> {
+        let q: u64 = match mode {
+            "30m" => 18_000_000_000,
+            "1h" => 36_000_000_000,
+            "2h" => 72_000_000_000,
+            "4h" => 144_000_000_000,
+            _ => {
+                return Err(DomainError::ValidationFailed(format!(
+                    "capture_max_duration must be 30m/1h/2h/4h, got {mode}"
+                )));
+            }
+        };
+        let path = r"Software\Microsoft\Windows\CurrentVersion\GameDVR";
+        Self::write_hkcu_qword(path, "MaximumRecordLength", q)?;
+        let got = Self::capture_max_duration();
+        if got != mode {
+            return Err(DomainError::ProviderError(format!(
+                "MaximumRecordLength mismatch: want={mode} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn text_cursor_indicator_size() -> i64 {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Accessibility\CursorIndicator",
+            "IndicatorType",
+            5,
+        )
+        .clamp(1, 5) as i64
+    }
+
+    fn set_text_cursor_indicator_size(v: i64) -> Result<(), DomainError> {
+        if !(1..=5).contains(&v) {
+            return Err(DomainError::ValidationFailed(format!(
+                "CursorIndicator IndicatorType out of range 1-5: {v}"
+            )));
+        }
+        let path = r"Software\Microsoft\Accessibility\CursorIndicator";
+        Self::write_hkcu_dword(path, "IndicatorType", v as u32)?;
+        let got = Self::text_cursor_indicator_size();
+        if got != v {
+            return Err(DomainError::ProviderError(format!(
+                "CursorIndicator IndicatorType mismatch: want={v} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn mouse_snap_to_default_button() -> bool {
+        // SPI_GETSNAPTODEFBUTTON = 0x005F
+        Self::spi_get_bool(0x005F)
+    }
+
+    fn set_mouse_snap_to_default_button(on: bool) -> Result<(), DomainError> {
+        // SPI_SETSNAPTODEFBUTTON = 0x0060 puts BOOL in uiParam (pvParam must be null).
+        let ok = unsafe {
+            SystemParametersInfoW(
+                0x0060,
+                if on { 1 } else { 0 },
+                std::ptr::null_mut(),
+                0x01 | 0x02,
+            )
+        };
+        if ok == 0 {
+            return Err(DomainError::ProviderError(
+                "SystemParametersInfoW(SPI_SETSNAPTODEFBUTTON) 失败".into(),
+            ));
+        }
+        let got = Self::mouse_snap_to_default_button();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "SPI_GETSNAPTODEFBUTTON mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn typing_multilingual_suggestions() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Input\Settings",
+            "MultilingualEnabled",
+            0,
+        ) != 0
+    }
+
+    fn set_typing_multilingual_suggestions(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Input\Settings";
+        Self::write_hkcu_dword(path, "MultilingualEnabled", if on { 1 } else { 0 })?;
+        let got = Self::typing_multilingual_suggestions();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "MultilingualEnabled mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn typing_space_after_suggestion() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\TabletTip\1.7",
+            "EnableHwkbInsertSpace",
+            1,
+        ) != 0
+    }
+
+    fn set_typing_space_after_suggestion(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\TabletTip\1.7";
+        Self::write_hkcu_dword(path, "EnableHwkbInsertSpace", if on { 1 } else { 0 })?;
+        let got = Self::typing_space_after_suggestion();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "EnableHwkbInsertSpace mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
 
     fn live_captions_profanity_filter() -> bool {
         Self::read_hkcu_dword(r"Software\Microsoft\LiveCaptions\UI", "ProfanityFilterOn", 0) != 0
@@ -2911,6 +3147,22 @@ impl SystemProvider for WindowsNativeProvider {
             }
             "personalization.taskbar_touch_keyboard_icon" => {
                 SettingValue::String(Self::taskbar_touch_keyboard_icon())
+            }
+            "gaming.capture_video_fps" => SettingValue::String(Self::capture_video_fps()),
+            "gaming.capture_video_quality" => SettingValue::String(Self::capture_video_quality()),
+            "gaming.capture_mouse_cursor" => SettingValue::Bool(Self::capture_mouse_cursor()),
+            "gaming.capture_max_duration" => SettingValue::String(Self::capture_max_duration()),
+            "accessibility.text_cursor_indicator_size" => {
+                SettingValue::Int(Self::text_cursor_indicator_size())
+            }
+            "devices.mouse_snap_to_default_button" => {
+                SettingValue::Bool(Self::mouse_snap_to_default_button())
+            }
+            "time.typing_multilingual_suggestions" => {
+                SettingValue::Bool(Self::typing_multilingual_suggestions())
+            }
+            "time.typing_space_after_suggestion" => {
+                SettingValue::Bool(Self::typing_space_after_suggestion())
             }
             "accessibility.captions" => SettingValue::Bool(Self::read_hkcu_dword(
                 r"Software\Microsoft\Windows\CurrentVersion\Accessibility",
@@ -4975,6 +5227,30 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("personalization.taskbar_touch_keyboard_icon", SettingValue::String(mode)) => {
                 Self::set_taskbar_touch_keyboard_icon(mode)?;
+            }
+            ("gaming.capture_video_fps", SettingValue::String(mode)) => {
+                Self::set_capture_video_fps(mode)?;
+            }
+            ("gaming.capture_video_quality", SettingValue::String(mode)) => {
+                Self::set_capture_video_quality(mode)?;
+            }
+            ("gaming.capture_mouse_cursor", SettingValue::Bool(on)) => {
+                Self::set_capture_mouse_cursor(*on)?;
+            }
+            ("gaming.capture_max_duration", SettingValue::String(mode)) => {
+                Self::set_capture_max_duration(mode)?;
+            }
+            ("accessibility.text_cursor_indicator_size", SettingValue::Int(v)) => {
+                Self::set_text_cursor_indicator_size(*v)?;
+            }
+            ("devices.mouse_snap_to_default_button", SettingValue::Bool(on)) => {
+                Self::set_mouse_snap_to_default_button(*on)?;
+            }
+            ("time.typing_multilingual_suggestions", SettingValue::Bool(on)) => {
+                Self::set_typing_multilingual_suggestions(*on)?;
+            }
+            ("time.typing_space_after_suggestion", SettingValue::Bool(on)) => {
+                Self::set_typing_space_after_suggestion(*on)?;
             }
             ("accessibility.captions", SettingValue::Bool(on)) => {
                 let path = r"Software\Microsoft\Windows\CurrentVersion\Accessibility";

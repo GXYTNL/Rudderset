@@ -1,0 +1,109 @@
+import type {
+  CategorySummary,
+  OperationHistoryEntry,
+  SettingCategory,
+  SettingDetail,
+  SettingValue,
+} from "./types";
+
+export type DensityMode = "standard" | "compact";
+export type HistoryFilterStatus = "all" | "restorable" | "rolled_back" | "failed";
+
+export const DENSITY_STORAGE_KEY = "rudderset.density";
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+export function loadDensityMode(storage?: StorageLike | null): DensityMode {
+  try {
+    const s = storage ?? (typeof window !== "undefined" ? window.localStorage : null);
+    const raw = s?.getItem(DENSITY_STORAGE_KEY);
+    return raw === "compact" ? "compact" : "standard";
+  } catch {
+    return "standard";
+  }
+}
+
+export function saveDensityMode(mode: DensityMode, storage?: StorageLike | null): void {
+  try {
+    const s = storage ?? (typeof window !== "undefined" ? window.localStorage : null);
+    s?.setItem(DENSITY_STORAGE_KEY, mode);
+  } catch {
+    // ignore storage quota / private-mode errors
+  }
+}
+
+export function isRegularSettingCategory(cat: SettingCategory | null): cat is SettingCategory {
+  return Boolean(cat && cat !== "integration_center" && cat !== "advanced_management");
+}
+
+export function pickDefaultSplitCategory(
+  primary: SettingCategory,
+  categories: CategorySummary[]
+): SettingCategory | null {
+  const regular = categories.filter((c) => isRegularSettingCategory(c.category));
+  const other = regular.find((c) => c.category !== primary);
+  return other ? other.category : regular[0]?.category ?? null;
+}
+
+export function groupSettingsBySubcategory(
+  settings: SettingDetail[]
+): Array<[string, SettingDetail[]]> {
+  const groups = new Map<string, SettingDetail[]>();
+  for (const detail of settings) {
+    const key = detail.item.subcategory_zh || "其他";
+    const list = groups.get(key) ?? [];
+    list.push(detail);
+    groups.set(key, list);
+  }
+  return Array.from(groups.entries());
+}
+
+export function formatHistoryValue(v: SettingValue): string {
+  if (!v || typeof v !== "object") return String(v);
+  if ("type" in v) {
+    const t = (v as { type: string; value?: unknown }).type;
+    const val = (v as { type: string; value?: unknown }).value;
+    if (t === "bool") return val ? "开启" : "关闭";
+    if (t === "none") return "未设置";
+    return String(val ?? "");
+  }
+  return JSON.stringify(v);
+}
+
+export interface HistoryFilterOptions {
+  query: string;
+  onlyRestorable: boolean;
+  status?: HistoryFilterStatus;
+}
+
+export function isEntryRestorable(e: OperationHistoryEntry): boolean {
+  return e.restore_available !== false && e.success && !e.rolled_back;
+}
+
+export function filterOperationHistory(
+  entries: OperationHistoryEntry[],
+  opts: HistoryFilterOptions
+): OperationHistoryEntry[] {
+  const q = opts.query.trim().toLowerCase();
+  const status = opts.status ?? "all";
+  return entries.filter((e) => {
+    if (opts.onlyRestorable && !isEntryRestorable(e)) return false;
+    if (status === "restorable" && !isEntryRestorable(e)) return false;
+    if (status === "rolled_back" && !e.rolled_back) return false;
+    if (status === "failed" && e.success) return false;
+    if (!q) return true;
+    const hay = [
+      e.title_zh,
+      e.setting_id,
+      e.details_zh,
+      formatHistoryValue(e.previous_value),
+      formatHistoryValue(e.new_value),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return hay.includes(q);
+  });
+}

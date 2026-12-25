@@ -1,17 +1,11 @@
 import React, { useMemo, useState } from "react";
-import type { OperationHistoryEntry, SettingValue } from "../types";
-
-function fmtValue(v: SettingValue): string {
-  if (!v || typeof v !== "object") return String(v);
-  if ("type" in v) {
-    const t = (v as { type: string; value?: unknown }).type;
-    const val = (v as { type: string; value?: unknown }).value;
-    if (t === "bool") return val ? "开启" : "关闭";
-    if (t === "none") return "未设置";
-    return String(val ?? "");
-  }
-  return JSON.stringify(v);
-}
+import type { OperationHistoryEntry } from "../types";
+import {
+  filterOperationHistory,
+  formatHistoryValue,
+  isEntryRestorable,
+  type HistoryFilterStatus,
+} from "../uiPrefs";
 
 function fmtTime(iso: string): string {
   try {
@@ -26,21 +20,24 @@ interface Props {
   onRestore: (id: string) => void;
 }
 
+const STATUS_TABS: Array<{ id: HistoryFilterStatus; label: string }> = [
+  { id: "all", label: "全部" },
+  { id: "restorable", label: "可一键恢复" },
+  { id: "rolled_back", label: "已回滚" },
+  { id: "failed", label: "执行失败" },
+];
+
 export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) => {
   const [query, setQuery] = useState("");
   const [onlyRestorable, setOnlyRestorable] = useState(false);
+  const [status, setStatus] = useState<HistoryFilterStatus>("all");
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return entries.filter((e) => {
-      if (onlyRestorable && e.restore_available === false) return false;
-      if (!q) return true;
-      const hay = [e.title_zh, e.setting_id, e.details_zh, fmtValue(e.previous_value), fmtValue(e.new_value)]
-        .join(" ")
-        .toLowerCase();
-      return hay.includes(q);
-    });
-  }, [entries, query, onlyRestorable]);
+  const filtered = useMemo(
+    () => filterOperationHistory(entries, { query, onlyRestorable, status }),
+    [entries, query, onlyRestorable, status]
+  );
+
+  const hasActiveFilters = query.trim().length > 0 || onlyRestorable || status !== "all";
 
   return (
     <div className="page-stack">
@@ -57,10 +54,22 @@ export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) =>
         <input
           className="fluent-input"
           style={{ flex: "1 1 240px" }}
-          placeholder="按名称、设置 ID 或变更内容筛选…"
+          placeholder="按名称、设置 ID、变更前/后的值筛选…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        <div className="history-status-pills" role="group" aria-label="按恢复状态筛选">
+          {STATUS_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={"btn btn-sm " + (status === tab.id ? "btn-primary" : "")}
+              onClick={() => setStatus(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
         <label className="history-filter-toggle">
           <input
             type="checkbox"
@@ -69,6 +78,19 @@ export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) =>
           />
           仅显示可恢复
         </label>
+        {hasActiveFilters && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              setQuery("");
+              setOnlyRestorable(false);
+              setStatus("all");
+            }}
+          >
+            清除筛选
+          </button>
+        )}
         <span className="kbd-chip">
           {filtered.length}/{entries.length}
         </span>
@@ -80,45 +102,58 @@ export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) =>
         <div className="empty-state">没有符合筛选条件的记录。</div>
       ) : (
         <div className="history-list">
-          {filtered.map((e) => (
-            <div className="history-card" key={e.id}>
-              <div className="history-card-main">
-                <div className="history-title">{e.title_zh}</div>
-                <div className="history-meta">
-                  <span>{fmtTime(e.timestamp)}</span>
-                  <span className={"risk-pill risk-" + e.risk_level.toLowerCase()}>{e.risk_level}</span>
-                  {e.restored_from_history ? <span className="tag">来自历史恢复</span> : null}
-                  {e.rolled_back ? <span className="tag warn">已回滚</span> : null}
+          {filtered.map((e) => {
+            const canRestore = isEntryRestorable(e);
+            return (
+              <div className="history-card" key={e.id}>
+                <div className="history-card-main">
+                  <div className="history-title">{e.title_zh}</div>
+                  <div className="history-meta">
+                    <span>{fmtTime(e.timestamp)}</span>
+                    <span className={"risk-pill risk-" + e.risk_level.toLowerCase()}>{e.risk_level}</span>
+                    {!e.success ? <span className="tag warn">执行失败</span> : null}
+                    {e.restored_from_history ? <span className="tag">来自历史恢复</span> : null}
+                    {e.rolled_back ? <span className="tag warn">已回滚</span> : null}
+                    {canRestore ? <span className="tag tag-ok">可恢复</span> : null}
+                  </div>
+                  <div className="history-diff">
+                    <span className="diff-label">变更前</span>
+                    <span className="diff-before">{formatHistoryValue(e.previous_value)}</span>
+                    <span className="diff-arrow">→</span>
+                    <span className="diff-label">变更后</span>
+                    <span className="diff-after">{formatHistoryValue(e.new_value)}</span>
+                  </div>
+                  <div className="history-details">{e.details_zh}</div>
+                  <div className="history-id">{e.setting_id}</div>
                 </div>
-                <div className="history-diff">
-                  <span className="diff-before">{fmtValue(e.previous_value)}</span>
-                  <span className="diff-arrow">→</span>
-                  <span className="diff-after">{fmtValue(e.new_value)}</span>
+                <div className="history-actions">
+                  {e.restore_available === false ? (
+                    <span className="badge badge-readonly" title={e.restore_unavailable_reason_zh ?? "此操作无法从历史恢复"}>
+                      无法恢复
+                    </span>
+                  ) : (
+                    <button
+                      className="btn btn-secondary"
+                      disabled={!canRestore}
+                      onClick={() => onRestore(e.id)}
+                      title={
+                        e.rolled_back
+                          ? "该记录已回滚"
+                          : !e.success
+                            ? "未成功执行的操作无需恢复"
+                            : "恢复到变更前的值"
+                      }
+                    >
+                      {e.rolled_back ? "已恢复" : "恢复此项"}
+                    </button>
+                  )}
+                  {e.restore_available === false && e.restore_unavailable_reason_zh ? (
+                    <div className="history-details">{e.restore_unavailable_reason_zh}</div>
+                  ) : null}
                 </div>
-                <div className="history-details">{e.details_zh}</div>
-                <div className="history-id">{e.setting_id}</div>
               </div>
-              <div className="history-actions">
-                {e.restore_available === false ? (
-                  <span className="badge badge-readonly" title={e.restore_unavailable_reason_zh ?? "此操作无法从历史恢复"}>
-                    无法恢复
-                  </span>
-                ) : (
-                  <button
-                    className="btn btn-secondary"
-                    disabled={e.rolled_back || !e.success}
-                    onClick={() => onRestore(e.id)}
-                    title="恢复到变更前的值"
-                  >
-                    恢复此项
-                  </button>
-                )}
-                {e.restore_available === false && e.restore_unavailable_reason_zh ? (
-                  <div className="history-details">{e.restore_unavailable_reason_zh}</div>
-                ) : null}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

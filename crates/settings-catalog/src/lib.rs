@@ -1921,6 +1921,24 @@ ItemBuilder::new(
         .source_hint("MouseVanish")
         .build(),
 
+        ItemBuilder::new(
+            "devices.mouse_snap_to_default_button",
+            "自动将指针移动到对话框中的默认按钮",
+            "Automatically move pointer to the default button in a dialog box",
+            "打开对话框时鼠标指针自动吸附到默认按钮（SPI_SETSNAPTODEFBUTTON）",
+            BluetoothAndDevices, "鼠标", "Mouse",
+        )
+        .pinyin("zidong yidong zhizhen moren anniu", "zdydzz")
+        .aliases(&["鼠标自动吸附", "默认按钮", "SnapToDefaultButton", "snap to default button"])
+        .tags(&["input", "mouse"])
+        .uri("ms-settings:mousetouchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"SystemParametersInfoW(SPI_GETSNAPTODEFBUTTON 0x005F / SPI_SETSNAPTODEFBUTTON 0x0060)")
+        .note("Native：通过 SystemParametersInfoW(SPI_SETSNAPTODEFBUTTON) 写入并持久化到用户配置，再用 SPI_GETSNAPTODEFBUTTON 回读。")
+        .source_hint("SPI_SETSNAPTODEFBUTTON")
+        .build(),
+
 
         ItemBuilder::new(
             "devices.mouse_pointer_sonar",
@@ -4387,6 +4405,42 @@ ItemBuilder::new(
         .source_hint(r"Input\Settings\EnableHwkbTextPrediction")
         .build(),
 
+        ItemBuilder::new(
+            "time.typing_multilingual_suggestions",
+            "多语言文本建议",
+            "Multilingual text suggestions",
+            "根据语言偏好在硬件键盘键入时显示多语言文本建议（Input\\Settings\\MultilingualEnabled）",
+            TimeAndLanguage, "输入", "Typing",
+        )
+        .pinyin("duoyuyan wenben jianyi", "dyyjy")
+        .aliases(&["多语言建议", "MultilingualEnabled", "multilingual text suggestions"])
+        .tags(&["input", "typing"])
+        .uri("ms-settings:typing")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Input\Settings\MultilingualEnabled")
+        .note("Native：写入 MultilingualEnabled 并回读。需先开启硬件键盘文本建议（time.typing_uri）。")
+        .source_hint(r"Input\Settings\MultilingualEnabled")
+        .build(),
+
+        ItemBuilder::new(
+            "time.typing_space_after_suggestion",
+            "选择文本建议后自动添加空格",
+            "Add a space after I choose a text suggestion",
+            "在硬件键盘上选定候选建议词后自动插入空格（TabletTip\\1.7\\EnableHwkbInsertSpace）",
+            TimeAndLanguage, "输入", "Typing",
+        )
+        .pinyin("xuanze wenben jianyi zidong kongge", "xzwkg")
+        .aliases(&["建议后添加空格", "EnableHwkbInsertSpace", "space after suggestion"])
+        .tags(&["input", "typing"])
+        .uri("ms-settings:typing")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\TabletTip\1.7\EnableHwkbInsertSpace")
+        .note("Native：写入 EnableHwkbInsertSpace 并回读。")
+        .source_hint(r"TabletTip\1.7\EnableHwkbInsertSpace")
+        .build(),
+
         // --- Gaming ---
         ItemBuilder::new(
             "gaming.captures_uri",
@@ -4420,6 +4474,104 @@ ItemBuilder::new(
         .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR\AudioCaptureEnabled")
         .note("Native：写入 AudioCaptureEnabled 并回读。与后台录制 HistoricalCaptureEnabled 分开。")
         .source_hint("GameDVR\\AudioCaptureEnabled")
+        .build(),
+
+        ItemBuilder::new(
+            "gaming.capture_video_fps",
+            "游戏录制视频帧率",
+            "Game capture video frame rate",
+            "选择游戏栏录制的视频帧率（30 fps 或 60 fps；GameDVR VideoEncodingFrameRateMode）",
+            Gaming, "截图", "Captures",
+        )
+        .pinyin("youxi luzhi zhenlv fps", "yxlzf")
+        .aliases(&["录制帧率", "30fps", "60fps", "VideoEncodingFrameRateMode", "video frame rate"])
+        .tags(&["gaming", "captures"])
+        .uri("ms-settings:gaming-gamedvr")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("30", "30 fps（默认）", "30 fps"),
+                    opt("60", "60 fps", "60 fps"),
+                ],
+            },
+            SettingValue::String("30".to_string()),
+        )
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR\VideoEncodingFrameRateMode")
+        .note("Native：写入 VideoEncodingFrameRateMode（0=30fps / 1=60fps）并回读。")
+        .source_hint(r"GameDVR\VideoEncodingFrameRateMode")
+        .build(),
+
+        ItemBuilder::new(
+            "gaming.capture_video_quality",
+            "游戏录制视频质量",
+            "Game capture video quality",
+            "选择游戏栏录制的视频码率质量（标准或高；GameDVR VideoEncodingBitrateMode）",
+            Gaming, "截图", "Captures",
+        )
+        .pinyin("youxi luzhi zhiliang", "yxlzz")
+        .aliases(&["录制质量", "视频质量", "VideoEncodingBitrateMode", "video quality"])
+        .tags(&["gaming", "captures"])
+        .uri("ms-settings:gaming-gamedvr")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("standard", "标准（默认）", "Standard"),
+                    opt("high", "高", "High"),
+                ],
+            },
+            SettingValue::String("standard".to_string()),
+        )
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR\VideoEncodingBitrateMode")
+        .note("Native：写入 VideoEncodingBitrateMode（2=标准 / 1=高）并回读。")
+        .source_hint(r"GameDVR\VideoEncodingBitrateMode")
+        .build(),
+
+        ItemBuilder::new(
+            "gaming.capture_mouse_cursor",
+            "游戏录制时捕获鼠标光标",
+            "Capture mouse cursor when recording a game",
+            "使用游戏栏录制游戏视频时是否包含鼠标指针（GameDVR CursorCaptureEnabled）",
+            Gaming, "截图", "Captures",
+        )
+        .pinyin("youxi luzhi buhuo shubiao", "yxlzs")
+        .aliases(&["录制鼠标", "捕获光标", "CursorCaptureEnabled", "capture mouse cursor"])
+        .tags(&["gaming", "captures"])
+        .uri("ms-settings:gaming-gamedvr")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR\CursorCaptureEnabled")
+        .note("Native：写入 CursorCaptureEnabled（0/1）并回读。")
+        .source_hint(r"GameDVR\CursorCaptureEnabled")
+        .build(),
+
+        ItemBuilder::new(
+            "gaming.capture_max_duration",
+            "游戏录制最大时长",
+            "Max recording length for gaming captures",
+            "设置单次游戏录制的最长持续时间（30 分钟 / 1 / 2 / 4 小时；REG_QWORD 100ns）",
+            Gaming, "截图", "Captures",
+        )
+        .pinyin("youxi luzhi zuida shichang", "yxlzsc")
+        .aliases(&["最大录制时长", "MaximumRecordLength", "max recording length"])
+        .tags(&["gaming", "captures"])
+        .uri("ms-settings:gaming-gamedvr")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("30m", "30 分钟", "30 minutes"),
+                    opt("1h", "1 小时", "1 hour"),
+                    opt("2h", "2 小时（默认）", "2 hours"),
+                    opt("4h", "4 小时", "4 hours"),
+                ],
+            },
+            SettingValue::String("2h".to_string()),
+        )
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR\MaximumRecordLength (REG_QWORD 100ns)")
+        .note("Native：以 REG_QWORD（100 纳秒单位）写入 MaximumRecordLength 并回读。")
+        .source_hint(r"GameDVR\MaximumRecordLength")
         .build(),
 
         // --- Accessibility ---
@@ -5909,6 +6061,24 @@ ItemBuilder::new(
         .status(Native).risk(Low).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
         .hint(r"HKCU\Software\Microsoft\Accessibility CursorIndicator_Status")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.text_cursor_indicator_size",
+            "文本光标指示器大小",
+            "Text cursor indicator size",
+            "设置文本光标指示器大小（1–5，默认 5；CursorIndicator\\IndicatorType）",
+            Accessibility, "文本光标", "Text cursor",
+        )
+        .pinyin("wenben guangbiao zhishiqi daxiao", "wbgbdx")
+        .aliases(&["光标指示器大小", "IndicatorType", "text cursor indicator size"])
+        .tags(&["accessibility", "cursor"])
+        .uri("ms-settings:easeofaccess-cursor")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Range { min: 1, max: 5, step: 1, unit: "级".into() }, SettingValue::Int(5))
+        .hint(r"HKCU\Software\Microsoft\Accessibility\CursorIndicator\IndicatorType")
+        .note("Native：写入 CursorIndicator\\IndicatorType（1–5）并回读。颜色键 IndicatorColor 因未确认字节序暂不猜写。")
+        .source_hint(r"CursorIndicator\IndicatorType")
         .build(),
 
         ItemBuilder::new(
@@ -7407,6 +7577,14 @@ mod tests {
             "accessibility.text_cursor_thickness",
             "devices.mouse_horizontal_scroll",
             "personalization.taskbar_touch_keyboard_icon",
+            "gaming.capture_video_fps",
+            "gaming.capture_video_quality",
+            "gaming.capture_mouse_cursor",
+            "gaming.capture_max_duration",
+            "accessibility.text_cursor_indicator_size",
+            "devices.mouse_snap_to_default_button",
+            "time.typing_multilingual_suggestions",
+            "time.typing_space_after_suggestion",
         ] {
 
             let item = catalog.get(id).expect(id);

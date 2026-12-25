@@ -37,6 +37,14 @@ import { SnapshotsView } from "./pages/SnapshotsView";
 import { AuditLogView } from "./pages/AuditLogView";
 import { OperationHistoryView } from "./pages/OperationHistoryView";
 import { GlobalSearchView } from "./pages/GlobalSearchView";
+import {
+  groupSettingsBySubcategory,
+  isRegularSettingCategory,
+  loadDensityMode,
+  pickDefaultSplitCategory,
+  saveDensityMode,
+  type DensityMode,
+} from "./uiPrefs";
 
 const ACCENTS = [
   { id: "blue", color: "#4cc2ff", label: "Windows 蓝" },
@@ -49,7 +57,10 @@ const ACCENTS = [
 export const App: React.FC = () => {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [accent, setAccent] = useState("blue");
+  const [density, setDensity] = useState<DensityMode>(() => loadDensityMode());
   const [activeView, setActiveView] = useState<string>("home");
+  const [splitView, setSplitView] = useState(false);
+  const [secondaryCategory, setSecondaryCategory] = useState<SettingCategory | null>(null);
   const [focusSettingId, setFocusSettingId] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
@@ -155,6 +166,11 @@ export const App: React.FC = () => {
   useEffect(() => {
     document.documentElement.setAttribute("data-accent", accent);
   }, [accent]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-density", density);
+    saveDensityMode(density);
+  }, [density]);
 
   useEffect(() => {
     refreshAll();
@@ -289,8 +305,25 @@ export const App: React.FC = () => {
     ? (activeView.slice(4) as SettingCategory)
     : null;
 
+  const isRegularCategory = isRegularSettingCategory(currentCategory);
+
+  const regularCategories = (appState?.categories ?? []).filter((c) =>
+    isRegularSettingCategory(c.category)
+  );
+
+  const effectiveSecondaryCategory =
+    isRegularCategory && splitView
+      ? secondaryCategory && secondaryCategory !== currentCategory
+        ? secondaryCategory
+        : pickDefaultSplitCategory(currentCategory, regularCategories)
+      : null;
+
   const categorySettings = currentCategory
     ? allSettings.filter((d) => d.item.category === currentCategory)
+    : [];
+
+  const secondarySettings = effectiveSecondaryCategory
+    ? allSettings.filter((d) => d.item.category === effectiveSecondaryCategory)
     : [];
 
   const quickSettings = allSettings.filter((d) => d.item.tags.includes("quick")).slice(0, 6);
@@ -323,7 +356,7 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="app-shell">
+    <div className={density === "compact" ? "app-shell density-compact" : "app-shell"}>
       {/* Left Navigation Sidebar */}
       <aside className="sidebar">
         <div className="brand-header">
@@ -443,6 +476,30 @@ export const App: React.FC = () => {
                 />
               ))}
             </div>
+            {isRegularCategory && (
+              <button
+                className={splitView ? "btn btn-primary" : "btn"}
+                onClick={() => {
+                  setSplitView((prev) => {
+                    const next = !prev;
+                    if (next && currentCategory && (!secondaryCategory || secondaryCategory === currentCategory)) {
+                      setSecondaryCategory(pickDefaultSplitCategory(currentCategory, regularCategories));
+                    }
+                    return next;
+                  });
+                }}
+                title="在同一窗口内并排对照两个设置分类"
+              >
+                <span>{splitView ? "退出并排" : "并排对照"}</span>
+              </button>
+            )}
+            <button
+              className={density === "compact" ? "btn btn-primary" : "btn"}
+              onClick={() => setDensity((d) => (d === "compact" ? "standard" : "compact"))}
+              title="切换标准 / 紧凑桌面信息密度"
+            >
+              <span>{density === "compact" ? "紧凑密度" : "标准密度"}</span>
+            </button>
             <button
               className="btn"
               onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
@@ -498,17 +555,17 @@ export const App: React.FC = () => {
             />
           )}
 
-          {appState && currentCategory && currentCategory !== "integration_center" && currentCategory !== "advanced_management" && (
-            <div className="settings-list win11-category">
-              {(() => {
-                const groups = new Map<string, typeof categorySettings>();
-                for (const detail of categorySettings) {
-                  const key = detail.item.subcategory_zh || "其他";
-                  const list = groups.get(key) ?? [];
-                  list.push(detail);
-                  groups.set(key, list);
-                }
-                return Array.from(groups.entries()).map(([sub, items]) => (
+          {appState && isRegularCategory && (
+            <div className={splitView && effectiveSecondaryCategory ? "split-view-grid" : ""}>
+              <div className={splitView ? "split-pane split-pane-primary" : "settings-list win11-category"}>
+                {splitView && (
+                  <div className="split-pane-header">
+                    <span className="split-pane-badge">主分类</span>
+                    <strong>{pageTitle.title}</strong>
+                    <span className="settings-subcategory-count">{categorySettings.length} 项</span>
+                  </div>
+                )}
+                {groupSettingsBySubcategory(categorySettings).map(([sub, items]) => (
                   <section key={sub} className="settings-subcategory">
                     <header className="settings-subcategory-header">
                       <h2>{sub}</h2>
@@ -527,8 +584,54 @@ export const App: React.FC = () => {
                       ))}
                     </div>
                   </section>
-                ));
-              })()}
+                ))}
+              </div>
+
+              {splitView && effectiveSecondaryCategory && (
+                <div className="split-pane split-pane-secondary" data-split-pane="secondary">
+                  <div className="split-pane-header">
+                    <span className="split-pane-badge">并排对照</span>
+                    <select
+                      className="fluent-select split-pane-select"
+                      aria-label="选择并排对照分类"
+                      value={effectiveSecondaryCategory}
+                      onChange={(e) => setSecondaryCategory(e.target.value as SettingCategory)}
+                    >
+                      {regularCategories.map((cat) => (
+                        <option key={cat.category} value={cat.category}>
+                          {cat.title_zh}（{cat.total_count} 项）
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setSplitView(false)}
+                    >
+                      关闭
+                    </button>
+                  </div>
+                  {groupSettingsBySubcategory(secondarySettings).map(([sub, items]) => (
+                    <section key={sub} className="settings-subcategory">
+                      <header className="settings-subcategory-header">
+                        <h2>{sub}</h2>
+                        <span className="settings-subcategory-count">{items.length} 项</span>
+                      </header>
+                      <div className="settings-subcategory-body">
+                        {items.map((detail) => (
+                          <SettingCard
+                            key={detail.item.id}
+                            detail={detail}
+                            onProposeChange={handleProposeChange}
+                            onOpenUri={handleOpenUri}
+                            onToggleFavorite={handleToggleFavorite}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

@@ -1,3 +1,26 @@
+## Unreleased — local upgrade (desktop compact density + split view + history filters + 8 Native settings, 2026-12-25 Asia/Shanghai)
+
+- **Desktop UX (`apps/desktop`)**:
+  - Compact desktop density mode (suggestion #58): persistent `标准密度 / 紧凑密度` toggle in topbar applying `.density-compact` across layout, sidebar, cards, and history rows.
+  - Side-by-side split view (suggestion #59): `并排对照` toggle on regular category pages with independent secondary category selector, clean single-column fallback below 1120px, preserving `Ctrl+K` and deep-link focus.
+  - Operation history quick filtering & restore clarity: status filter tabs (`全部 / 可一键恢复 / 已回滚 / 执行失败`), search across title/ID/details/values, clear-filters button, and explicit `变更前 → 变更后` + restore state badges.
+  - Added `apps/desktop/src/uiPrefs.ts` and 7 new Vitest unit tests (`apps/desktop/src/__tests__/uiPrefs.test.ts`).
+- **Catalog +8 Native** (total **366**): Native **278** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `gaming.capture_video_fps` — `GameDVR\VideoEncodingFrameRateMode` (0=30fps / 1=60fps), readback
+  - `gaming.capture_video_quality` — `GameDVR\VideoEncodingBitrateMode` (2=Standard / 1=High), readback
+  - `gaming.capture_mouse_cursor` — `GameDVR\CursorCaptureEnabled`, readback
+  - `gaming.capture_max_duration` — `GameDVR\MaximumRecordLength` (`REG_QWORD` 100ns: 30m/1h/2h/4h), readback
+  - `accessibility.text_cursor_indicator_size` — `Accessibility\CursorIndicator\IndicatorType` (1–5), readback
+  - `devices.mouse_snap_to_default_button` — `SystemParametersInfoW(SPI_GET/SETSNAPTODEFBUTTON)`, readback
+  - `time.typing_multilingual_suggestions` — `Input\Settings\MultilingualEnabled`, readback
+  - `time.typing_space_after_suggestion` — `TabletTip\1.7\EnableHwkbInsertSpace`, readback
+- History: `PreviousValue` restore enabled for all 8 new Native items.
+- Skipped (honesty): `gaming.capture_background_recording` (already covered by `gaming.captures_uri` / `gaming.game_bar`); `accessibility.text_cursor_indicator_color` (`IndicatorColor` byte order not definitively verified this pass); `time.typing_autocorrect_hw` (already covered by `time.typing_autocorrect`).
+- Remaining honest URI: `system.focus_assist`, `system.focus_session_duration`, `gaming.xbox_networking`.
+- Tests: `cargo test --workspace --offline` **69 passed**; desktop `vitest` **20 passed**; `tsc --noEmit && vite build` clean.
+- Artifacts rebuilt: `portable-win/Rudderset.exe`, `WebView2Loader.dll`, `rudderset-server.exe`, NSIS `Rudderset-Setup-0.1.0.exe` (22:49 Asia/Shanghai).
+- Not pushed. Not run on real Windows. Never touches `SystemSettings.exe` / user PC.
+
 ## Unreleased — local upgrade (solid-color no side-effect + SoundSentry visual alerts + Native batch, 2026-12-25 Asia/Shanghai)
 
 - **Fixes / honesty**:
