@@ -69,15 +69,18 @@ describe("mixer and display topology parsing", () => {
 
   it("parses display topology with primary marker", () => {
     const rows = parseDisplayTopology(
-      "displays (2): Panel (\\\\.\\DISPLAY1) 2560x1600@165* || HDMI (\\\\.\\DISPLAY2) 1920x1080@60 ; hdr=unavailable"
+      "displays (2): Panel (\\\\.\\DISPLAY1) 2560x1600@165 pos=0,0 ori=0* || HDMI (\\\\.\\DISPLAY2) 1920x1080@60 pos=2560,0 ori=90 ; hdr=unavailable"
     );
     expect(rows[0]).toEqual({
       label: "Panel",
       device: "\\\\.\\DISPLAY1",
       mode: "2560x1600@165",
+      x: 0,
+      y: 0,
+      orientation: 0,
       primary: true,
     });
-    expect(rows[1].primary).toBe(false);
+    expect(rows[1]).toMatchObject({ primary: false, x: 2560, y: 0, orientation: 90 });
   });
 
   it("maps refresh for mixer and topology", () => {

@@ -845,57 +845,38 @@ if setting_id == "advanced.cleanmgr" {
             if let SettingValue::String(cmd) = value {
                 let c = cmd.trim();
                 let lower = c.to_ascii_lowercase();
-                let default_summary = r"displays (2): Sandbox Panel (\\.\DISPLAY1) 2560x1600@165* || Sandbox HDMI (\\.\DISPLAY2) 1920x1080@60 ; hdr=target1 supported=false enabled=false";
+                let default_summary = concat!(
+                    "displays (2): Sandbox Panel (",
+                    r"\\.\DISPLAY1",
+                    ") 2560x1600@165 pos=0,0 ori=0* || Sandbox HDMI (",
+                    r"\\.\DISPLAY2",
+                    ") 1920x1080@60 pos=2560,0 ori=0 ; hdr=target1 supported=false enabled=false"
+                );
                 if lower.is_empty() || lower == "refresh" || lower == "idle" || lower == "list" {
                     let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
                     guard.values.insert(setting_id.to_string(), SettingValue::String(default_summary.into()));
                     self.persist(&guard)?;
                     return Ok(());
                 }
-                if let Some(target) = c.strip_prefix("primary:") {
-                    let want = target.trim();
-                    let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
-                    let current = match guard.values.get(setting_id) {
-                        Some(SettingValue::String(s)) if s.starts_with("displays ") => s.clone(),
-                        _ => default_summary.to_string(),
-                    };
-                    let (head, rest) = current
-                        .split_once("): ")
-                        .map(|(a, b)| (format!("{a}): "), b.to_string()))
-                        .unwrap_or_else(|| (String::new(), current.clone()));
-                    let (list, hdr) = rest
-                        .split_once(" ; ")
-                        .map(|(a, b)| (a.to_string(), format!(" ; {b}")))
-                        .unwrap_or((rest, String::new()));
-                    let mut found = false;
-                    let rows: Vec<String> = list
-                        .split("||")
-                        .map(|r| r.trim().to_string())
-                        .filter(|r| !r.is_empty())
-                        .map(|r| {
-                            let base = r.trim_end_matches('*').trim_end().to_string();
-                            let hit = base.to_ascii_lowercase().contains(&want.to_ascii_lowercase());
-                            if hit {
-                                found = true;
-                                format!("{base}*")
-                            } else {
-                                base
-                            }
-                        })
-                        .collect();
-                    if !found {
-                        return Err(DomainError::ValidationFailed(format!(
-                            "沙箱显示器列表没有 '{want}'"
-                        )));
-                    }
-                    let summary = format!("{head}{}{hdr}", rows.join(" || "));
-                    guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
-                    self.persist(&guard)?;
-                    return Ok(());
+                let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                let current = match guard.values.get(setting_id) {
+                    Some(SettingValue::String(s)) if s.starts_with("displays ") => s.clone(),
+                    _ => default_summary.to_string(),
+                };
+                let parsed = crate::parse_display_topology_summary(&current);
+                let mut monitors = parsed.monitors;
+                if monitors.is_empty() {
+                    monitors = crate::parse_display_topology_summary(default_summary).monitors;
                 }
-                return Err(DomainError::ValidationFailed(format!(
-                    "未知显示拓扑命令 '{c}'"
-                )));
+                crate::apply_topology_command_in_memory(&mut monitors, c)
+                    .map_err(DomainError::ValidationFailed)?;
+                let summary = crate::format_display_topology_summary(
+                    &monitors,
+                    if parsed.hdr_suffix.is_empty() { "hdr=target1 supported=false enabled=false" } else { parsed.hdr_suffix.as_str() },
+                );
+                guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                self.persist(&guard)?;
+                return Ok(());
             }
         }
 

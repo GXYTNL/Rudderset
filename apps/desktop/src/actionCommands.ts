@@ -179,10 +179,13 @@ export interface DisplayTopoRow {
   label: string;
   device: string;
   mode: string;
+  x: number;
+  y: number;
+  orientation: number;
   primary: boolean;
 }
 
-/** Parse connected-displays summary with optional primary *. */
+/** Parse connected-displays summary with optional primary *, pos=x,y, ori=deg. */
 export function parseDisplayTopology(raw: string): DisplayTopoRow[] {
   const m = raw.match(/^displays\s*\((\d+)\):\s*([\s\S]*?)(?:\s*;\s*hdr=|$)/i);
   if (!m) return [];
@@ -194,13 +197,29 @@ export function parseDisplayTopology(raw: string): DisplayTopoRow[] {
       const primary = row.endsWith("*");
       const base = primary ? row.slice(0, -1).trim() : row;
       const open = base.lastIndexOf("(");
-      const close = base.lastIndexOf(")");
-      if (open < 0 || close < open) {
-        return { label: base, device: base, mode: "", primary };
+      const closeParen = base.lastIndexOf(")");
+      if (open < 0 || closeParen < open) {
+        return { label: base, device: base, mode: "", x: 0, y: 0, orientation: 0, primary };
       }
       const label = base.slice(0, open).trim();
-      const device = base.slice(open + 1, close).trim();
-      const mode = base.slice(close + 1).trim();
-      return { label: label || device, device, mode, primary };
+      const device = base.slice(open + 1, closeParen).trim();
+      const rest = base.slice(closeParen + 1).trim();
+      let mode = "";
+      let x = 0;
+      let y = 0;
+      let orientation = 0;
+      for (const part of rest.split(/\s+/)) {
+        if (/^\d+x\d+@\d+$/.test(part)) mode = part;
+        else if (part.startsWith("pos=")) {
+          const [xs, ys] = part.slice(4).split(",");
+          x = Number(xs) || 0;
+          y = Number(ys) || 0;
+        } else if (part.startsWith("ori=")) {
+          const deg = Number(part.slice(4));
+          orientation = [0, 90, 180, 270].includes(deg) ? deg : 0;
+        }
+      }
+      return { label: label || device, device, mode, x, y, orientation, primary };
     });
 }
+

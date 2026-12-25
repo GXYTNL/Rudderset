@@ -993,35 +993,28 @@ fn restore_volume_mixer(prev: &str, cmd: &str) -> HistoryRestore {
 
 fn restore_display_topology(prev: &str, cmd: &str) -> HistoryRestore {
     if is_refresh(cmd) || cmd.eq_ignore_ascii_case("list") {
-        return HistoryRestore::Unavailable("刷新显示器列表没有改变主显示器。".into());
+        return HistoryRestore::Unavailable("刷新显示器列表没有改变布局。".into());
     }
-    if cmd.starts_with("primary:") {
-        // Previous primary is the row ending with '*'
-        let Some(body) = prev.split_once("): ").map(|(_, b)| b) else {
-            return HistoryRestore::Unavailable("操作前没有显示器列表，不能恢复主显示器。".into());
-        };
-        let list_part = body.split(" ; ").next().unwrap_or(body);
-        let mut prev_primary: Option<String> = None;
-        for row in list_part.split("||") {
-            let row = row.trim();
-            if row.ends_with('*') {
-                // Extract device name inside (...)
-                if let (Some(a), Some(b)) = (row.find('('), row.find(')')) {
-                    if a < b {
-                        prev_primary = Some(row[a + 1..b].to_string());
-                    }
-                }
-            }
-        }
-        let Some(dev) = prev_primary else {
-            return HistoryRestore::Unavailable("操作前列表没有标出主显示器，不能恢复。".into());
-        };
-        return HistoryRestore::Commands(vec![(
-            "system.display_topology".into(),
-            format!("primary:{dev}"),
-        )]);
+    let lower = cmd.to_ascii_lowercase();
+    let is_layout_cmd = lower.starts_with("primary:")
+        || lower.starts_with("move:")
+        || lower.starts_with("orient:")
+        || lower.starts_with("place:")
+        || lower.starts_with("layout:");
+    if !is_layout_cmd {
+        return HistoryRestore::Unavailable(format!(
+            "无法识别的显示拓扑命令「{cmd}」，不能恢复。"
+        ));
     }
-    HistoryRestore::Unavailable(format!("无法识别的显示拓扑命令「{cmd}」，不能恢复。"))
+    match crate::layout_restore_commands(prev) {
+        Ok(cmds) => HistoryRestore::Commands(
+            cmds
+                .into_iter()
+                .map(|c| ("system.display_topology".into(), c))
+                .collect(),
+        ),
+        Err(msg) => HistoryRestore::Unavailable(msg),
+    }
 }
 
 #[cfg(test)]
@@ -1126,21 +1119,26 @@ mod tests {
 
 
     #[test]
-    fn display_topology_restores_previous_primary() {
-        let prev = s(
-            r"displays (2): Panel (\\.\DISPLAY1) 2560x1600@165* || HDMI (\\.\DISPLAY2) 1920x1080@60 ; hdr=unavailable",
+    fn display_topology_restores_previous_layout() {
+        let prev = s(concat!(
+            "displays (2): Panel (", r"\\.\DISPLAY1", ") 2560x1600@165 pos=0,0 ori=0* || HDMI (", r"\\.\DISPLAY2", ") 1920x1080@60 pos=2560,0 ori=0 ; hdr=unavailable"
+        ));
+        let plan = plan_history_restore(
+            "system.display_topology",
+            &prev,
+            &s(concat!("place:", r"\\.\DISPLAY2", ":left_of:", r"\\.\DISPLAY1")),
         );
-        assert_eq!(
-            plan_history_restore(
-                "system.display_topology",
-                &prev,
-                &s(r"primary:\\.\DISPLAY2")
-            ),
-            HistoryRestore::Commands(vec![(
-                "system.display_topology".into(),
-                r"primary:\\.\DISPLAY1".into()
-            )])
-        );
+        match plan {
+            HistoryRestore::Commands(cmds) => {
+                assert_eq!(cmds.len(), 1);
+                assert_eq!(cmds[0].0, "system.display_topology");
+                assert!(cmds[0].1.starts_with("layout:"));
+                assert!(cmds[0].1.contains(r"\\.\DISPLAY1"));
+                assert!(cmds[0].1.contains("2560"));
+                assert!(cmds[0].1.contains(",1") || cmds[0].1.contains(r"\\.\DISPLAY1"));
+            }
+            other => panic!("expected Commands, got {other:?}"),
+        }
     }
 
     fn bluetooth_discover_is_not_restorable() {

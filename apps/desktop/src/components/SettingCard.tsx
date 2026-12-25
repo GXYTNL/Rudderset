@@ -1391,13 +1391,14 @@ const EndpointPanel: React.FC<{
 
   if (id === "system.display_topology") {
     const rows = parseDisplayTopology(raw);
+    const primary = rows.find((r) => r.primary);
     return (
       <div className="endpoint-panel">
         <div className="endpoint-toolbar">
           <button className="btn" onClick={() => send("refresh")}>刷新显示器</button>
           {detail.item.ms_settings_uri && (
             <button className="btn" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>
-              系统显示页 <IconExternal size={14} />
+              系统显示页（后备） <IconExternal size={14} />
             </button>
           )}
         </div>
@@ -1409,23 +1410,49 @@ const EndpointPanel: React.FC<{
               <span>
                 {row.label}
                 {row.mode ? <span className="meta-chip">{row.mode}</span> : null}
+                <span className="meta-chip">
+                  pos {row.x},{row.y}
+                </span>
+                <span className="meta-chip">方向 {row.orientation}°</span>
                 {row.primary ? <span className="meta-chip">主显示器</span> : null}
                 <span className="meta-chip">{row.device}</span>
               </span>
-              {!row.primary && (
-                <button className="btn btn-primary" onClick={() => send("primary:" + row.device)}>
-                  设为主显示器
-                </button>
-              )}
+              <span className="endpoint-actions">
+                {!row.primary && (
+                  <button className="btn btn-primary" onClick={() => send("primary:" + row.device)}>
+                    设为主显示器
+                  </button>
+                )}
+                {!row.primary && primary && (
+                  <>
+                    <button className="btn" onClick={() => send("place:" + row.device + ":left_of:" + primary.device)}>左侧</button>
+                    <button className="btn" onClick={() => send("place:" + row.device + ":right_of:" + primary.device)}>右侧</button>
+                    <button className="btn" onClick={() => send("place:" + row.device + ":above:" + primary.device)}>上方</button>
+                    <button className="btn" onClick={() => send("place:" + row.device + ":below:" + primary.device)}>下方</button>
+                  </>
+                )}
+                <select
+                  className="fluent-select"
+                  value={String(row.orientation)}
+                  onChange={(e) => send("orient:" + row.device + ":" + e.target.value)}
+                  aria-label="显示器方向"
+                >
+                  <option value="0">0°</option>
+                  <option value="90">90°</option>
+                  <option value="180">180°</option>
+                  <option value="270">270°</option>
+                </select>
+              </span>
             </div>
           ))
         )}
         <div className="endpoint-hint">
-          应用内列表与设为主显示器（CDS_SET_PRIMARY）并回读；不提供拖拽排列的完整布局编辑。分辨率见「显示器分辨率」项。
+          应用内可设主屏、相对位置（相对主屏的左/右/上/下）与方向（0/90/180/270），写入后回读校验。主屏固定在 (0,0)。这不是系统那种拖拽画布编辑器；分辨率见「显示器分辨率」项。系统显示页仅作后备。
         </div>
       </div>
     );
   }
+
 
     return null;
 };
@@ -1452,6 +1479,10 @@ const ENDPOINT_IDS = new Set([
   "network.advanced_sharing",
   "privacy.search_windows",
   "network.adapter_advanced",
+  "system.sound_volume_mixer",
+  "system.display_topology",
+  "system.computer_name",
+  "apps.app_execution_aliases",
 ]);
 
 export const SettingCard: React.FC<Props> = ({

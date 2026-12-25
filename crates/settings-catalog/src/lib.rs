@@ -1461,21 +1461,21 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .source_hint("Core Audio session API")
         .build(),
 
-        ItemBuilder::new(
+                ItemBuilder::new(
             "system.display_topology",
-            "已连接显示器与主显示器",
-            "Connected displays & primary",
-            "应用内列出已连接显示器（含主显示器标记），可设为主显示器；不提供拖拽改相对位置的完整布局编辑器",
+            "已连接显示器、主屏与排列",
+            "Connected displays, primary & arrangement",
+            "应用内列出已连接显示器（位置/方向/主屏），可设主屏、相对放置与旋转；不是拖拽画布编辑器",
             System, "显示", "Display",
         )
-        .pinyin("yilianjie xianshiqi zhu xianshiqi", "yljxsq")
-        .aliases(&["主显示器", "多显示器", "primary display", "connected displays", "显示拓扑"])
+        .pinyin("yilianjie xianshiqi zhu xianshiqi pailie", "yljxsq")
+        .aliases(&["主显示器", "多显示器", "primary display", "connected displays", "显示拓扑", "显示器排列", "屏幕方向"])
         .tags(&["display", "multi-monitor"])
         .uri("ms-settings:display")
         .status(Managed).risk(Medium).perm(User)
         .control(SettingControl::Action { action_label: "刷新显示器列表".into() }, SettingValue::String("idle".into()))
-        .hint(r"EnumDisplayDevicesW + ChangeDisplaySettingsExW(CDS_SET_PRIMARY); QueryDisplayConfig HDR probe")
-        .note("Managed：列表与 primary:<设备名> 设为主显示器并回读。分辨率/刷新率见 system.display_uri；投影模式见 system.multiple_displays。不做完整布局拖拽编辑。")
+        .hint(r"EnumDisplayDevicesW + EnumDisplaySettingsW(pos/ori) + ChangeDisplaySettingsExW(CDS_UPDATEREGISTRY|CDS_NORESET|CDS_SET_PRIMARY) + commit readback")
+        .note("Managed：列表含 pos/ori；primary:/place:/orient:/move:/layout: 写入后回读。主屏固定 (0,0)。不是拖拽画布编辑器。分辨率见 system.display_uri。")
         .source_hint("Display API")
         .build(),
 

@@ -1,3 +1,13 @@
+## Unreleased — local upgrade (display arrangement + endpoint honesty)
+
+- Display topology (`system.display_topology`): in-app **relative arrangement** (`place:left_of|right_of|above|below`), **orientation** (`orient:0|90|180|270`), absolute `move:`, and atomic `layout:` restore. Summary now includes `pos=x,y ori=deg`. Win32 path stages with `CDS_NORESET` then commit, with position/orientation/primary **readback**. Explicitly **not** a drag-canvas editor; primary stays at (0,0).
+- History restore for display topology now re-applies the previous full layout via `layout:`.
+- UI honesty: `ENDPOINT_IDS` now includes `system.display_topology`, `system.sound_volume_mixer`, `system.computer_name`, `apps.app_execution_aliases` so their Managed endpoint panels actually render (were implemented but unreachable).
+- Focus assist / focus sessions / Xbox networking: still honest **URI** (no verified stable read/write/readback this round).
+- Catalog still **212**: Native 124 / Managed 64 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1 (feature depth inside Managed; no new catalog rows).
+- Tests: `cargo test --workspace --offline` **62 passed**; desktop vitest **13 passed**; artifacts rebuilt under `portable-win/`.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC displays during development on this Linux box.
+
 ## Unreleased — local upgrade (per-app volume mixer + display primary + catalog docs)
 
 - **Per-app volume mixer** (`system.sound_volume_mixer`): Managed in-app list/set via `IAudioSessionManager2` + `IAudioSessionControl2` + `ISimpleAudioVolume` (`volume:<pid>:<0-100>`, `mute:<pid>:<0|1>`) with readback and history restore. Placed under System > Sound. System page is metadata/fallback only.

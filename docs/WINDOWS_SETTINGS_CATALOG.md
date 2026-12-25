@@ -17,7 +17,7 @@
 运行 `SettingsCatalog::category_summaries()` 或查看最新 CHANGELOG。本轮在既有目录上新增：
 
 - `system.sound_volume_mixer`（Managed）：按应用音量混合器
-- `system.display_topology`（Managed）：已连接显示器列表 + 设为主显示器（非完整布局编辑）
+- `system.display_topology`（Managed）：已连接显示器列表 + 设主屏 + 相对位置/方向（非拖拽画布编辑器）
 
 URI 仍仅为：**专注助手**、**专注时段**、**Xbox 网络**。
 
@@ -29,7 +29,7 @@ URI 仍仅为：**专注助手**、**专注时段**、**Xbox 网络**。
 |------|------|
 | 已覆盖主分类 | 系统 / 蓝牙和设备 / 网络和 Internet / 个性化 / 应用 / 账户 / 时间和语言 / 游戏 / 辅助功能 / 隐私和安全性 / Windows 更新 + 高级管理/集成 |
 | 声音 | 主音量 Native；通信闪避 Managed；默认/通信端点、独占、增强禁用、空间 off/Sonic 在 `system.sound_endpoints`；**按应用混音**在 `system.sound_volume_mixer`（IAudioSessionManager2） |
-| 显示 | 分辨率/刷新率/HDR 探测为 Native（`system.display_uri`）；缩放 Native；夜间模式 Native；**已连接显示器 + 设主屏** Managed（`system.display_topology`）；投影模式 Managed（DisplaySwitch）；**不做**拖拽排列的完整布局编辑器 |
+| 显示 | 分辨率/刷新率/HDR 探测为 Native（`system.display_uri`）；缩放 Native；夜间模式 Native；**已连接显示器 + 设主屏 + 相对位置/方向** Managed（`system.display_topology`，含回读）；投影模式 Managed（DisplaySwitch）；**不是**系统那种拖拽画布布局编辑器 |
 | 仍为 URI | 专注助手、专注时段、Xbox 网络（无稳定可回读写入路径） |
 | 明显未完整原生 | 厂商空间音效包（Dolby 等）只读、BitLocker 变更、复杂蓝牙配对向导、重置此电脑（永久拒绝）、完整显示布局拖拽 |
 | 标签后备（非 Native） | cleanmgr 交互打开、srchadmin、字体文件夹、用户配置文件对话框、可选更新系统页打开 |

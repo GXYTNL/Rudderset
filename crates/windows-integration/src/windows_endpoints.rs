@@ -1706,25 +1706,18 @@ pub fn apply_audio_device_command(cmd: &str) -> Result<(), DomainError> {
 
 // -------------------- Display monitors / HDR --------------------
 
-pub fn display_topology_summary() -> String {
-    use windows_sys::Win32::Devices::Display::{
-        DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig,
-        DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO, DISPLAYCONFIG_DEVICE_INFO_HEADER,
-        DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
-        QDC_ONLY_ACTIVE_PATHS,
-    };
+fn enumerate_display_monitors() -> Vec<crate::DisplayMonitor> {
     use windows_sys::Win32::Graphics::Gdi::{
         EnumDisplayDevicesW, EnumDisplaySettingsW, DEVMODEW, DISPLAY_DEVICEW,
         DISPLAY_DEVICE_ACTIVE, DISPLAY_DEVICE_PRIMARY_DEVICE, ENUM_CURRENT_SETTINGS,
     };
+    let mut monitors = Vec::new();
     unsafe {
-        let mut monitors = Vec::new();
         let mut i: u32 = 0;
         loop {
             let mut dd: DISPLAY_DEVICEW = std::mem::zeroed();
             dd.cb = std::mem::size_of::<DISPLAY_DEVICEW>() as u32;
-            let ok = EnumDisplayDevicesW(ptr::null(), i, &mut dd, 0);
-            if ok == 0 {
+            if EnumDisplayDevicesW(ptr::null(), i, &mut dd, 0) == 0 {
                 break;
             }
             if dd.StateFlags & DISPLAY_DEVICE_ACTIVE != 0 {
@@ -1733,36 +1726,63 @@ pub fn display_topology_summary() -> String {
                 let primary = dd.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE != 0;
                 let mut dm: DEVMODEW = std::mem::zeroed();
                 dm.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
-                let mode = if EnumDisplaySettingsW(
+                let (width, height, hz, x, y, orientation) = if EnumDisplaySettingsW(
                     dd.DeviceName.as_ptr(),
                     ENUM_CURRENT_SETTINGS,
                     &mut dm,
                 ) != 0
                 {
-                    format!(
-                        "{}x{}@{}",
-                        dm.dmPelsWidth, dm.dmPelsHeight, dm.dmDisplayFrequency
+                    let pos = dm.Anonymous1.Anonymous2.dmPosition;
+                    let ori = crate::display_topology_format::orientation_from_dmdo(
+                        dm.Anonymous1.Anonymous2.dmDisplayOrientation,
+                    );
+                    (
+                        dm.dmPelsWidth,
+                        dm.dmPelsHeight,
+                        dm.dmDisplayFrequency,
+                        pos.x,
+                        pos.y,
+                        ori,
                     )
                 } else {
-                    "mode_unknown".into()
+                    (0, 0, 0, 0, 0, 0)
                 };
-                let star = if primary { "*" } else { "" };
-                monitors.push(format!("{} ({}) {}{}", name, dev, mode, star));
+                monitors.push(crate::DisplayMonitor {
+                    label: name,
+                    device: dev,
+                    width,
+                    height,
+                    hz,
+                    x,
+                    y,
+                    orientation,
+                    primary,
+                });
             }
             i += 1;
             if i > 16 {
                 break;
             }
         }
+    }
+    monitors
+}
 
-        let mut hdr_parts = Vec::new();
+fn display_hdr_suffix() -> String {
+    use windows_sys::Win32::Devices::Display::{
+        DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig,
+        DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO, DISPLAYCONFIG_DEVICE_INFO_HEADER,
+        DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
+        QDC_ONLY_ACTIVE_PATHS,
+    };
+    let mut hdr_parts = Vec::new();
+    unsafe {
         let mut path_count: u32 = 0;
         let mut mode_count: u32 = 0;
         let g = GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count);
         if g == 0 && path_count > 0 && mode_count > 0 {
             let mut paths = vec![std::mem::zeroed::<DISPLAYCONFIG_PATH_INFO>(); path_count as usize];
             let mut modes = vec![std::mem::zeroed::<DISPLAYCONFIG_MODE_INFO>(); mode_count as usize];
-            // QDC_ONLY_ACTIVE_PATHS requires currenttopologyid == NULL
             let q = QueryDisplayConfig(
                 QDC_ONLY_ACTIVE_PATHS,
                 &mut path_count,
@@ -1772,7 +1792,7 @@ pub fn display_topology_summary() -> String {
                 ptr::null_mut(),
             );
             if q == 0 {
-                for p in paths.iter().take(path_count as usize) {
+                for (ti, p) in paths.iter().take(path_count as usize).enumerate() {
                     let mut info: DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO = std::mem::zeroed();
                     info.header = DISPLAYCONFIG_DEVICE_INFO_HEADER {
                         r#type: DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
@@ -1787,131 +1807,163 @@ pub fn display_topology_summary() -> String {
                         let enabled = value & 0x2 != 0;
                         hdr_parts.push(format!(
                             "target{} supported={} enabled={}",
-                            p.targetInfo.id, supported, enabled
-                        ));
-                    } else {
-                        hdr_parts.push(format!(
-                            "target{} query_failed={}",
-                            p.targetInfo.id, hr
+                            ti + 1,
+                            supported,
+                            enabled
                         ));
                     }
                 }
-            } else {
-                hdr_parts.push(format!("QueryDisplayConfig_failed={}", q));
             }
-        } else {
-            hdr_parts.push(format!("buffer_sizes_failed={}", g));
         }
-
-        let hdr_note = if hdr_parts.is_empty() {
-            "hdr=unavailable".into()
-        } else {
-            format!("hdr={}", hdr_parts.join(","))
-        };
-        if monitors.is_empty() {
-            format!("displays: none; {}", hdr_note)
-        } else {
-            format!(
-                "displays ({}): {}; {}",
-                monitors.len(),
-                monitors.join(" || "),
-                hdr_note
-            )
-        }
+    }
+    if hdr_parts.is_empty() {
+        "hdr=unavailable".into()
+    } else {
+        format!("hdr={}", hdr_parts.join(","))
     }
 }
 
+pub fn display_topology_summary() -> String {
+    let monitors = enumerate_display_monitors();
+    crate::format_display_topology_summary(&monitors, &display_hdr_suffix())
+}
 
 pub fn apply_display_topology_command(cmd: &str) -> Result<(), DomainError> {
     let c = cmd.trim();
-    if c.is_empty() || c.eq_ignore_ascii_case("refresh") || c.eq_ignore_ascii_case("idle") || c.eq_ignore_ascii_case("list") {
+    if c.is_empty()
+        || c.eq_ignore_ascii_case("refresh")
+        || c.eq_ignore_ascii_case("idle")
+        || c.eq_ignore_ascii_case("list")
+    {
         return Ok(());
     }
-    if let Some(target) = c.strip_prefix("primary:") {
-        return set_primary_display(target.trim());
+    let mut monitors = enumerate_display_monitors();
+    if monitors.is_empty() {
+        return Err(DomainError::ProviderError("未枚举到活动显示器".into()));
     }
-    Err(DomainError::ValidationFailed(format!(
-        "未知显示拓扑命令 '{c}'（支持 refresh、primary:<设备名如\\\\.\\DISPLAY1>；不支持拖拽改相对位置）"
-    )))
+    crate::apply_topology_command_in_memory(&mut monitors, c)
+        .map_err(DomainError::ValidationFailed)?;
+    apply_monitor_layout(&monitors)?;
+    let after = enumerate_display_monitors();
+    verify_layout_readback(&monitors, &after, c)?;
+    Ok(())
 }
 
-fn set_primary_display(target: &str) -> Result<(), DomainError> {
-    use windows_sys::Win32::Graphics::Gdi::{
-        ChangeDisplaySettingsExW, EnumDisplayDevicesW, EnumDisplaySettingsW, CDS_SET_PRIMARY,
-        CDS_UPDATEREGISTRY, DEVMODEW, DISPLAY_DEVICEW, DISPLAY_DEVICE_ACTIVE,
-        DISPLAY_DEVICE_PRIMARY_DEVICE, DISP_CHANGE_SUCCESSFUL, ENUM_CURRENT_SETTINGS,
-    };
-    let want = target.trim().trim_matches('"');
-    if want.is_empty() {
-        return Err(DomainError::ValidationFailed("primary: 需要显示器设备名".into()));
+fn verify_layout_readback(
+    expected: &[crate::DisplayMonitor],
+    actual: &[crate::DisplayMonitor],
+    cmd: &str,
+) -> Result<(), DomainError> {
+    for exp in expected {
+        let Some(got) = crate::display_topology_format::find_monitor(actual, &exp.device) else {
+            return Err(DomainError::ProviderError(format!(
+                "显示布局回读缺少设备 {}",
+                exp.device
+            )));
+        };
+        if exp.primary != got.primary {
+            return Err(DomainError::ProviderError(format!(
+                "主显示器回读不符（cmd={}）：期望 primary={} 实际 got_primary={} device={}",
+                cmd, exp.primary, got.primary, exp.device
+            )));
+        }
+        if exp.x != got.x || exp.y != got.y {
+            return Err(DomainError::ProviderError(format!(
+                "位置回读不符 {}：期望 {},{} 实际 {},{}（cmd={}）",
+                exp.device, exp.x, exp.y, got.x, got.y, cmd
+            )));
+        }
+        if exp.orientation != got.orientation {
+            return Err(DomainError::ProviderError(format!(
+                "方向回读不符 {}：期望 {} 实际 {}（cmd={}）",
+                exp.device, exp.orientation, got.orientation, cmd
+            )));
+        }
     }
+    Ok(())
+}
+
+fn apply_monitor_layout(monitors: &[crate::DisplayMonitor]) -> Result<(), DomainError> {
+    use windows_sys::Win32::Foundation::POINTL;
+    use windows_sys::Win32::Graphics::Gdi::{
+        ChangeDisplaySettingsExW, EnumDisplayDevicesW, EnumDisplaySettingsW, CDS_NORESET,
+        CDS_SET_PRIMARY, CDS_UPDATEREGISTRY, DEVMODEW, DISPLAY_DEVICEW, DISPLAY_DEVICE_ACTIVE,
+        DISP_CHANGE_SUCCESSFUL, DM_DISPLAYORIENTATION, DM_POSITION, ENUM_CURRENT_SETTINGS,
+    };
     unsafe {
-        let mut i: u32 = 0;
-        let mut matched_dev: Option<Vec<u16>> = None;
-        let mut matched_name = String::new();
-        loop {
-            let mut dd: DISPLAY_DEVICEW = std::mem::zeroed();
-            dd.cb = std::mem::size_of::<DISPLAY_DEVICEW>() as u32;
-            if EnumDisplayDevicesW(ptr::null(), i, &mut dd, 0) == 0 {
-                break;
-            }
-            if dd.StateFlags & DISPLAY_DEVICE_ACTIVE != 0 {
-                let dev = from_wide(&dd.DeviceName);
-                let friendly = from_wide(&dd.DeviceString);
-                let hit = dev.eq_ignore_ascii_case(want)
-                    || friendly.eq_ignore_ascii_case(want)
-                    || dev.to_ascii_lowercase().ends_with(&want.to_ascii_lowercase());
-                if hit {
-                    if dd.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE != 0 {
-                        return Ok(()); // already primary
+        for m in monitors {
+            let mut i: u32 = 0;
+            let mut matched: Option<[u16; 32]> = None;
+            loop {
+                let mut dd: DISPLAY_DEVICEW = std::mem::zeroed();
+                dd.cb = std::mem::size_of::<DISPLAY_DEVICEW>() as u32;
+                if EnumDisplayDevicesW(ptr::null(), i, &mut dd, 0) == 0 {
+                    break;
+                }
+                if dd.StateFlags & DISPLAY_DEVICE_ACTIVE != 0 {
+                    let dev = from_wide(&dd.DeviceName);
+                    if dev.eq_ignore_ascii_case(&m.device) {
+                        matched = Some(dd.DeviceName);
+                        break;
                     }
-                    matched_name = dev.clone();
-                    matched_dev = Some(dd.DeviceName.to_vec());
+                }
+                i += 1;
+                if i > 16 {
                     break;
                 }
             }
-            i += 1;
-            if i > 16 {
-                break;
+            let Some(dev_wide) = matched else {
+                return Err(DomainError::ValidationFailed(format!(
+                    "应用布局时未找到显示器 {}",
+                    m.device
+                )));
+            };
+            let mut dm: DEVMODEW = std::mem::zeroed();
+            dm.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+            if EnumDisplaySettingsW(dev_wide.as_ptr(), ENUM_CURRENT_SETTINGS, &mut dm) == 0 {
+                return Err(DomainError::ProviderError(format!(
+                    "EnumDisplaySettingsW 失败 {}",
+                    m.device
+                )));
+            }
+            let dmdo = crate::display_topology_format::dmdo_from_orientation(m.orientation)
+                .ok_or_else(|| DomainError::ValidationFailed("无效方向".into()))?;
+            dm.Anonymous1.Anonymous2.dmPosition = POINTL { x: m.x, y: m.y };
+            dm.Anonymous1.Anonymous2.dmDisplayOrientation = dmdo;
+            dm.dmFields |= DM_POSITION | DM_DISPLAYORIENTATION;
+            let mut flags = CDS_UPDATEREGISTRY | CDS_NORESET;
+            if m.primary {
+                flags |= CDS_SET_PRIMARY;
+            }
+            let res = ChangeDisplaySettingsExW(
+                dev_wide.as_ptr(),
+                &dm,
+                ptr::null_mut(),
+                flags,
+                ptr::null(),
+            );
+            if res != DISP_CHANGE_SUCCESSFUL as i32 {
+                return Err(DomainError::ProviderError(format!(
+                    "ChangeDisplaySettingsExW(NORESET) 失败 device={} code={}",
+                    m.device, res
+                )));
             }
         }
-        let Some(dev_wide) = matched_dev else {
-            return Err(DomainError::ValidationFailed(format!(
-                "未找到活动显示器 '{want}'"
-            )));
-        };
-        let mut dm: DEVMODEW = std::mem::zeroed();
-        dm.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
-        if EnumDisplaySettingsW(dev_wide.as_ptr(), ENUM_CURRENT_SETTINGS, &mut dm) == 0 {
-            return Err(DomainError::ProviderError(
-                "EnumDisplaySettingsW 读取目标显示器失败".into(),
-            ));
-        }
-        let flags = CDS_UPDATEREGISTRY | CDS_SET_PRIMARY;
         let res = ChangeDisplaySettingsExW(
-            dev_wide.as_ptr(),
-            &dm,
+            ptr::null(),
+            ptr::null(),
             ptr::null_mut(),
-            flags,
+            0,
             ptr::null(),
         );
         if res != DISP_CHANGE_SUCCESSFUL as i32 {
             return Err(DomainError::ProviderError(format!(
-                "ChangeDisplaySettingsExW(CDS_SET_PRIMARY) 失败 code={res}"
+                "ChangeDisplaySettingsExW(commit) 失败 code={}",
+                res
             )));
         }
-        // Readback: primary device name should match.
-        let summary = display_topology_summary();
-        let ok = summary
-            .split(" || ")
-            .any(|row| row.contains(&matched_name) && row.trim_end().ends_with('*'));
-        if !ok {
-            return Err(DomainError::ProviderError(format!(
-                "设为主显示器后回读未确认 primary：{summary}"
-            )));
-        }
-        Ok(())
     }
+    Ok(())
 }
 
 pub fn volume_mixer_summary() -> String {
