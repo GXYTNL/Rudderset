@@ -1,3 +1,20 @@
+## Unreleased — local upgrade (Win11 colors/multitasking/ARSO + changelog fix, 2026-12-25 Asia/Shanghai)
+
+- **CHANGELOG fix**: restored newline after `## Unreleased` before Brightness honesty (was glued as `## Unreleased- Brightness…` at `43ae6d9`).
+- **Catalog +6 Native** (total **224**): Native **136** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `personalization.color_prevalence_start` — Start/任务栏强调色（Personalize ColorPrevalence：off / start_taskbar / taskbar_only）
+  - `personalization.color_prevalence_titlebars` — 标题栏/边框强调色（DWM ColorPrevalence）
+  - `system.shake_minimize` — 摇动标题栏最小化（DisallowShaking 取反）
+  - `system.snap_layouts_flyout` — 悬停最大化显示贴靠布局（EnableSnapAssistFlyout）
+  - `system.rotation_lock` — 旋转锁定（AutoRotation Enable 取反，Admin）
+  - `accounts.signin_info_restart` — 更新/重启后用登录信息自动完成设置（DisableAutomaticRestartSignOn 机器策略，Admin）
+- **Honesty**: accent color write no longer forces DWM ColorPrevalence=1; title-bar accent is a separate toggle. Fixed ColorizationColor registry path escaping.
+- **History**: new Native items use PreviousValue restore; added tests for explorer_launch_to Select and new toggles/select.
+- Focus assist / focus sessions / Xbox networking remain honest **URI** (no verified R/W/readback).
+- Tests: cargo test --workspace --offline **64 passed**; desktop vitest **13 passed**.
+- Artifacts rebuilt under portable-win/.
+- Never resets this PC. Not pushed. Not run on real Windows.
+
 ## Unreleased — local upgrade (Win11 IA fill + honesty, 2026-12-25 Asia/Shanghai)
 
 - **Catalog +6 Native** (total **218**): Native **130** / Managed 64 / ReadOnly 19 / Uri **3** / AppPreference 1 / Unsupported 1.
@@ -150,7 +167,8 @@
 - Artifacts: rebuilt `portable-win/Rudderset.exe` (+ WebView2Loader.dll); NSIS `Rudderset-Setup-0.1.0.exe` via makensis (cargo-tauri CLI not installed, so not Tauri/WiX MSI).
 - Not pushed. Not run on real Windows. Focus assist / focus sessions / Xbox networking remain URI.
 
-## Unreleased- Brightness honesty: `system.display_brightness_adaptive` is sensor/lighting adaptive (Native, AdaptiveBrightness\Enabled). New `system.display_brightness_content` is ReadOnly CABC/OEM probe; tests prevent labeling content-CABC as Native just because sensor adaptive was written.
+## Unreleased
+- Brightness honesty: `system.display_brightness_adaptive` is sensor/lighting adaptive (Native, AdaptiveBrightness\Enabled). New `system.display_brightness_content` is ReadOnly CABC/OEM probe; tests prevent labeling content-CABC as Native just because sensor adaptive was written.
 - Voice access + eye control became Managed (refresh/start local binaries when present).
 - Xbox networking stays honest URI (no local verifiable NAT API).
 - Desktop GUI artifact: `portable-win/Rudderset.exe` (Tauri 2 / rustc 1.101, windows-gnu). Simple NSIS setup also under `portable-win/`.

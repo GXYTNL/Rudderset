@@ -1201,6 +1201,39 @@ mod tests {
         );
         assert_eq!(plan, HistoryRestore::PreviousValue);
     }
+
+    #[test]
+    fn explorer_launch_to_select_keeps_previous_value() {
+        let plan = plan_history_restore(
+            "personalization.explorer_launch_to",
+            &SettingValue::String("this_pc".into()),
+            &SettingValue::String("home".into()),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+    }
+
+    #[test]
+    fn color_prevalence_and_shake_keep_previous_value() {
+        let plan = plan_history_restore(
+            "personalization.color_prevalence_start",
+            &SettingValue::String("off".into()),
+            &SettingValue::String("start_taskbar".into()),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "system.shake_minimize",
+            &SettingValue::Bool(true),
+            &SettingValue::Bool(false),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "accounts.signin_info_restart",
+            &SettingValue::Bool(true),
+            &SettingValue::Bool(false),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+    }
+
     #[test]
     fn tray_promote_restores_overflow() {
         let plan = plan_history_restore(

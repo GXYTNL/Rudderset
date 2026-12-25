@@ -17,9 +17,9 @@ Rudderset portable Windows builds (cross-compiled on Linux)
 
 Run Rudderset.exe on Windows 11 x64. WebView2 runtime is required (usually preinstalled on Win11).
 
-Rebuilt 2026-12-25 21:12 Asia/Shanghai (local upgrade; not pushed).
-Catalog 218: Native 130 / Managed 64 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
-Added: explorer LaunchTo, touch keyboard auto-invoke, search web/cloud toggles, update restart notifications.
-Honesty: update.advanced_options_uri = IsExpedited only; about_info real ReadOnly probe.
+Rebuilt 2026-12-25 21:18 Asia/Shanghai (local upgrade; not pushed).
+Catalog 224: Native 136 / Managed 64 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
+Added: accent on Start/taskbar + title bars, title-bar shake, snap layouts flyout, rotation lock, sign-in info after restart.
+CHANGELOG: restored Unreleased newline before Brightness honesty.
 Focus assist / focus sessions / Xbox networking: still honest URI.
 Not run on real Windows. Never touches SystemSettings.exe / user PC.

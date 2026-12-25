@@ -1353,6 +1353,44 @@ impl SystemProvider for WindowsNativeProvider {
                 "RestartNotificationsAllowed2",
                 1,
             ) != 0),
+            "personalization.color_prevalence_start" => {
+                let v = Self::read_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                    "ColorPrevalence",
+                    0,
+                );
+                let mode = match v {
+                    1 => "start_taskbar",
+                    2 => "taskbar_only",
+                    _ => "off",
+                };
+                SettingValue::String(mode.into())
+            }
+            "personalization.color_prevalence_titlebars" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\DWM",
+                "ColorPrevalence",
+                0,
+            ) != 0),
+            "system.shake_minimize" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+                "DisallowShaking",
+                0,
+            ) == 0),
+            "system.snap_layouts_flyout" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+                "EnableSnapAssistFlyout",
+                1,
+            ) != 0),
+            "system.rotation_lock" => SettingValue::Bool(Self::read_hklm_dword(
+                r"SOFTWARE\Microsoft\Windows\CurrentVersion\AutoRotation",
+                "Enable",
+                1,
+            ) == 0),
+            "accounts.signin_info_restart" => SettingValue::Bool(Self::read_hklm_dword(
+                r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
+                "DisableAutomaticRestartSignOn",
+                0,
+            ) == 0),
             _ => SettingValue::None,
         };
         Ok(val)
@@ -1552,8 +1590,7 @@ impl SystemProvider for WindowsNativeProvider {
             ("personalization.colors_accent_uri", SettingValue::String(hex)) => {
                 let color = Self::parse_hex_color(hex)?;
                 Self::write_hkcu_dword(r"Software\Microsoft\Windows\DWM", "AccentColor", color)?;
-                Self::write_hkcu_dword(r"Software\\Microsoft\\Windows\\DWM", "ColorizationColor", color)?;
-                Self::write_hkcu_dword(r"Software\\Microsoft\\Windows\\DWM", "ColorPrevalence", 1)?;
+                Self::write_hkcu_dword(r"Software\Microsoft\Windows\DWM", "ColorizationColor", color)?;
                 Self::broadcast_setting_change("ImmersiveColorSet");
             }
             ("system.display_scale", SettingValue::String(scale)) => {
@@ -1917,6 +1954,55 @@ impl SystemProvider for WindowsNativeProvider {
                     r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
                     "RestartNotificationsAllowed2",
                     if *on { 1 } else { 0 },
+                )?;
+            }
+            ("personalization.color_prevalence_start", SettingValue::String(mode)) => {
+                let v = match mode.as_str() {
+                    "start_taskbar" | "start_and_taskbar" | "on" => 1u32,
+                    "taskbar_only" | "taskbar" => 2u32,
+                    _ => 0u32,
+                };
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                    "ColorPrevalence",
+                    v,
+                )?;
+                Self::broadcast_setting_change("ImmersiveColorSet");
+            }
+            ("personalization.color_prevalence_titlebars", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\DWM",
+                    "ColorPrevalence",
+                    if *on { 1 } else { 0 },
+                )?;
+                Self::broadcast_setting_change("ImmersiveColorSet");
+            }
+            ("system.shake_minimize", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+                    "DisallowShaking",
+                    if *on { 0 } else { 1 },
+                )?;
+            }
+            ("system.snap_layouts_flyout", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+                    "EnableSnapAssistFlyout",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("system.rotation_lock", SettingValue::Bool(on)) => {
+                Self::write_hklm_dword(
+                    r"SOFTWARE\Microsoft\Windows\CurrentVersion\AutoRotation",
+                    "Enable",
+                    if *on { 0 } else { 1 },
+                )?;
+            }
+            ("accounts.signin_info_restart", SettingValue::Bool(on)) => {
+                Self::write_hklm_dword(
+                    r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
+                    "DisableAutomaticRestartSignOn",
+                    if *on { 0 } else { 1 },
                 )?;
             }
             ("apps.advanced_app_settings", SettingValue::String(mode)) => {

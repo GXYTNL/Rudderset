@@ -12,7 +12,7 @@
 - **UNSUPPORTED**：当前 OS/版本不适用。
 - **PLANNED**：已纳入目录与正确分类位置，原生实现尚未完成。
 
-## 当前计数（以代码目录为准）
+## 当前计数（以代码目录为准；本轮约 **224**）
 
 运行 `SettingsCatalog::category_summaries()` 或查看最新 CHANGELOG。本轮在既有目录上新增：
 
@@ -23,6 +23,10 @@
 - `privacy.search_web_results` / `privacy.search_cloud_msa` / `privacy.search_cloud_aad`（Native）：搜索网页结果与云内容
 - `update.restart_notifications`（Native）：更新重启通知
 - `update.advanced_options_uri` 诚实改名为「尽快获取最新更新」（仅 IsExpedited）
+- `personalization.color_prevalence_start` / `color_prevalence_titlebars`（Native）：开始/任务栏与标题栏强调色
+- `system.shake_minimize` / `system.snap_layouts_flyout`（Native）：多任务摇动标题栏与贴靠布局浮出
+- `system.rotation_lock`（Native，Admin）：旋转锁定
+- `accounts.signin_info_restart`（Native，Admin）：更新/重启后登录信息自动完成（机器策略）
 - `system.about_info` 只读探测改为真实规格摘要
 
 URI 仍仅为：**专注助手**、**专注时段**、**Xbox 网络**。
@@ -48,21 +52,3 @@ URI 仍仅为：**专注助手**、**专注时段**、**Xbox 网络**。
 2. 高频与建议清单中的高级项有明确入口；
 3. 能原生做的标 NATIVE/MANAGED，不能的标 URI/READ_ONLY，**绝不把跳转/打开文件夹/启动别的程序说成应用内设置**；
 4. 每次变更写入独立操作历史，支持按项恢复。
-
-## 历史升级摘要（保留）
-
-下列段落保留为历史记录，其中「仍为 URI：分辨率/HDR/蓝牙/Wi-Fi」等表述**已被后续提交推翻**，以本文件上方「当前计数 / IA 审计」与 `settings-catalog` 源码为准：
-
-### 本轮升级摘要（Rudderset upgrade pass 2，历史）
-
-已将一批高频/建议项从 URI/PLANNED 提升为应用内 NATIVE 或 MANAGED（含沙箱读写与操作历史）：
-
-- 个性化：桌面壁纸路径、锁屏路径、强调色
-- 系统：显示缩放、Alt+Tab、环境变量、视觉效果、蓝屏自动重启、通信音量闪避、磁盘预览门禁、系统还原点创建意图
-- 设备：自动播放、设备管理器受控计划、按 IP 添加打印机意图
-- 网络：网卡 IPv6 绑定偏好
-- 隐私/辅助功能/时间：开发人员模式、高对比度、文本大小、自动设置时间；BitLocker 改为诚实只读状态
-
-> **已过时（勿再当作现状）**：旧稿曾写「仍为 URI：分辨率/刷新率/HDR、完整声音设备拓扑、蓝牙配对 UI、Wi-Fi/VPN…」以及「仍为 PLANNED：存储空间」。当前代码中：分辨率/HDR 为 Native 应用内；声音端点/混音为 Managed；蓝牙/Wi-Fi/VPN 为 Managed（能力范围内）；存储空间为 Managed 仅列表/预览（禁止摧毁池）。
-
-磁盘分区/格式化：仅 list/preview；blocked_execute 与真实盘 format: 一律拒绝。

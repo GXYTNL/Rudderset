@@ -255,6 +255,49 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\EnableTransparency")
         .build(),
 
+
+        ItemBuilder::new(
+            "personalization.color_prevalence_start",
+            "在开始菜单和任务栏上显示强调色",
+            "Show accent color on Start and taskbar",
+            "在深色系统模式下，把强调色应用到开始菜单与任务栏（或仅任务栏）",
+            Personalization, "颜色", "Colors",
+        )
+        .pinyin("kaishi renwulan qiangdiao se", "ksrw")
+        .aliases(&["开始强调色", "任务栏强调色", "ColorPrevalence", "accent on start", "accent on taskbar"])
+        .tags(&["personalization", "colors"])
+        .uri("ms-settings:colors")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("off", "关闭", "Off"),
+                opt("start_taskbar", "开始菜单和任务栏", "Start and taskbar"),
+                opt("taskbar_only", "仅任务栏", "Taskbar only"),
+            ],
+        }, SettingValue::String("off".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\ColorPrevalence (0=off,1=start+taskbar,2=taskbar only)")
+        .note("Native：写入 Personalize\\ColorPrevalence 并回读。开始菜单+任务栏通常需系统深色模式才可见。")
+        .source_hint("Themes\\Personalize\\ColorPrevalence")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.color_prevalence_titlebars",
+            "在标题栏和窗口边框上显示强调色",
+            "Show accent color on title bars and window borders",
+            "把强调色应用到窗口标题栏与边框",
+            Personalization, "颜色", "Colors",
+        )
+        .pinyin("biaotilan chuangkou biankuang qiangdiao se", "btl")
+        .aliases(&["标题栏强调色", "窗口边框颜色", "title bar accent", "ColorPrevalence DWM"])
+        .tags(&["personalization", "colors"])
+        .uri("ms-settings:colors")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\DWM\ColorPrevalence")
+        .note("Native：写入 DWM\\ColorPrevalence 并回读；与强调色色值分开控制。")
+        .source_hint("DWM\\ColorPrevalence")
+        .build(),
+
         ItemBuilder::new(
             "personalization.taskbar_alignment",
             "任务栏图标对齐方式",
@@ -580,6 +623,43 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Native).risk(Low).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(true))
         .hint(r"HKCU\Control Panel\Desktop\WindowArrangementActive")
+        .build(),
+
+
+        ItemBuilder::new(
+            "system.shake_minimize",
+            "摇动标题栏最小化其他窗口",
+            "Title bar window shake",
+            "抓住窗口标题栏摇动时，最小化或还原其他窗口（Aero Shake）",
+            System, "多任务处理", "Multitasking",
+        )
+        .pinyin("yaodong biaotilan zuixiaohua", "ydbt")
+        .aliases(&["标题栏窗口抖动", "Aero Shake", "DisallowShaking", "title bar window shake"])
+        .tags(&["multitasking"])
+        .uri("ms-settings:multitasking")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\DisallowShaking (0=允许/开启, 1=禁止)")
+        .note("Native：开关取反 DisallowShaking 并回读。")
+        .source_hint("Explorer\\Advanced\\DisallowShaking")
+        .build(),
+
+        ItemBuilder::new(
+            "system.snap_layouts_flyout",
+            "将鼠标悬停在窗口的最大化按钮上时显示贴靠布局",
+            "Show snap layouts when hovering maximize",
+            "悬停最大化按钮时显示 Windows 11 贴靠布局浮出层",
+            System, "多任务处理", "Multitasking",
+        )
+        .pinyin("tiekao buju fuchu zuidahua", "tkbj")
+        .aliases(&["贴靠布局", "Snap Layouts", "EnableSnapAssistFlyout", "snap flyout"])
+        .tags(&["multitasking"])
+        .uri("ms-settings:multitasking")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\EnableSnapAssistFlyout")
+        .note("Native：写入 EnableSnapAssistFlyout 并回读。窗口贴靠总开关见 system.snap_assist。")
+        .source_hint("Explorer\\Advanced\\EnableSnapAssistFlyout")
         .build(),
 
         ItemBuilder::new(
@@ -1380,6 +1460,25 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .hint(r"HKCU CloudStore bluelightreductionstate Data blob（Bond CompactBinary）")
         .note("NATIVE：仅切换开关状态（CloudStore state）；日程/色温仍可用系统页。写入后注册表回读验证。")
         .source_hint("系统夜间模式状态")
+        .build(),
+
+
+        ItemBuilder::new(
+            "system.rotation_lock",
+            "旋转锁定",
+            "Rotation lock",
+            "锁定屏幕方向，防止平板/二合一设备自动旋转（依赖设备传感器）",
+            System, "显示", "Display",
+        )
+        .pinyin("xuanzhuan suoding", "xzsd")
+        .aliases(&["屏幕旋转", "方向锁定", "AutoRotation", "rotation lock"])
+        .tags(&["display"])
+        .uri("ms-settings:display")
+        .status(Native).risk(Low).perm(Admin).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AutoRotation\Enable (0=锁定开, 1=锁定关/允许旋转)")
+        .note("Native：写入 AutoRotation\\Enable 并回读。无自动旋转硬件时设置页可能灰显，本项仍可读写注册表。")
+        .source_hint("AutoRotation\\Enable")
         .build(),
 
         ItemBuilder::new(
@@ -3855,6 +3954,25 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .note("依赖已配对手机；完整配对向导仍在系统登录选项")
         .build(),
 
+
+        ItemBuilder::new(
+            "accounts.signin_info_restart",
+            "使用我的登录信息在更新或重启后自动完成设备设置",
+            "Use my sign-in info to finish setup after update or restart",
+            "更新或重启后使用当前登录信息自动完成设置（ARSO）。关闭后对应机器策略 DisableAutomaticRestartSignOn=1",
+            Accounts, "登录选项", "Sign-in options",
+        )
+        .pinyin("denglu xinxi zidong wancheng shezhi", "dlxx")
+        .aliases(&["登录信息", "更新后自动登录", "ARSO", "DisableAutomaticRestartSignOn", "sign-in info after restart"])
+        .tags(&["accounts", "security"])
+        .uri("ms-settings:signinoptions")
+        .status(Native).risk(Medium).perm(Admin).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\DisableAutomaticRestartSignOn (0=允许/开, 1=禁用/关)")
+        .note("Native：机器策略开关并回读。设置页还有按用户的 UserARSO\\OptOut；本项用全机策略等价控制，需管理员。")
+        .source_hint("Policies\\System\\DisableAutomaticRestartSignOn")
+        .build(),
+
         ItemBuilder::new(
             "personalization.taskbar_corner_overflow",
             "任务栏角溢出 / 其他系统托盘图标",
@@ -4435,6 +4553,12 @@ mod tests {
             "privacy.presence_sensing",
             "personalization.explorer_launch_to",
             "personalization.touch_keyboard_auto",
+            "personalization.color_prevalence_start",
+            "personalization.color_prevalence_titlebars",
+            "system.shake_minimize",
+            "system.snap_layouts_flyout",
+            "system.rotation_lock",
+            "accounts.signin_info_restart",
             "update.restart_notifications",
             "update.advanced_options_uri",
         ] {
