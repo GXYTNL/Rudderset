@@ -862,6 +862,46 @@ pub fn cabc_brightness_summary() -> String {
     }
 }
 
+pub fn update_history_summary() -> String {
+    #[cfg(windows)]
+    {
+        let script = r#"
+$ErrorActionPreference = 'Stop'
+$session = New-Object -ComObject Microsoft.Update.Session
+$searcher = $session.CreateUpdateSearcher()
+$total = 0
+try { $total = [int]$searcher.GetTotalHistoryCount() } catch { $total = 0 }
+$n = [Math]::Min(15, [Math]::Max(0, $total))
+$rows = New-Object System.Collections.Generic.List[string]
+if ($n -gt 0) {
+  $hist = $searcher.QueryHistory(0, $n)
+  for ($i = 0; $i -lt $hist.Count; $i++) {
+    $h = $hist.Item($i)
+    $title = (([string]$h.Title) -replace '[\x00-\x1f\|]+',' ').Trim()
+    if ([string]::IsNullOrWhiteSpace($title)) { continue }
+    $date = try { ([datetime]$h.Date).ToString('yyyy-MM-dd') } catch { 'unknown' }
+    $result = try { [string]$h.ResultCode } catch { '?' }
+    $rows.Add(($date + '|' + $result + '|' + $title))
+  }
+}
+$list = if ($rows.Count -eq 0) { '(none)' } else { ($rows -join '||') }
+[Console]::Out.Write(('update_history: total=' + $total + ' recent=' + $list + ' ; note=wua_queryhistory_readonly'))
+"#;
+        match run_powershell(script) {
+            Ok(out) if !out.trim().is_empty() => out.trim().to_string(),
+            Ok(_) => "update_history: total=0 recent=(none) ; note=wua_queryhistory_readonly".into(),
+            Err(e) => format!(
+                "update_history: unavailable err={} ; note=wua_queryhistory_readonly",
+                e
+            ),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        "update_history: total=1 recent=2026-01-01|2|Sandbox Cumulative Update ; note=wua_queryhistory_readonly".into()
+    }
+}
+
 fn optional_updates_cache() -> &'static std::sync::Mutex<Vec<(String, String, bool)>> {
     static CACHE: std::sync::OnceLock<std::sync::Mutex<Vec<(String, String, bool)>>> =
         std::sync::OnceLock::new();

@@ -2468,10 +2468,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .aliases(&["更新历史"])
         .uri("ms-settings:windowsupdate-history")
         .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
-        .control(SettingControl::ReadOnly, SettingValue::String("history".into()))
-        .hint(r"Windows Update history via WU API / Event Log — 只读")
-        .note("应用内只读摘要；卸载更新等破坏性操作不在此执行")
-        .source_hint("Update history")
+        .control(SettingControl::ReadOnly, SettingValue::String("update_history: probing".into()))
+        .hint(r"Microsoft.Update.Session QueryHistory — 只读")
+        .note("ReadOnly：WUA QueryHistory 最近更新记录；卸载等破坏性操作不在此执行")
+        .source_hint("Microsoft.Update.Session QueryHistory")
         .build(),
 
         // --- Advanced management extras ---

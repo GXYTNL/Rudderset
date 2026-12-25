@@ -939,7 +939,7 @@ impl SystemProvider for WindowsNativeProvider {
                 "IsExpedited",
                 0,
             ) == 0),
-            "update.history_uri" => SettingValue::String("history".into()),
+            "update.history_uri" => SettingValue::String(crate::windows_managed_ops::update_history_summary()),
             "system.storage_spaces" => SettingValue::String("list".into()),
             // focus_assist / focus_session_duration / display_brightness_adaptive: honest URI in catalog
             "system.multiple_displays" => SettingValue::String(
