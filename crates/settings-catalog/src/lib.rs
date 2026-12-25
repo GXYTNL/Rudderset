@@ -1153,8 +1153,8 @@ ItemBuilder::new(
         .uri("ms-settings:personalization-background")
         .status(Native).risk(Low).perm(User).recoverable(true)
         .control(SettingControl::Text { placeholder: "0 0 0".into() }, SettingValue::String("0 0 0".into()))
-        .hint(r"HKCU\Control Panel\Colors\Background (+ optional BackgroundType=1)")
-        .note("Native：写入 Colors\\Background 并回读；若当前非纯色会将 BackgroundType 设为 1。完整桌面刷新可能需注销或设置页切换。")
+        .hint(r"HKCU\Control Panel\Colors\Background")
+        .note("Native：只写入 Colors\\Background 并回读，不改 BackgroundType / DesktopSpotlight。要切到纯色模式请另用 personalization.background_type。完整桌面刷新可能需注销或设置页切换。")
         .source_hint(r"Control Panel\Colors\Background")
         .build(),
 
@@ -1776,6 +1776,24 @@ ItemBuilder::new(
         .status(Native).risk(Low).perm(User)
         .control(SettingControl::Range { min: 1, max: 20, step: 1, unit: "行".to_string() }, SettingValue::Int(3))
         .hint(r"HKCU\Control Panel\Desktop\WheelScrollLines")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.mouse_horizontal_scroll",
+            "鼠标水平滚动字符数",
+            "Mouse horizontal scroll characters",
+            "倾斜滚轮时每次滚动的字符数（0=关闭水平滚动；WheelScrollChars）",
+            BluetoothAndDevices, "鼠标", "Mouse",
+        )
+        .pinyin("shubiao shuiping gundong", "sbspgd")
+        .aliases(&["水平滚轮", "WheelScrollChars", "horizontal scroll", "倾斜滚轮"])
+        .tags(&["input", "mouse"])
+        .uri("ms-settings:mousetouchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Range { min: 0, max: 20, step: 1, unit: "字符".into() }, SettingValue::Int(3))
+        .hint(r"HKCU\Control Panel\Desktop\WheelScrollChars")
+        .note("Native：写入 WheelScrollChars（REG_SZ）并回读。设备/驱动未发送 WM_MOUSEHWHEEL 时本项无效。")
+        .source_hint(r"Desktop\WheelScrollChars")
         .build(),
 
         ItemBuilder::new(
@@ -3257,7 +3275,27 @@ ItemBuilder::new(
         .uri("ms-settings:clipboard")
         .status(Native).risk(Low).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
-        .hint(r"HKCU\Software\Microsoft\Clipboard\EnableClipboardHistory + cloud sync")
+        .hint(r"HKCU\Software\Microsoft\Clipboard\EnableCloudClipboard")
+        .note("Native：写入 EnableCloudClipboard 并回读（跨设备同步）。剪贴板历史见 system.clipboard_history（EnableClipboardHistory）。")
+        .source_hint(r"Clipboard\EnableCloudClipboard")
+        .build(),
+
+        ItemBuilder::new(
+            "system.clipboard_suggested_actions",
+            "剪贴板建议的操作",
+            "Clipboard suggested actions",
+            "复制日期、时间或电话号码等时显示建议操作（SmartClipboard；Disabled 反转）",
+            System, "剪贴板", "Clipboard",
+        )
+        .pinyin("jianqieban jianyide caozuo", "jqbjy")
+        .aliases(&["建议的操作", "Suggested actions", "SmartClipboard"])
+        .tags(&["system", "clipboard"])
+        .uri("ms-settings:clipboard")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\SmartActionPlatform\SmartClipboard\Disabled")
+        .note("Native：写入 SmartClipboard\\Disabled（0=开/1=关）并回读为开关语义。部分 Win11 版本已弃用部分建议触发场景。")
+        .source_hint(r"SmartClipboard\Disabled")
         .build(),
 
         ItemBuilder::new(
@@ -4456,6 +4494,42 @@ ItemBuilder::new(
         .build(),
 
         ItemBuilder::new(
+            "accessibility.narrator_autostart",
+            "登录后启动讲述人",
+            "Start Narrator after sign-in",
+            "登录 Windows 后自动启动讲述人（Narrator\\NoRoam\\AutoStart）",
+            Accessibility, "讲述人", "Narrator",
+        )
+        .pinyin("denglu hou qidong jiangshuren", "dljs")
+        .aliases(&["讲述人自启", "AutoStart", "narrator start after login"])
+        .tags(&["accessibility", "narrator"])
+        .uri("ms-settings:easeofaccess-narrator")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Narrator\NoRoam\AutoStart")
+        .note("Native：写入 AutoStart 并回读。登录前讲述人另有系统无障碍选项，不在此项。")
+        .source_hint("Narrator NoRoam AutoStart")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.narrator_keyboard_shortcut",
+            "讲述人键盘快捷方式",
+            "Narrator keyboard shortcut",
+            "允许用 Win+Ctrl+Enter 启动讲述人（WinEnterLaunchEnabled）",
+            Accessibility, "讲述人", "Narrator",
+        )
+        .pinyin("jiangshuren jianpan kuaijie", "jsrjpkj")
+        .aliases(&["讲述人快捷键", "WinEnterLaunchEnabled", "Win+Ctrl+Enter"])
+        .tags(&["accessibility", "narrator"])
+        .uri("ms-settings:easeofaccess-narrator")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Narrator\NoRoam\WinEnterLaunchEnabled")
+        .note("Native：写入 WinEnterLaunchEnabled 并回读。")
+        .source_hint("Narrator NoRoam WinEnterLaunchEnabled")
+        .build(),
+
+        ItemBuilder::new(
             "accessibility.magnifier_uri",
             "放大镜",
             "Magnifier",
@@ -5252,6 +5326,33 @@ ItemBuilder::new(
         .build(),
 
         ItemBuilder::new(
+            "personalization.taskbar_touch_keyboard_icon",
+            "任务栏触控键盘图标",
+            "Touch keyboard icon on taskbar",
+            "任务栏系统托盘是否显示触控键盘图标（TipbandDesiredVisibility：从不/始终/无物理键盘时）",
+            Personalization, "任务栏", "Taskbar",
+        )
+        .pinyin("renwulan chumo jianpan tubiao", "rwlcm")
+        .aliases(&["触控键盘图标", "TipbandDesiredVisibility", "touch keyboard icon", "触摸键盘图标"])
+        .tags(&["taskbar", "keyboard", "tablet"])
+        .uri("ms-settings:taskbar")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("never", "从不", "Never"),
+                    opt("always", "始终", "Always"),
+                    opt("no_keyboard", "没有键盘时", "When no keyboard attached"),
+                ],
+            },
+            SettingValue::String("always".to_string()),
+        )
+        .hint(r"HKCU\Software\Microsoft\TabletTip\1.7\TipbandDesiredVisibility")
+        .note("Native：写入 TipbandDesiredVisibility（0/1/2）并回读。与 personalization.touch_keyboard_auto（桌面自动弹出）不同。可能需重启资源管理器。")
+        .source_hint(r"TabletTip\1.7\TipbandDesiredVisibility")
+        .build(),
+
+        ItemBuilder::new(
             "accounts.other_users",
             "其他用户（本机账户列表）",
             "Other users",
@@ -5374,14 +5475,14 @@ ItemBuilder::new(
             "accessibility.visual_alerts",
             "音频的视觉通知",
             "Visual notifications for sound",
-            "在听到声音时闪烁屏幕或活动窗口的标题栏",
+            "在听到声音时闪烁屏幕或活动窗口的标题栏（Sound Sentry）",
             Accessibility, "听力", "Hearing",
         )
         .pinyin("yupin shijue tongzhi", "yp sj")
-        .aliases(&["声音视觉通知", "闪烁窗口", "ShowSounds"])
+        .aliases(&["声音视觉通知", "闪烁窗口", "Sound Sentry", "ShowSounds"])
         .tags(&["accessibility"])
         .uri("ms-settings:easeofaccess-audio")
-        .status(Native).risk(Low).perm(User)
+        .status(Native).risk(Low).perm(User).recoverable(true)
         .control(
             SettingControl::Select {
                 options: vec![
@@ -5393,7 +5494,39 @@ ItemBuilder::new(
             },
             SettingValue::String("off".to_string()),
         )
-        .hint(r"HKCU\Control Panel\Accessibility\SoundPreference On / SPI_SETSHOWSOUNDS")
+        .hint(r"HKCU\Control Panel\Accessibility\SoundSentry Flags + WindowsEffect")
+        .note("Native：写入 SoundSentry Flags（REG_SZ 3/2）与 WindowsEffect（0/1/2/3）并回读。不再误用 MessageDuration（通知停留秒数，见 system.notification_duration）。")
+        .source_hint(r"SoundSentry\WindowsEffect")
+        .build(),
+
+        ItemBuilder::new(
+            "system.notification_duration",
+            "通知显示时长",
+            "Show notifications for",
+            "通知横幅在屏幕上停留的秒数（Accessibility\\MessageDuration；低于 5 仍按 5 秒）",
+            System, "通知", "Notifications",
+        )
+        .pinyin("tongzhi xianshi shichang", "tzxs")
+        .aliases(&["通知停留时间", "notification duration", "MessageDuration", "显示通知的时间"])
+        .tags(&["notifications", "accessibility"])
+        .uri("ms-settings:easeofaccess-visualeffects")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("5", "5 秒", "5 seconds"),
+                    opt("7", "7 秒", "7 seconds"),
+                    opt("15", "15 秒", "15 seconds"),
+                    opt("30", "30 秒", "30 seconds"),
+                    opt("60", "1 分钟", "1 minute"),
+                    opt("300", "5 分钟", "5 minutes"),
+                ],
+            },
+            SettingValue::String("5".to_string()),
+        )
+        .hint(r"HKCU\Control Panel\Accessibility\MessageDuration")
+        .note("Native：写入 MessageDuration（秒）并回读。设置 UI 通常在辅助功能 › 视觉效果「显示通知的时间」。")
+        .source_hint(r"Accessibility\MessageDuration")
         .build(),
 
         ItemBuilder::new(
@@ -5779,6 +5912,24 @@ ItemBuilder::new(
         .build(),
 
         ItemBuilder::new(
+            "accessibility.text_cursor_thickness",
+            "文本光标粗细",
+            "Text cursor thickness",
+            "调整文本插入点（caret）宽度（1–20 像素，Control Panel\\Desktop\\CaretWidth）",
+            Accessibility, "文本光标", "Text cursor",
+        )
+        .pinyin("wenben guangbiao cuxi", "wbgbcx")
+        .aliases(&["光标粗细", "CaretWidth", "插入点宽度", "text cursor width"])
+        .tags(&["accessibility", "cursor"])
+        .uri("ms-settings:easeofaccess-cursor")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Range { min: 1, max: 20, step: 1, unit: "px".into() }, SettingValue::Int(1))
+        .hint(r"HKCU\Control Panel\Desktop\CaretWidth")
+        .note("Native：写入 CaretWidth（1–20）并回读。生效常需注销或重启应用。")
+        .source_hint(r"Desktop\CaretWidth")
+        .build(),
+
+        ItemBuilder::new(
             "accessibility.mouse_pointer_size",
             "鼠标指针大小",
             "Mouse pointer size",
@@ -5801,7 +5952,9 @@ ItemBuilder::new(
             },
             SettingValue::String("1".to_string()),
         )
-        .hint(r"HKCU\Control Panel\Cursors / SPI cursor size via CursorBaseSize")
+        .hint(r"HKCU\Software\Microsoft\Accessibility\CursorSize")
+        .note("Native：写入 Accessibility\\CursorSize（1–4）并回读。与 Control Panel\\Cursors\\CursorBaseSize（SPI）不是同一键；本项对齐辅助功能 › 鼠标指针大小。")
+        .source_hint(r"Accessibility\CursorSize")
         .build(),
 
         ItemBuilder::new(
@@ -6354,6 +6507,24 @@ ItemBuilder::new(
         .control(SettingControl::Toggle, SettingValue::Bool(true))
         .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\SearchSettings\IsDeviceSearchHistoryEnabled")
         .note("Native：设备搜索历史（IsDeviceSearchHistoryEnabled）。网页结果/云内容见 privacy.search_web_results 与 search_cloud_*。")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.search_highlights",
+            "搜索亮点",
+            "Search highlights",
+            "在搜索框中显示搜索亮点与动态内容（IsDynamicSearchBoxEnabled）",
+            PrivacyAndSecurity, "搜索权限", "Search permissions",
+        )
+        .pinyin("sousuo liangdian", "ssld")
+        .aliases(&["搜索亮点", "Search highlights", "IsDynamicSearchBoxEnabled", "动态搜索框"])
+        .tags(&["privacy", "search"])
+        .uri("ms-settings:search")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\SearchSettings\IsDynamicSearchBoxEnabled")
+        .note("Native：写入 IsDynamicSearchBoxEnabled 并回读。与任务栏搜索框亮点为同一用户偏好键。")
+        .source_hint(r"SearchSettings\IsDynamicSearchBoxEnabled")
         .build(),
 
         ItemBuilder::new(
@@ -7227,6 +7398,15 @@ mod tests {
             "accessibility.live_captions_profanity_filter",
             "accessibility.caption_style",
             "devices.pen_as_mouse",
+            "accessibility.visual_alerts",
+            "system.notification_duration",
+            "accessibility.narrator_autostart",
+            "accessibility.narrator_keyboard_shortcut",
+            "system.clipboard_suggested_actions",
+            "privacy.search_highlights",
+            "accessibility.text_cursor_thickness",
+            "devices.mouse_horizontal_scroll",
+            "personalization.taskbar_touch_keyboard_icon",
         ] {
 
             let item = catalog.get(id).expect(id);

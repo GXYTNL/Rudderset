@@ -1211,16 +1211,9 @@ impl WindowsNativeProvider {
         }
         let normalized = format!("{} {} {}", vals[0], vals[1], vals[2]);
         Self::write_hkcu_string(r"Control Panel\Colors", "Background", &normalized)?;
-        Self::write_hkcu_dword(
-            r"Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers",
-            "BackgroundType",
-            1,
-        )?;
-        Self::write_hkcu_dword(
-            r"Software\Microsoft\Windows\CurrentVersion\DesktopSpotlight\Settings",
-            "EnabledState",
-            0,
-        )?;
+        // Do not force BackgroundType / DesktopSpotlight — that is
+        // personalization.background_type. Restoring only the color must not
+        // silently change wallpaper mode.
         let got = Self::background_solid_color();
         if got != normalized {
             return Err(DomainError::ProviderError(format!(
@@ -1229,6 +1222,241 @@ impl WindowsNativeProvider {
         }
         Ok(())
     }
+
+    fn visual_alerts_mode() -> String {
+        // Sound Sentry: Flags REG_SZ "3"=on "2"=off; WindowsEffect "0/1/2/3".
+        let flags = Self::read_hkcu_string(
+            r"Control Panel\Accessibility\SoundSentry",
+            "Flags",
+            "2",
+        );
+        let effect = Self::read_hkcu_string(
+            r"Control Panel\Accessibility\SoundSentry",
+            "WindowsEffect",
+            "0",
+        );
+        if flags == "2" || effect == "0" {
+            return "off".to_string();
+        }
+        match effect.as_str() {
+            "1" => "titlebar".to_string(),
+            "2" => "window".to_string(),
+            "3" => "display".to_string(),
+            _ => "off".to_string(),
+        }
+    }
+
+    fn set_visual_alerts_mode(mode: &str) -> Result<(), DomainError> {
+        let (flags, effect) = match mode {
+            "titlebar" => ("3", "1"),
+            "window" => ("3", "2"),
+            "display" => ("3", "3"),
+            "off" => ("2", "0"),
+            _ => {
+                return Err(DomainError::ValidationFailed(format!(
+                    "visual_alerts mode: {mode}"
+                )));
+            }
+        };
+        let path = r"Control Panel\Accessibility\SoundSentry";
+        Self::write_hkcu_string(path, "Flags", flags)?;
+        Self::write_hkcu_string(path, "WindowsEffect", effect)?;
+        let got = Self::visual_alerts_mode();
+        let want = if mode == "off" { "off" } else { mode };
+        if got != want {
+            return Err(DomainError::ProviderError(format!(
+                "SoundSentry mismatch: want={want} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn narrator_autostart() -> bool {
+        Self::read_hkcu_dword(r"Software\Microsoft\Narrator\NoRoam", "AutoStart", 0) != 0
+    }
+
+    fn set_narrator_autostart(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Narrator\NoRoam";
+        Self::write_hkcu_dword(path, "AutoStart", if on { 1 } else { 0 })?;
+        let got = Self::narrator_autostart();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "Narrator AutoStart mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn narrator_keyboard_shortcut() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Narrator\NoRoam",
+            "WinEnterLaunchEnabled",
+            1,
+        ) != 0
+    }
+
+    fn set_narrator_keyboard_shortcut(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Narrator\NoRoam";
+        Self::write_hkcu_dword(path, "WinEnterLaunchEnabled", if on { 1 } else { 0 })?;
+        let got = Self::narrator_keyboard_shortcut();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "WinEnterLaunchEnabled mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn clipboard_suggested_actions() -> bool {
+        // SmartClipboard\Disabled: 0 = suggested actions ON, 1 = OFF.
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\SmartActionPlatform\SmartClipboard",
+            "Disabled",
+            0,
+        ) == 0
+    }
+
+    fn set_clipboard_suggested_actions(on: bool) -> Result<(), DomainError> {
+        let path =
+            r"Software\Microsoft\Windows\CurrentVersion\SmartActionPlatform\SmartClipboard";
+        Self::write_hkcu_dword(path, "Disabled", if on { 0 } else { 1 })?;
+        let got = Self::clipboard_suggested_actions();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "SmartClipboard Disabled mismatch: want_on={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn search_highlights() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\SearchSettings",
+            "IsDynamicSearchBoxEnabled",
+            1,
+        ) != 0
+    }
+
+    fn set_search_highlights(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\SearchSettings";
+        Self::write_hkcu_dword(path, "IsDynamicSearchBoxEnabled", if on { 1 } else { 0 })?;
+        let got = Self::search_highlights();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "IsDynamicSearchBoxEnabled mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn text_cursor_thickness() -> i64 {
+        Self::read_hkcu_dword(r"Control Panel\Desktop", "CaretWidth", 1).clamp(1, 20) as i64
+    }
+
+    fn set_text_cursor_thickness(v: i64) -> Result<(), DomainError> {
+        if !(1..=20).contains(&v) {
+            return Err(DomainError::ValidationFailed(format!(
+                "CaretWidth out of range 1-20: {v}"
+            )));
+        }
+        Self::write_hkcu_dword(r"Control Panel\Desktop", "CaretWidth", v as u32)?;
+        let got = Self::text_cursor_thickness();
+        if got != v {
+            return Err(DomainError::ProviderError(format!(
+                "CaretWidth mismatch: want={v} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn notification_duration_secs() -> i64 {
+        let v = Self::read_hkcu_dword(r"Control Panel\Accessibility", "MessageDuration", 5);
+        if v < 5 {
+            5
+        } else {
+            v as i64
+        }
+    }
+
+    fn set_notification_duration_secs(secs: i64) -> Result<(), DomainError> {
+        const ALLOWED: &[i64] = &[5, 7, 15, 30, 60, 300];
+        if !ALLOWED.contains(&secs) {
+            return Err(DomainError::ValidationFailed(format!(
+                "notification duration must be one of {ALLOWED:?}, got {secs}"
+            )));
+        }
+        Self::write_hkcu_dword(
+            r"Control Panel\Accessibility",
+            "MessageDuration",
+            secs as u32,
+        )?;
+        let got = Self::notification_duration_secs();
+        if got != secs {
+            return Err(DomainError::ProviderError(format!(
+                "MessageDuration mismatch: want={secs} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn mouse_horizontal_scroll_chars() -> i64 {
+        Self::read_hkcu_string(r"Control Panel\Desktop", "WheelScrollChars", "3")
+            .parse()
+            .unwrap_or(3)
+            .clamp(0, 100)
+    }
+
+    fn set_mouse_horizontal_scroll_chars(v: i64) -> Result<(), DomainError> {
+        if !(0..=100).contains(&v) {
+            return Err(DomainError::ValidationFailed(format!(
+                "WheelScrollChars out of range 0-100: {v}"
+            )));
+        }
+        Self::write_hkcu_string(r"Control Panel\Desktop", "WheelScrollChars", &v.to_string())?;
+        let got = Self::mouse_horizontal_scroll_chars();
+        if got != v {
+            return Err(DomainError::ProviderError(format!(
+                "WheelScrollChars mismatch: want={v} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn taskbar_touch_keyboard_icon() -> String {
+        // TipbandDesiredVisibility: 0=never, 1=always, 2=when no keyboard.
+        match Self::read_hkcu_dword(
+            r"Software\Microsoft\TabletTip\1.7",
+            "TipbandDesiredVisibility",
+            1,
+        ) {
+            0 => "never".to_string(),
+            2 => "no_keyboard".to_string(),
+            _ => "always".to_string(),
+        }
+    }
+
+    fn set_taskbar_touch_keyboard_icon(mode: &str) -> Result<(), DomainError> {
+        let v = match mode {
+            "never" => 0u32,
+            "always" => 1,
+            "no_keyboard" => 2,
+            _ => {
+                return Err(DomainError::ValidationFailed(format!(
+                    "taskbar touch keyboard icon mode: {mode}"
+                )));
+            }
+        };
+        let path = r"Software\Microsoft\TabletTip\1.7";
+        Self::write_hkcu_dword(path, "TipbandDesiredVisibility", v)?;
+        let got = Self::taskbar_touch_keyboard_icon();
+        if got != mode {
+            return Err(DomainError::ProviderError(format!(
+                "TipbandDesiredVisibility mismatch: want={mode} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
 
     fn live_captions_profanity_filter() -> bool {
         Self::read_hkcu_dword(r"Software\Microsoft\LiveCaptions\UI", "ProfanityFilterOn", 0) != 0
@@ -2663,16 +2891,26 @@ impl SystemProvider for WindowsNativeProvider {
                 "AccessibilityMonoMixState",
                 0,
             ) != 0),
-            "accessibility.visual_alerts" => {
-                let v = Self::read_hkcu_dword(r"Control Panel\Accessibility", "MessageDuration", 0);
-                let flags = Self::read_hkcu_dword(r"Control Panel\Accessibility\SoundPreference", "On", 0);
-                SettingValue::String(match (flags, v) {
-                    (0, _) => "off",
-                    (_, 1) => "titlebar",
-                    (_, 2) => "window",
-                    (_, 3) => "display",
-                    _ => "off",
-                }.to_string())
+            "accessibility.visual_alerts" => SettingValue::String(Self::visual_alerts_mode()),
+            "accessibility.narrator_autostart" => SettingValue::Bool(Self::narrator_autostart()),
+            "accessibility.narrator_keyboard_shortcut" => {
+                SettingValue::Bool(Self::narrator_keyboard_shortcut())
+            }
+            "system.clipboard_suggested_actions" => {
+                SettingValue::Bool(Self::clipboard_suggested_actions())
+            }
+            "privacy.search_highlights" => SettingValue::Bool(Self::search_highlights()),
+            "accessibility.text_cursor_thickness" => {
+                SettingValue::Int(Self::text_cursor_thickness())
+            }
+            "system.notification_duration" => {
+                SettingValue::String(Self::notification_duration_secs().to_string())
+            }
+            "devices.mouse_horizontal_scroll" => {
+                SettingValue::Int(Self::mouse_horizontal_scroll_chars())
+            }
+            "personalization.taskbar_touch_keyboard_icon" => {
+                SettingValue::String(Self::taskbar_touch_keyboard_icon())
             }
             "accessibility.captions" => SettingValue::Bool(Self::read_hkcu_dword(
                 r"Software\Microsoft\Windows\CurrentVersion\Accessibility",
@@ -4709,14 +4947,34 @@ impl SystemProvider for WindowsNativeProvider {
                 )?;
             }
             ("accessibility.visual_alerts", SettingValue::String(mode)) => {
-                let (on, dur) = match mode.as_str() {
-                    "titlebar" => (1u32, 1u32),
-                    "window" => (1, 2),
-                    "display" => (1, 3),
-                    _ => (0, 0),
-                };
-                Self::write_hkcu_dword(r"Control Panel\Accessibility\SoundPreference", "On", on)?;
-                Self::write_hkcu_dword(r"Control Panel\Accessibility", "MessageDuration", dur)?;
+                Self::set_visual_alerts_mode(mode)?;
+            }
+            ("accessibility.narrator_autostart", SettingValue::Bool(on)) => {
+                Self::set_narrator_autostart(*on)?;
+            }
+            ("accessibility.narrator_keyboard_shortcut", SettingValue::Bool(on)) => {
+                Self::set_narrator_keyboard_shortcut(*on)?;
+            }
+            ("system.clipboard_suggested_actions", SettingValue::Bool(on)) => {
+                Self::set_clipboard_suggested_actions(*on)?;
+            }
+            ("privacy.search_highlights", SettingValue::Bool(on)) => {
+                Self::set_search_highlights(*on)?;
+            }
+            ("accessibility.text_cursor_thickness", SettingValue::Int(v)) => {
+                Self::set_text_cursor_thickness(*v)?;
+            }
+            ("system.notification_duration", SettingValue::String(s)) => {
+                let secs: i64 = s.parse().map_err(|_| {
+                    DomainError::ValidationFailed(format!("notification_duration: {s}"))
+                })?;
+                Self::set_notification_duration_secs(secs)?;
+            }
+            ("devices.mouse_horizontal_scroll", SettingValue::Int(v)) => {
+                Self::set_mouse_horizontal_scroll_chars(*v)?;
+            }
+            ("personalization.taskbar_touch_keyboard_icon", SettingValue::String(mode)) => {
+                Self::set_taskbar_touch_keyboard_icon(mode)?;
             }
             ("accessibility.captions", SettingValue::Bool(on)) => {
                 let path = r"Software\Microsoft\Windows\CurrentVersion\Accessibility";

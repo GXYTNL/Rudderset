@@ -1,3 +1,26 @@
+## Unreleased — local upgrade (solid-color no side-effect + SoundSentry visual alerts + Native batch, 2026-12-25 Asia/Shanghai)
+
+- **Fixes / honesty**:
+  - `personalization.background_solid_color` now writes only `Control Panel\Colors\Background` — no longer forces `BackgroundType=1` or DesktopSpotlight `EnabledState=0` (use `personalization.background_type` for mode). Restoring PreviousValue color no longer leaves wallpaper type changed.
+  - `accessibility.visual_alerts` rewritten to real Sound Sentry (`SoundSentry\Flags` + `WindowsEffect` REG_SZ) with readback; stopped misusing `MessageDuration` as flash mode.
+  - `system.clipboard_sync` hint corrected to `EnableCloudClipboard` (was wrongly citing EnableClipboardHistory).
+  - `accessibility.mouse_pointer_size` hint corrected to `Accessibility\CursorSize` (matches writer; not CursorBaseSize).
+  - `accessibility.captions` left as 「辅助功能 CaptionsOn」— still not verified as Live Captions master.
+- **Catalog +8 Native** (total **358**): Native **270** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `system.notification_duration` — Accessibility\MessageDuration seconds select, readback
+  - `accessibility.narrator_autostart` — Narrator\NoRoam\AutoStart, readback
+  - `accessibility.narrator_keyboard_shortcut` — WinEnterLaunchEnabled, readback
+  - `system.clipboard_suggested_actions` — SmartClipboard\Disabled (inverted), readback
+  - `privacy.search_highlights` — SearchSettings\IsDynamicSearchBoxEnabled, readback
+  - `accessibility.text_cursor_thickness` — Desktop\CaretWidth 1–20, readback
+  - `devices.mouse_horizontal_scroll` — Desktop\WheelScrollChars, readback
+  - `personalization.taskbar_touch_keyboard_icon` — TabletTip TipbandDesiredVisibility 0/1/2, readback
+- History: PreviousValue restore for new/recoverable Native items above (and visual_alerts).
+- Skipped: live captions master; pen barrel/shortcut actions (no confirmed stable HKCU this pass); DO bandwidth limits; power mode in-app write beyond Managed; Reset this PC never resets.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **69 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe (22:41 Asia/Shanghai).
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (Start ShowFrequentList honesty + recent section + lock notifications + slideshow shuffle/solid + LiveCaptions filter/style + pen-as-mouse, 2026-12-25 Asia/Shanghai)
 
 - **Honesty**:
