@@ -199,27 +199,30 @@ export const AdvancedManagement: React.FC<Props> = ({
               <div className="table-wrap">
                 <table className="data-table">
                   <colgroup>
-                    <col style={{ width: "36%" }} />
-                    <col style={{ width: "28%" }} />
-                    <col style={{ width: "18%" }} />
-                    <col style={{ width: "18%" }} />
+                    <col style={{ width: "124px" }} />
+                    <col style={{ width: "168px" }} />
+                    <col style={{ width: "100px" }} />
+                    <col style={{ width: "108px" }} />
+                    <col className="col-spacer" />
                   </colgroup>
                   <thead>
                     <tr>
                       <th>接口名</th>
                       <th>MAC 地址</th>
-                      <th className="col-num">累计接收</th>
-                      <th className="col-num">累计发送</th>
+                      <th className="col-metric">累计接收</th>
+                      <th className="col-metric">累计发送</th>
+                      <th className="col-spacer" aria-hidden="true"></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {overview.network_interfaces.length === 0 && emptyRow(4, "未读取到网络适配器。")}
+                    {overview.network_interfaces.length === 0 && emptyRow(5, "未读取到网络适配器。")}
                     {overview.network_interfaces.map((n, i) => (
                       <tr key={i}>
                         <td className="col-strong col-ellipsis" title={n.name}>{n.name}</td>
                         <td className="col-mono col-nowrap">{n.mac_address}</td>
-                        <td className="col-num">{n.received_mb} MB</td>
-                        <td className="col-num">{n.transmitted_mb} MB</td>
+                        <td className="col-metric">{n.received_mb} MB</td>
+                        <td className="col-metric">{n.transmitted_mb} MB</td>
+                        <td className="col-spacer" aria-hidden="true"></td>
                       </tr>
                     ))}
                   </tbody>
@@ -335,32 +338,35 @@ export const AdvancedManagement: React.FC<Props> = ({
           <div className="table-wrap">
             <table className="data-table">
               <colgroup>
-                <col style={{ width: "12%" }} />
-                <col style={{ width: "36%" }} />
-                <col style={{ width: "16%" }} />
-                <col style={{ width: "20%" }} />
-                <col style={{ width: "16%" }} />
+                <col style={{ width: "78px" }} />
+                <col style={{ width: "188px" }} />
+                <col style={{ width: "76px" }} />
+                <col style={{ width: "118px" }} />
+                <col style={{ width: "84px" }} />
+                <col className="col-spacer" />
               </colgroup>
               <thead>
                 <tr>
-                  <th className="col-num">PID</th>
+                  <th className="col-metric">PID</th>
                   <th>进程名称</th>
-                  <th className="col-num">CPU %</th>
-                  <th className="col-num">内存占用 (MB)</th>
-                  <th className="col-badge">状态</th>
+                  <th className="col-metric">CPU %</th>
+                  <th className="col-metric">内存占用 (MB)</th>
+                  <th className="col-badge col-badge-start">状态</th>
+                  <th className="col-spacer" aria-hidden="true"></th>
                 </tr>
               </thead>
               <tbody>
-                {advanced.processes.length === 0 && emptyRow(5, "未读取到进程列表。")}
+                {advanced.processes.length === 0 && emptyRow(6, "未读取到进程列表。")}
                 {advanced.processes.map((p) => (
                   <tr key={p.pid}>
-                    <td className="col-mono col-num">{p.pid}</td>
+                    <td className="col-mono col-metric">{p.pid}</td>
                     <td className="col-strong col-ellipsis" title={p.name}>{p.name}</td>
-                    <td className="col-num">{p.cpu_percent.toFixed(1)}%</td>
-                    <td className="col-num">{p.memory_mb.toFixed(1)} MB</td>
-                    <td className="col-badge">
+                    <td className="col-metric">{p.cpu_percent.toFixed(1)}%</td>
+                    <td className="col-metric">{p.memory_mb.toFixed(1)} MB</td>
+                    <td className="col-badge col-badge-start">
                       <span className="badge badge-readonly">{p.status}</span>
                     </td>
+                    <td className="col-spacer" aria-hidden="true"></td>
                   </tr>
                 ))}
               </tbody>
@@ -378,11 +384,12 @@ export const AdvancedManagement: React.FC<Props> = ({
           <div className="table-wrap">
             <table className="data-table">
               <colgroup>
-                <col style={{ width: "34%" }} />
-                <col style={{ width: "24%" }} />
-                <col style={{ width: "16%" }} />
-                <col style={{ width: "13%" }} />
-                <col style={{ width: "13%" }} />
+                <col style={{ width: "196px" }} />
+                <col style={{ width: "176px" }} />
+                <col style={{ width: "132px" }} />
+                <col style={{ width: "108px" }} />
+                <col style={{ width: "96px" }} />
+                <col className="col-spacer" />
               </colgroup>
               <thead>
                 <tr>
@@ -390,18 +397,20 @@ export const AdvancedManagement: React.FC<Props> = ({
                   <th>发布者</th>
                   <th>版本</th>
                   <th>安装日期</th>
-                  <th className="col-num">估算大小</th>
+                  <th className="col-metric">估算大小</th>
+                  <th className="col-spacer" aria-hidden="true"></th>
                 </tr>
               </thead>
               <tbody>
-                {advanced.apps.length === 0 && emptyRow(5, "未读取到已安装软件。")}
+                {advanced.apps.length === 0 && emptyRow(6, "未读取到已安装软件。")}
                 {advanced.apps.map((a) => (
                   <tr key={a.id}>
                     <td className="col-strong col-ellipsis" title={a.name}>{a.name}</td>
                     <td className="col-ellipsis" title={a.publisher || "—"}>{a.publisher || "—"}</td>
                     <td className="col-mono col-ellipsis" title={a.version || "—"}>{a.version || "—"}</td>
                     <td className="col-mono col-nowrap">{a.install_date || "—"}</td>
-                    <td className="col-num">{a.size_mb > 0 ? `${a.size_mb.toFixed(1)} MB` : "—"}</td>
+                    <td className="col-metric">{a.size_mb > 0 ? `${a.size_mb.toFixed(1)} MB` : "—"}</td>
+                    <td className="col-spacer" aria-hidden="true"></td>
                   </tr>
                 ))}
               </tbody>
