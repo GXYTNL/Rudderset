@@ -6,7 +6,7 @@
   - system.storage_sense_downloads_days — StoragePolicy 512 (never/1/14/30/60)
 - History PreviousValue restore covered.
 - Remaining honest URI: focus assist, focus sessions, Xbox networking.
-- Tests: cargo test --workspace --offline; desktop vitest; artifacts rebuilt under portable-win/.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe.
 - Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
 
 ## Unreleased — local upgrade (Storage Sense schedule/cleanup + mouse/keyboard/Start/Explorer natives, 2026-12-25 Asia/Shanghai)
