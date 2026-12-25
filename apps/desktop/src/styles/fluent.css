@@ -2506,17 +2506,35 @@ button.setting-card,
 .setup-dialog {
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+.setup-scroll {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+  padding-bottom: 8px;
 }
 .setup-dialog .setup-footer {
-  position: sticky;
-  bottom: -22px;
-  margin-left: -24px;
-  margin-right: -24px;
-  margin-bottom: -22px;
+  position: static;
+  flex: 0 0 auto;
+  margin: 0 -24px 0;
   padding: 12px 24px 16px;
-  background: linear-gradient(180deg, transparent, var(--glass-modal) 35%);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--glass-border);
+  background: var(--glass-modal);
   border-radius: 0 0 22px 22px;
 }
 .material-preview { height: 52px; }
+
+/* Fit the first-run dialog in the default 1280×820 window without hiding 材质风格. */
+.setup-dialog .setup-logo {
+  width: 40px;
+  height: 40px;
+  margin-bottom: 6px;
+}
+.setup-dialog .setup-header h2 { margin-bottom: 4px; }
+.setup-dialog .setup-section { margin-top: 10px; }
+.setup-dialog .setup-option { padding: 8px 10px; }
+.setup-dialog .setup-theme-preview { height: 26px; }
+.setup-dialog .material-preview { height: 36px; }
+.setup-dialog .setup-footer { margin-top: 0; padding-top: 10px; padding-bottom: 12px; }
