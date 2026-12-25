@@ -603,6 +603,64 @@ pub fn apply_wifi_command(cmd: &str) -> Result<(), DomainError> {
     }
 }
 
+
+// -------------------- Dial-up (RAS non-VPN) --------------------
+
+pub fn dialup_summary() -> String {
+    use windows_sys::Win32::NetworkManagement::Rras::{
+        RasEnumEntriesW, RASENTRYNAMEW,
+    };
+    unsafe {
+        let mut cb: u32 = 0;
+        let mut count: u32 = 0;
+        let _ = RasEnumEntriesW(ptr::null(), ptr::null(), ptr::null_mut(), &mut cb, &mut count);
+        if cb == 0 {
+            return "dialup: entries=(none) ; note=ras_enum_non_vpn".into();
+        }
+        let entry_size = std::mem::size_of::<RASENTRYNAMEW>() as u32;
+        let n = (cb / entry_size).max(1);
+        let mut entries = vec![std::mem::zeroed::<RASENTRYNAMEW>(); n as usize];
+        for e in &mut entries {
+            e.dwSize = entry_size;
+        }
+        let mut cb2 = entry_size * n;
+        let mut count2 = 0u32;
+        let err = RasEnumEntriesW(
+            ptr::null(),
+            ptr::null(),
+            entries.as_mut_ptr(),
+            &mut cb2,
+            &mut count2,
+        );
+        if err != 0 && count2 == 0 {
+            return format!("dialup: enum_failed code={err} ; note=ras_enum_non_vpn");
+        }
+        // Heuristic: keep entries whose name does not look like typical VPN labels.
+        // Full device-type filter needs RasGetEntryPropertiesW; names still help users.
+        let mut names = Vec::new();
+        for i in 0..(count2 as usize).min(entries.len()) {
+            let name = from_wide(&entries[i].szEntryName);
+            if name.is_empty() {
+                continue;
+            }
+            let l = name.to_ascii_lowercase();
+            if l.contains("vpn") || l.contains("ikev2") || l.contains("l2tp") || l.contains("sstp") || l.contains("pptp") {
+                continue;
+            }
+            names.push(name);
+        }
+        if names.is_empty() {
+            "dialup: entries=(none) ; note=ras_enum_non_vpn".into()
+        } else {
+            format!(
+                "dialup: count={} entries={} ; note=ras_enum_non_vpn",
+                names.len(),
+                names.join("||")
+            )
+        }
+    }
+}
+
 // -------------------- RAS VPN --------------------
 
 pub fn vpn_summary() -> String {

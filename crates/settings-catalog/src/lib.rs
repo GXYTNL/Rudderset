@@ -1801,6 +1801,23 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .build(),
 
         ItemBuilder::new(
+            "network.dialup_uri",
+            "拨号连接",
+            "Dial-up",
+            "只读列出本机 RAS 拨号条目（启发式排除 VPN 名称）；连接/创建复杂凭据仍用系统网络页",
+            NetworkAndInternet, "拨号", "Dial-up",
+        )
+        .pinyin("bohao lianjie", "bh")
+        .aliases(&["拨号", "dial-up", "dialup", "调制解调器"])
+        .uri("ms-settings:network-dialup")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("dialup: probing".into()))
+        .hint(r"RasEnumEntriesW filtered non-VPN names")
+        .note("ReadOnly：应用内枚举拨号条目；完整拨号向导仍走系统页")
+        .source_hint("RAS phonebook")
+        .build(),
+
+        ItemBuilder::new(
             "network.airplane_mode",
             "飞行模式",
             "Airplane mode",
@@ -2044,6 +2061,23 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .control(SettingControl::Toggle, SettingValue::Bool(false))
         .hint(r"HKLM\SYSTEM\Maps\UpdateOnlyOnWifi / Maps auto-update")
         .source_hint("Maps UpdateOnlyOnWifi")
+        .build(),
+
+        ItemBuilder::new(
+            "apps.video_playback",
+            "视频播放",
+            "Video playback",
+            "只读探测视频增强 / HDR 流媒体相关用户设置线索；完整编解码与流媒体页仍可能需系统应用设置",
+            Apps, "视频播放", "Video playback",
+        )
+        .pinyin("shipin bofang", "spbf")
+        .aliases(&["视频播放", "自动增强视频", "HDR 流媒体", "video playback"])
+        .uri("ms-settings:videoplayback")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("video_playback: probing".into()))
+        .hint(r"HKCU VideoSettings / GraphicsSettings probes")
+        .note("ReadOnly：探测常见视频增强键；不假装已实现完整视频播放设置页")
+        .source_hint("VideoSettings registry")
         .build(),
 
         ItemBuilder::new(

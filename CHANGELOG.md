@@ -14,6 +14,7 @@
 - Optional updates: list/install via Windows Update Agent COM (`Microsoft.Update.Session`); UI shows WUA results and install actions. `open` still launches the system optional-updates page as fallback.
 - Wi-Fi: enterprise WLANProfile import UI (paste XML or path) wired to existing `import_profile:` backend.
 - History: discover/pair/remove and optional-update install recorded as non-restorable with explicit reasons; power/discovery toggles remain restorable.
+- Added dial-up RAS entry listing and video-playback registry probes; enriched ethernet session counters.
 - Update history ReadOnly now uses WUA `QueryHistory` for recent installs (not a full system history UI).
 - Focus assist / focus session duration remain honest URI (CloudStore QuietHours blob not reliably R/W + verify).
 - Catalog notes updated for Bluetooth and optional updates. Recovery reset still Managed and only opens `ms-settings:recovery` (never resets the PC).

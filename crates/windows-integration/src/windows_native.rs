@@ -873,10 +873,33 @@ impl SystemProvider for WindowsNativeProvider {
             "devices.cameras_uri" => SettingValue::Bool(Self::consent_allow(
                 r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam",
             )),
+            "network.dialup_uri" => SettingValue::String(crate::windows_endpoints::dialup_summary()),
             "network.ethernet_uri" => {
                 let nets = Networks::new_with_refreshed_list();
-                let summary = nets.iter().map(|(n, _)| n.clone()).take(4).collect::<Vec<_>>().join(",");
-                SettingValue::String(if summary.is_empty() { "no_adapters".into() } else { summary })
+                let mut parts = Vec::new();
+                for (name, data) in nets.iter().take(8) {
+                    let lname = name.to_ascii_lowercase();
+                    // Prefer wired-looking adapters; still list others if few.
+                    let wired_hint = lname.contains("ethernet")
+                        || lname.contains("realtek")
+                        || lname.contains("intel")
+                        || lname.contains("有线");
+                    parts.push(format!(
+                        "{}{} rx={:.1}MB tx={:.1}MB",
+                        name,
+                        if wired_hint { "[wired?]" } else { "" },
+                        data.total_received() as f64 / 1_048_576.0,
+                        data.total_transmitted() as f64 / 1_048_576.0
+                    ));
+                }
+                SettingValue::String(if parts.is_empty() {
+                    "ethernet: no_adapters ; note=session_counters_readonly".into()
+                } else {
+                    format!(
+                        "ethernet: {} ; note=session_counters_readonly",
+                        parts.join(" || ")
+                    )
+                })
             }
                         "network.mobile_hotspot_uri" => {
                 // Honest: do not treat PeerlessTimeoutEnabled as hotspot power.
@@ -897,6 +920,22 @@ impl SystemProvider for WindowsNativeProvider {
                 0,
             ) != 0),
             "apps.optional_features" => SettingValue::String("idle".into()),
+            "apps.video_playback" => {
+                let enhance = Self::read_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\VideoSettings",
+                    "EnableAutoEnhanceVideo",
+                    0,
+                );
+                let allow_hdr = Self::read_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\VideoSettings",
+                    "EnableHDRForMediaPlayback",
+                    0,
+                );
+                SettingValue::String(format!(
+                    "video_playback: auto_enhance={} hdr_media={} ; note=registry_probe_readonly",
+                    enhance, allow_hdr
+                ))
+            },
             "apps.offline_maps_uri" => SettingValue::Bool(Self::read_hklm_dword(r"SYSTEM\Maps", "AutoUpdateEnabled", 0) != 0),
             "apps.apps_for_websites_uri" => SettingValue::String("handlers".into()),
             "accounts.work_school_uri" => SettingValue::String("not_joined".into()),
