@@ -17,10 +17,9 @@ Rudderset portable Windows builds (cross-compiled on Linux)
 
 Run Rudderset.exe on Windows 11 x64. WebView2 runtime is required (usually preinstalled on Win11).
 
-Rebuilt 2026-12-25 20:47 Asia/Shanghai (local upgrade; not pushed).
-Catalog 210: Native 124 / Managed 62 / ReadOnly 19 / Uri 3.
-Search Windows: ISearchCrawlScopeManager write+readback; WorkingSetRules only as list mirror fallback; srchadmin open is fallback.
-Disk Cleanup: VolumeCaches category scan in-app (no purge); cleanmgr interactive is fallback.
-Fonts: list + confirmed install; confirm_uninstall gated; folder open is fallback.
-Advanced sharing: in-app discovery/fileshare/publicfolder/password with readback; open is fallback only.
-Adapter advanced: NetAdapterBinding IPv4/IPv6 + common bindings in-app.
+Rebuilt 2026-12-25 20:53 Asia/Shanghai (local upgrade; not pushed).
+Catalog 210: Native 124 / Managed 62 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
+Sound endpoints: default + communications defaults, exclusive allow/priority, disable SysFx, spatial off/windows_sonic (vendor GUID read-only).
+Focus assist / focus sessions / Xbox networking: still honest URI.
+UI: confirmation refresh touches only changed settings (not full catalog re-read).
+Not run on real Windows. Never touches SystemSettings.exe / user PC.

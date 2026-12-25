@@ -96,6 +96,34 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  /** After a setting change: refresh overview/history and only the touched settings — avoid re-reading all 210 values. */
+  const refreshAfterChange = useCallback(async (settingIds: string[] = []) => {
+    try {
+      const unique = Array.from(new Set(settingIds.filter(Boolean)));
+      const [ov, hist, details] = await Promise.all([
+        api.getSystemOverview(),
+        api.listOperationHistory(200),
+        Promise.all(
+          unique.map((id) =>
+            api.getSettingDetail(id).catch(() => null)
+          )
+        ),
+      ]);
+      setOverview(ov);
+      setOperationHistory(hist);
+      const replaced = new Map(
+        details.filter(Boolean).map((d) => [d!.item.id, d!])
+      );
+      if (replaced.size > 0) {
+        setAllSettings((prev) =>
+          prev.map((row) => replaced.get(row.item.id) ?? row)
+        );
+      }
+    } catch {
+      await refreshAll();
+    }
+  }, [refreshAll]);
+
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
@@ -154,13 +182,17 @@ export const App: React.FC = () => {
     if (!pendingPlan) return;
     setExecuting(true);
     try {
+      const plannedIds = (pendingPlan.changes ?? []).map((c) => c.setting_id);
       const res = await api.confirmAndExecutePlan(
         pendingPlan.plan_id,
         true,
         doubleConfirmInput || undefined
       );
       setExecResult(res);
-      await refreshAll();
+      const touched = plannedIds.length
+        ? plannedIds
+        : (res.applied_changes ?? []).map((c) => c.setting_id);
+      await refreshAfterChange(touched);
     } catch (e) {
       showToast(`确认被拒绝：${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -179,8 +211,12 @@ export const App: React.FC = () => {
 
   const handleToggleFavorite = async (settingId: string) => {
     try {
-      await api.toggleFavorite(settingId);
-      await refreshAll();
+      const fav = await api.toggleFavorite(settingId);
+      setAllSettings((prev) =>
+        prev.map((row) =>
+          row.item.id === settingId ? { ...row, is_favorite: fav } : row
+        )
+      );
     } catch {}
   };
 

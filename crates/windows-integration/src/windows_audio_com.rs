@@ -6,7 +6,7 @@ use std::ptr;
 use windows_sys::core::{GUID, HRESULT};
 use windows_sys::Win32::Foundation::S_OK;
 use windows_sys::Win32::Media::Audio::{
-    eCapture, eConsole, eMultimedia, eRender, EDataFlow, ERole, DEVICE_STATE_ACTIVE,
+    eCapture, eCommunications, eConsole, eMultimedia, eRender, EDataFlow, ERole, DEVICE_STATE_ACTIVE,
     MMDeviceEnumerator,
 };
 use windows_sys::Win32::System::Com::{
@@ -21,6 +21,25 @@ const IID_IPOLICY_CONFIG: GUID =
     GUID::from_u128(0xf8679f50_850a_41cf_9c72_430f290290c8);
 const PKEY_DEVICE_FRIENDLY_NAME_FMTID: GUID =
     GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0);
+/// Endpoint FxProperties bag used by mmsys "Allow exclusive mode" checkboxes.
+const PKEY_ENDPOINT_EXCLUSIVE_FMTID: GUID =
+    GUID::from_u128(0xb3f8fa53_0004_438e_9003_51a46e139bfc);
+const PKEY_EXCLUSIVE_ALLOW_PID: u32 = 3;
+const PKEY_EXCLUSIVE_PRIORITY_PID: u32 = 4;
+/// PKEY_AudioEndpoint_Disable_SysFx
+const PKEY_DISABLE_SYSFX_FMTID: GUID =
+    GUID::from_u128(0x1da5d803_d492_4edd_8c23_e0c0ffee7f0e);
+const PKEY_DISABLE_SYSFX_PID: u32 = 5;
+/// PKEY_AudioEndpoint_SpatialAudioFormat
+const PKEY_SPATIAL_FMTID: GUID =
+    GUID::from_u128(0xe4870e26_3cc5_4cd2_ba46_ca0a9a70ed04);
+const PKEY_SPATIAL_PID: u32 = 0;
+/// Windows Sonic for Headphones
+const SPATIAL_WINDOWS_SONIC: GUID =
+    GUID::from_u128(0x3381714a_baef_49c3_b41f_28785a8b5f44);
+const GUID_NULL: GUID = GUID::from_u128(0);
+const VT_UI4: u16 = 19;
+const VT_CLSID: u16 = 72;
 
 #[repr(C)]
 struct PropertyKey {
@@ -119,10 +138,28 @@ struct IPolicyConfigVtbl {
     _set_device_format: usize,
     _get_processing_period: usize,
     _set_processing_period: usize,
-    _get_share_mode: usize,
-    _set_share_mode: usize,
-    _get_property_value: usize,
-    _set_property_value: usize,
+    get_share_mode: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_sys::core::PCWSTR,
+        *mut i32,
+    ) -> HRESULT,
+    set_share_mode: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_sys::core::PCWSTR,
+        i32,
+    ) -> HRESULT,
+    get_property_value: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_sys::core::PCWSTR,
+        *const PropertyKey,
+        *mut PropVariant,
+    ) -> HRESULT,
+    set_property_value: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_sys::core::PCWSTR,
+        *const PropertyKey,
+        *const PropVariant,
+    ) -> HRESULT,
     set_default_endpoint: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         windows_sys::core::PCWSTR,
@@ -223,9 +260,17 @@ unsafe fn default_id(
     enumerator: *mut core::ffi::c_void,
     flow: EDataFlow,
 ) -> Option<String> {
+    default_id_for_role(enumerator, flow, eMultimedia)
+}
+
+unsafe fn default_id_for_role(
+    enumerator: *mut core::ffi::c_void,
+    flow: EDataFlow,
+    role: ERole,
+) -> Option<String> {
     let vtbl = *(enumerator as *const *const IMMDeviceEnumeratorVtbl);
     let mut dev: *mut core::ffi::c_void = ptr::null_mut();
-    let hr = ((*vtbl).get_default_audio_endpoint)(enumerator, flow, eMultimedia, &mut dev);
+    let hr = ((*vtbl).get_default_audio_endpoint)(enumerator, flow, role, &mut dev);
     if hr != S_OK || dev.is_null() {
         return None;
     }
@@ -303,12 +348,21 @@ pub fn audio_endpoints_summary() -> String {
             let inns = list_flow(enumerator, eCapture).unwrap_or_default();
             let def_out = default_id(enumerator, eRender).unwrap_or_default();
             let def_in = default_id(enumerator, eCapture).unwrap_or_default();
+            let comms_out = default_id_for_role(enumerator, eRender, eCommunications).unwrap_or_default();
+            let comms_in = default_id_for_role(enumerator, eCapture, eCommunications).unwrap_or_default();
+            let exclusive = read_exclusive_props(&def_out).unwrap_or((0, 0));
+            let disable_sysex = read_u32_prop(&def_out, &PKEY_DISABLE_SYSFX_FMTID, PKEY_DISABLE_SYSFX_PID)
+                .unwrap_or(0);
+            let spatial = read_spatial_label(&def_out);
+            let share_mode = read_share_mode(&def_out)
+                .map(|m| if m == 1 { "exclusive" } else { "shared" })
+                .unwrap_or("unknown");
             release(enumerator);
             let fmt = |items: &[(String, String)], def: &str| {
                 items
                     .iter()
                     .map(|(n, id)| {
-                        if id == def {
+                        if !def.is_empty() && id == def {
                             format!("{n}*")
                         } else {
                             n.clone()
@@ -318,23 +372,215 @@ pub fn audio_endpoints_summary() -> String {
                     .join("||")
             };
             format!(
-                "audio out={} ; in={} ; default_out_id={} ; default_in_id={}",
+                "audio out={} ; in={} ; default_out_id={} ; default_in_id={} ; comms_out={} ; comms_in={} ; exclusive_allow={} ; exclusive_priority={} ; disable_sysex={} ; spatial={} ; share_mode={}",
                 if outs.is_empty() { "(none)".into() } else { fmt(&outs, &def_out) },
                 if inns.is_empty() { "(none)".into() } else { fmt(&inns, &def_in) },
                 def_out,
-                def_in
+                def_in,
+                if outs.is_empty() { "(none)".into() } else { fmt(&outs, &comms_out) },
+                if inns.is_empty() { "(none)".into() } else { fmt(&inns, &comms_in) },
+                exclusive.0,
+                exclusive.1,
+                disable_sysex,
+                spatial,
+                share_mode
             )
         },
         Err(e) => format!("audio: com_unavailable ({e})"),
     }
 }
 
-fn set_default_by_name(flow: EDataFlow, name: &str) -> Result<(), DomainError> {
+fn create_policy() -> Result<*mut core::ffi::c_void, DomainError> {
+    let mut policy: *mut core::ffi::c_void = ptr::null_mut();
+    let hr = unsafe {
+        CoCreateInstance(
+            &CLSID_POLICY_CONFIG,
+            ptr::null_mut(),
+            CLSCTX_ALL,
+            &IID_IPOLICY_CONFIG,
+            &mut policy,
+        )
+    };
+    if hr != S_OK || policy.is_null() {
+        return Err(DomainError::ProviderError(format!(
+            "CoCreateInstance(IPolicyConfig) 失败 HRESULT=0x{hr:08X}"
+        )));
+    }
+    Ok(policy)
+}
+
+fn read_share_mode(device_id: &str) -> Option<i32> {
+    if device_id.is_empty() {
+        return None;
+    }
+    let policy = create_policy().ok()?;
+    unsafe {
+        let pvtbl = *(policy as *const *const IPolicyConfigVtbl);
+        let id_w = name_to_wide(device_id);
+        let mut mode: i32 = 0;
+        let hr = ((*pvtbl).get_share_mode)(policy, id_w.as_ptr(), &mut mode);
+        release(policy);
+        if hr == S_OK { Some(mode) } else { None }
+    }
+}
+
+fn read_u32_prop(device_id: &str, fmtid: &GUID, pid: u32) -> Option<u32> {
+    if device_id.is_empty() {
+        return None;
+    }
+    let policy = create_policy().ok()?;
+    unsafe {
+        let pvtbl = *(policy as *const *const IPolicyConfigVtbl);
+        let id_w = name_to_wide(device_id);
+        let key = PropertyKey { fmtid: *fmtid, pid };
+        let mut pv: PropVariant = std::mem::zeroed();
+        let hr = ((*pvtbl).get_property_value)(policy, id_w.as_ptr(), &key, &mut pv);
+        release(policy);
+        if hr == S_OK && pv.vt == VT_UI4 { Some(pv.data as u32) } else { None }
+    }
+}
+
+fn read_exclusive_props(device_id: &str) -> Option<(u32, u32)> {
+    let allow = read_u32_prop(device_id, &PKEY_ENDPOINT_EXCLUSIVE_FMTID, PKEY_EXCLUSIVE_ALLOW_PID)?;
+    let priority = read_u32_prop(device_id, &PKEY_ENDPOINT_EXCLUSIVE_FMTID, PKEY_EXCLUSIVE_PRIORITY_PID).unwrap_or(0);
+    Some((allow, priority))
+}
+
+fn guid_to_string(g: &GUID) -> String {
+    format!(
+        "{{{:08X}-{:04X}-{:04X}-{:02X}{:02X}-{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}}}",
+        g.data1, g.data2, g.data3,
+        g.data4[0], g.data4[1], g.data4[2], g.data4[3], g.data4[4], g.data4[5], g.data4[6], g.data4[7]
+    )
+}
+
+fn read_spatial_label(device_id: &str) -> String {
+    if device_id.is_empty() {
+        return "unknown".into();
+    }
+    let policy = match create_policy() {
+        Ok(p) => p,
+        Err(_) => return "unknown".into(),
+    };
+    unsafe {
+        let pvtbl = *(policy as *const *const IPolicyConfigVtbl);
+        let id_w = name_to_wide(device_id);
+        let key = PropertyKey { fmtid: PKEY_SPATIAL_FMTID, pid: PKEY_SPATIAL_PID };
+        let mut pv: PropVariant = std::mem::zeroed();
+        let hr = ((*pvtbl).get_property_value)(policy, id_w.as_ptr(), &key, &mut pv);
+        release(policy);
+        if hr != S_OK {
+            return "unknown".into();
+        }
+        if pv.vt == VT_CLSID && pv.data != 0 {
+            let g = *(pv.data as *const GUID);
+            windows_sys::Win32::System::Com::CoTaskMemFree(pv.data as *const _);
+            if g.data1 == 0 && g.data2 == 0 && g.data3 == 0 && g.data4.iter().all(|&b| b == 0) {
+                return "off".into();
+            }
+            if g.data1 == SPATIAL_WINDOWS_SONIC.data1
+                && g.data2 == SPATIAL_WINDOWS_SONIC.data2
+                && g.data3 == SPATIAL_WINDOWS_SONIC.data3
+                && g.data4 == SPATIAL_WINDOWS_SONIC.data4
+            {
+                return "windows_sonic".into();
+            }
+            return format!("guid:{}", guid_to_string(&g));
+        }
+        "off".into()
+    }
+}
+
+fn write_u32_prop(device_id: &str, fmtid: &GUID, pid: u32, value: u32) -> Result<(), DomainError> {
+    if device_id.is_empty() {
+        return Err(DomainError::ValidationFailed("默认音频输出设备未知，无法写入属性".into()));
+    }
+    let policy = create_policy()?;
+    unsafe {
+        let pvtbl = *(policy as *const *const IPolicyConfigVtbl);
+        let id_w = name_to_wide(device_id);
+        let key = PropertyKey { fmtid: *fmtid, pid };
+        let mut pv: PropVariant = std::mem::zeroed();
+        pv.vt = VT_UI4;
+        pv.data = value as usize;
+        let hr = ((*pvtbl).set_property_value)(policy, id_w.as_ptr(), &key, &pv);
+        release(policy);
+        if hr != S_OK {
+            return Err(DomainError::ProviderError(format!(
+                "IPolicyConfig::SetPropertyValue 失败 HRESULT=0x{hr:08X}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn write_spatial(device_id: &str, label: &str) -> Result<(), DomainError> {
+    if device_id.is_empty() {
+        return Err(DomainError::ValidationFailed("默认音频输出设备未知，无法设置空间音效".into()));
+    }
+    let guid = match label {
+        "off" | "none" | "disabled" => GUID_NULL,
+        "windows_sonic" | "sonic" => SPATIAL_WINDOWS_SONIC,
+        other => {
+            return Err(DomainError::ValidationFailed(format!(
+                "不支持的空间音效 '{other}'（支持 off / windows_sonic；其它已安装格式请在系统页选择）"
+            )));
+        }
+    };
+    let policy = create_policy()?;
+    unsafe {
+        let pvtbl = *(policy as *const *const IPolicyConfigVtbl);
+        let id_w = name_to_wide(device_id);
+        let key = PropertyKey { fmtid: PKEY_SPATIAL_FMTID, pid: PKEY_SPATIAL_PID };
+        let mut boxed = Box::new(guid);
+        let mut pv: PropVariant = std::mem::zeroed();
+        pv.vt = VT_CLSID;
+        pv.data = &mut *boxed as *mut GUID as usize;
+        let hr = ((*pvtbl).set_property_value)(policy, id_w.as_ptr(), &key, &pv);
+        drop(boxed);
+        release(policy);
+        if hr != S_OK {
+            return Err(DomainError::ProviderError(format!(
+                "设置空间音效失败 HRESULT=0x{hr:08X}"
+            )));
+        }
+    }
+    let got = read_spatial_label(device_id);
+    let expect = match label {
+        "none" | "disabled" => "off",
+        "sonic" => "windows_sonic",
+        other => other,
+    };
+    if expect == "windows_sonic" && got != "windows_sonic" {
+        return Err(DomainError::ProviderError(format!(
+            "空间音效回读不匹配：wrote={expect} read={got}"
+        )));
+    }
+    if expect == "off" && got != "off" && got != "unknown" {
+        return Err(DomainError::ProviderError(format!(
+            "空间音效回读不匹配：wrote={expect} read={got}"
+        )));
+    }
+    Ok(())
+}
+
+fn resolve_default_output_id() -> Result<String, DomainError> {
+    let (enumerator, _guard) = create_enumerator()?;
+    unsafe {
+        let id = default_id(enumerator, eRender).unwrap_or_default();
+        release(enumerator);
+        if id.is_empty() {
+            Err(DomainError::ProviderError("无法解析当前默认输出端点".into()))
+        } else {
+            Ok(id)
+        }
+    }
+}
+
+fn set_default_by_name_roles(flow: EDataFlow, name: &str, roles: &[ERole]) -> Result<(), DomainError> {
     let name = name.trim();
     if name.is_empty() {
-        return Err(DomainError::ValidationFailed(
-            "默认音频设备名称不能为空".into(),
-        ));
+        return Err(DomainError::ValidationFailed("默认音频设备名称不能为空".into()));
     }
     let (enumerator, _guard) = create_enumerator()?;
     unsafe {
@@ -350,25 +596,13 @@ fn set_default_by_name(flow: EDataFlow, name: &str) -> Result<(), DomainError> {
                 "未找到音频设备 '{name}'。已知: {known}"
             )));
         };
-
-        let mut policy: *mut core::ffi::c_void = ptr::null_mut();
-        let hr = CoCreateInstance(
-            &CLSID_POLICY_CONFIG,
-            ptr::null_mut(),
-            CLSCTX_ALL,
-            &IID_IPOLICY_CONFIG,
-            &mut policy,
-        );
-        if hr != S_OK || policy.is_null() {
-            release(enumerator);
-            return Err(DomainError::ProviderError(format!(
-                "CoCreateInstance(IPolicyConfig) 失败 HRESULT=0x{hr:08X}"
-            )));
-        }
+        let policy = match create_policy() {
+            Ok(p) => p,
+            Err(e) => { release(enumerator); return Err(e); }
+        };
         let pvtbl = *(policy as *const *const IPolicyConfigVtbl);
         let id_w: Vec<u16> = name_to_wide(&device_id);
-        // Set for console + multimedia roles so Win11 "default" matches UI expectation.
-        for role in [eConsole, eMultimedia] {
+        for &role in roles {
             let hr = ((*pvtbl).set_default_endpoint)(policy, id_w.as_ptr(), role);
             if hr != S_OK {
                 release(policy);
@@ -382,6 +616,10 @@ fn set_default_by_name(flow: EDataFlow, name: &str) -> Result<(), DomainError> {
         release(enumerator);
         Ok(())
     }
+}
+
+fn set_default_by_name(flow: EDataFlow, name: &str) -> Result<(), DomainError> {
+    set_default_by_name_roles(flow, name, &[eConsole, eMultimedia])
 }
 
 fn name_to_wide(s: &str) -> Vec<u16> {
@@ -398,4 +636,53 @@ pub fn set_default_output(name: &str) -> Result<(), DomainError> {
 
 pub fn set_default_input(name: &str) -> Result<(), DomainError> {
     set_default_by_name(eCapture, name)
+}
+
+pub fn set_default_communications_output(name: &str) -> Result<(), DomainError> {
+    set_default_by_name_roles(eRender, name, &[eCommunications])
+}
+
+pub fn set_default_communications_input(name: &str) -> Result<(), DomainError> {
+    set_default_by_name_roles(eCapture, name, &[eCommunications])
+}
+
+pub fn set_exclusive_allow(on: bool) -> Result<(), DomainError> {
+    let id = resolve_default_output_id()?;
+    write_u32_prop(&id, &PKEY_ENDPOINT_EXCLUSIVE_FMTID, PKEY_EXCLUSIVE_ALLOW_PID, if on { 1 } else { 0 })?;
+    match read_u32_prop(&id, &PKEY_ENDPOINT_EXCLUSIVE_FMTID, PKEY_EXCLUSIVE_ALLOW_PID) {
+        Some(v) if (v != 0) == on => Ok(()),
+        Some(v) => Err(DomainError::ProviderError(format!(
+            "独占模式允许回读不匹配：wrote={} read={v}", if on { 1 } else { 0 }
+        ))),
+        None => Err(DomainError::ProviderError("独占模式允许已写入但无法回读确认".into())),
+    }
+}
+
+pub fn set_exclusive_priority(on: bool) -> Result<(), DomainError> {
+    let id = resolve_default_output_id()?;
+    write_u32_prop(&id, &PKEY_ENDPOINT_EXCLUSIVE_FMTID, PKEY_EXCLUSIVE_PRIORITY_PID, if on { 1 } else { 0 })?;
+    match read_u32_prop(&id, &PKEY_ENDPOINT_EXCLUSIVE_FMTID, PKEY_EXCLUSIVE_PRIORITY_PID) {
+        Some(v) if (v != 0) == on => Ok(()),
+        Some(v) => Err(DomainError::ProviderError(format!(
+            "独占模式优先级回读不匹配：wrote={} read={v}", if on { 1 } else { 0 }
+        ))),
+        None => Err(DomainError::ProviderError("独占模式优先级已写入但无法回读确认".into())),
+    }
+}
+
+pub fn set_disable_enhancements(disable: bool) -> Result<(), DomainError> {
+    let id = resolve_default_output_id()?;
+    write_u32_prop(&id, &PKEY_DISABLE_SYSFX_FMTID, PKEY_DISABLE_SYSFX_PID, if disable { 1 } else { 0 })?;
+    match read_u32_prop(&id, &PKEY_DISABLE_SYSFX_FMTID, PKEY_DISABLE_SYSFX_PID) {
+        Some(v) if (v != 0) == disable => Ok(()),
+        Some(v) => Err(DomainError::ProviderError(format!(
+            "禁用音频增强回读不匹配：wrote={} read={v}", if disable { 1 } else { 0 }
+        ))),
+        None => Err(DomainError::ProviderError("禁用音频增强已写入但无法回读确认".into())),
+    }
+}
+
+pub fn set_spatial_sound(label: &str) -> Result<(), DomainError> {
+    let id = resolve_default_output_id()?;
+    write_spatial(&id, label.trim())
 }

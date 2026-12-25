@@ -1409,7 +1409,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             System, "声音", "Sound",
         )
         .pinyin("tongxin yinliang jiangdi", "txyli")
-        .aliases(&["通信设备", "独占模式", "空间音频", "降低音量", "ducking"])
+        .aliases(&["降低音量", "ducking", "通讯音量", "通信闪避"])
         .tags(&["system", "sound", "advanced"])
         .uri("ms-settings:sound")
         .status(Managed).risk(Low).perm(User).advanced()
@@ -1421,26 +1421,26 @@ fn build_catalog_items() -> Vec<SettingItem> {
                 opt("do_nothing", "不操作", "Do nothing"),
             ],
         }, SettingValue::String("reduce_80".into()))
-        .hint(r"UserDuckingPreference + waveOut/waveInGetDevCapsW")
-        .note("通信闪避可写；音频端点页经 COM 枚举并可设默认输出/输入（IPolicyConfig）")
+        .hint(r"UserDuckingPreference (HKCU Multimedia\\Audio)")
+        .note("通信闪避可写并回读；默认/通信端点、独占、增强禁用、空间音效在 system.sound_endpoints")
         .build(),
 
         ItemBuilder::new(
             "system.sound_endpoints",
-            "音频输入/输出设备",
-            "Audio input/output devices",
-            "枚举本机播放与录制设备，并在应用内设置默认输出/输入端点（经确认与操作历史）",
+            "音频设备与高级属性",
+            "Audio devices and advanced properties",
+            "枚举播放/录制设备；应用内设置默认与通信端点、独占模式、禁用增强、空间音效（经确认、回读与操作历史）",
             System, "声音", "Sound",
         )
         .pinyin("yinpin shebei shuchu shuru", "ypsb")
-        .aliases(&["播放设备", "录音设备", "默认声音设备", "audio devices"])
+        .aliases(&["播放设备", "录音设备", "默认声音设备", "audio devices", "独占模式", "空间音频", "音频增强", "通信设备"])
         .tags(&["sound", "devices"])
         .uri("ms-settings:sound")
         .status(Managed).risk(Low).perm(User)
         .control(SettingControl::Action { action_label: "刷新音频设备列表".into() }, SettingValue::String("idle".into()))
-        .hint(r"IMMDeviceEnumerator + IPolicyConfig::SetDefaultEndpoint (COM); WinMM fallback list")
-        .note("应用内枚举输入/输出设备；default_out:/default_in: 在 COM 实现前拒绝伪造成功")
-        .source_hint("WinMM device caps")
+        .hint(r"IMMDeviceEnumerator + IPolicyConfig SetDefaultEndpoint/Get-SetPropertyValue; WinMM fallback list")
+        .note("应用内：默认输出/输入、通信默认、独占允许/优先级、禁用增强、空间音效(off/windows_sonic)；均要求回读。厂商空间格式 GUID 只读展示")
+        .source_hint("Core Audio / IPolicyConfig")
         .build(),
 
         ItemBuilder::new(

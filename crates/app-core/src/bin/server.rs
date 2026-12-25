@@ -25,6 +25,36 @@ struct HistRestoreReq { history_id: String }
 #[derive(Deserialize)]
 struct UriReq { uri: String }
 
+fn percent_decode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let h = |c: u8| -> Option<u8> {
+                match c {
+                    b'0'..=b'9' => Some(c - b'0'),
+                    b'a'..=b'f' => Some(c - b'a' + 10),
+                    b'A'..=b'F' => Some(c - b'A' + 10),
+                    _ => None,
+                }
+            };
+            if let (Some(a), Some(b)) = (h(bytes[i + 1]), h(bytes[i + 2])) {
+                out.push(char::from(a * 16 + b));
+                i += 3;
+                continue;
+            }
+        }
+        if bytes[i] == b'+' {
+            out.push(' ');
+        } else {
+            out.push(bytes[i] as char);
+        }
+        i += 1;
+    }
+    out
+}
+
 fn json_resp(status: u16, body: serde_json::Value) -> Response<std::io::Cursor<Vec<u8>>> {
     let bytes = serde_json::to_vec(&body).unwrap_or_default();
     Response::from_data(bytes)
@@ -57,7 +87,15 @@ fn main() {
         let mut body_str = String::new();
         let _ = req.as_reader().read_to_string(&mut body_str);
 
-        let result: Result<serde_json::Value, String> = match (req.method(), path) {
+        let result: Result<serde_json::Value, String> = if *req.method() == Method::Get
+            && path.starts_with("/api/settings/")
+            && path != "/api/settings/"
+        {
+            let id = path.trim_start_matches("/api/settings/");
+            let id = percent_decode(id);
+            core.get_setting_detail(&id).map(|v| json!(v)).map_err(|e| e.to_string())
+        } else {
+        match (req.method(), path) {
             (Method::Get, "/api/health") => Ok(json!({ "ok": true })),
             (Method::Get, "/api/state") => core.get_app_state().map(|v| json!(v)).map_err(|e| e.to_string()),
             (Method::Get, "/api/overview") => core.get_system_overview().map(|v| json!(v)).map_err(|e| e.to_string()),
@@ -127,6 +165,7 @@ fn main() {
                     .and_then(|r| core.open_settings_uri(&r.uri).map(|v| json!({ "message": v })).map_err(|e| e.to_string()))
             }
             _ => Err(format!("Not Found: {} {}", req.method(), path)),
+        }
         };
 
         let resp = match result {

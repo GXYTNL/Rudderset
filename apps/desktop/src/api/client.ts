@@ -59,6 +59,13 @@ export const api = {
     return httpJson(`/api/settings${qs}`);
   },
 
+  getSettingDetail(settingId: string): Promise<SettingDetail> {
+    if (isTauri()) {
+      return invoke("get_setting_detail", { settingId });
+    }
+    return httpJson(`/api/settings/${encodeURIComponent(settingId)}`);
+  },
+
   searchSettings(params: {
     text: string;
     category?: SettingCategory | null;

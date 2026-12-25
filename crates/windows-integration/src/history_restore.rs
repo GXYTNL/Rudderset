@@ -343,34 +343,95 @@ fn restore_audio(prev: &str, cmd: &str) -> HistoryRestore {
     if is_refresh(cmd) {
         return HistoryRestore::Unavailable("刷新音频设备没有改变默认设备。".into());
     }
-    let (input, _) = if let Some(name) = cmd.strip_prefix("default_in:") {
-        (true, name)
+    if let Some(rest) = cmd.strip_prefix("exclusive_allow:") {
+        let _ = rest;
+        let Some(v) = audio_field(prev, "exclusive_allow") else {
+            return HistoryRestore::Unavailable("操作前没有独占模式允许状态，不能恢复。".into());
+        };
+        return HistoryRestore::Commands(vec![(
+            "system.sound_endpoints".into(),
+            format!("exclusive_allow:{v}"),
+        )]);
+    }
+    if let Some(rest) = cmd.strip_prefix("exclusive_priority:") {
+        let _ = rest;
+        let Some(v) = audio_field(prev, "exclusive_priority") else {
+            return HistoryRestore::Unavailable("操作前没有独占模式优先级状态，不能恢复。".into());
+        };
+        return HistoryRestore::Commands(vec![(
+            "system.sound_endpoints".into(),
+            format!("exclusive_priority:{v}"),
+        )]);
+    }
+    if let Some(rest) = cmd.strip_prefix("disable_sysex:") {
+        let _ = rest;
+        let Some(v) = audio_field(prev, "disable_sysex") else {
+            return HistoryRestore::Unavailable("操作前没有音频增强禁用状态，不能恢复。".into());
+        };
+        return HistoryRestore::Commands(vec![(
+            "system.sound_endpoints".into(),
+            format!("disable_sysex:{v}"),
+        )]);
+    }
+    if let Some(rest) = cmd.strip_prefix("spatial:") {
+        let _ = rest;
+        let Some(v) = audio_field(prev, "spatial") else {
+            return HistoryRestore::Unavailable("操作前没有空间音效状态，不能恢复。".into());
+        };
+        if v.starts_with("guid:") {
+            return HistoryRestore::Unavailable(
+                "操作前空间音效是厂商格式 GUID，应用内仅支持恢复 off/windows_sonic。".into(),
+            );
+        }
+        return HistoryRestore::Commands(vec![("system.sound_endpoints".into(), format!("spatial:{v}"))]);
+    }
+    let (kind, _) = if cmd.strip_prefix("default_in:").is_some() {
+        ("default_in", true)
     } else if cmd.strip_prefix("default_out:").is_some() || cmd.strip_prefix("default:").is_some() {
-        (false, "")
+        ("default_out", false)
+    } else if cmd.strip_prefix("comms_in:").is_some() {
+        ("comms_in", true)
+    } else if cmd.strip_prefix("comms_out:").is_some() {
+        ("comms_out", false)
     } else {
         return HistoryRestore::Unavailable(format!("无法识别的音频命令「{cmd}」，不能恢复。"));
     };
-    let Some(previous_default) = audio_default_name(prev, input) else {
+    let Some(previous_default) = audio_starred_name(prev, kind) else {
         return HistoryRestore::Unavailable(
-            "操作前的音频列表没有标出默认设备，不能恢复到原来的默认设备。".into(),
+            "操作前的音频列表没有标出对应默认设备，不能恢复。".into(),
         );
     };
-    let restore_cmd = if input {
-        format!("default_in:{previous_default}")
-    } else {
-        format!("default_out:{previous_default}")
-    };
-    HistoryRestore::Commands(vec![("system.sound_endpoints".into(), restore_cmd)])
+    HistoryRestore::Commands(vec![(
+        "system.sound_endpoints".into(),
+        format!("{kind}:{previous_default}"),
+    )])
 }
 
-fn audio_default_name(prev: &str, input: bool) -> Option<String> {
+fn audio_field(prev: &str, key: &str) -> Option<String> {
     if !prev.starts_with("audio ") {
         return None;
     }
-    let section = if input {
-        prev.split(" ; in=").nth(1)?.split(" ; ").next()?
-    } else {
-        prev.split("out=").nth(1)?.split(" ; in=").next()?
+    for part in prev.split(" ; ") {
+        if let Some(v) = part.strip_prefix(&format!("{key}=")) {
+            let v = v.trim();
+            if !v.is_empty() {
+                return Some(v.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn audio_starred_name(prev: &str, kind: &str) -> Option<String> {
+    if !prev.starts_with("audio ") {
+        return None;
+    }
+    let section = match kind {
+        "default_in" => prev.split(" ; in=").nth(1)?.split(" ; ").next()?,
+        "default_out" => prev.split("out=").nth(1)?.split(" ; in=").next()?,
+        "comms_in" => prev.split(" ; comms_in=").nth(1)?.split(" ; ").next()?,
+        "comms_out" => prev.split(" ; comms_out=").nth(1)?.split(" ; ").next()?,
+        _ => return None,
     };
     for name in section.split("||") {
         let name = name.trim();
@@ -383,6 +444,7 @@ fn audio_default_name(prev: &str, input: bool) -> Option<String> {
     }
     None
 }
+
 
 fn restore_bluetooth(prev: &str, cmd: &str) -> HistoryRestore {
     if is_refresh(cmd) {
@@ -932,6 +994,34 @@ mod tests {
             HistoryRestore::Commands(vec![(
                 "system.sound_endpoints".into(),
                 "default_out:Speakers".into()
+            )])
+        );
+    }
+
+    #[test]
+    fn audio_comms_and_exclusive_restore_from_summary() {
+        let prev = s(
+            "audio out=Speakers*||Headphones ; in=Mic* ; default_out_id=1 ; default_in_id=2 ; comms_out=Headphones*||Speakers ; comms_in=Mic* ; exclusive_allow=1 ; exclusive_priority=0 ; disable_sysex=0 ; spatial=off ; share_mode=shared",
+        );
+        assert_eq!(
+            plan_history_restore("system.sound_endpoints", &prev, &s("comms_out:Speakers")),
+            HistoryRestore::Commands(vec![(
+                "system.sound_endpoints".into(),
+                "comms_out:Headphones".into()
+            )])
+        );
+        assert_eq!(
+            plan_history_restore("system.sound_endpoints", &prev, &s("exclusive_allow:0")),
+            HistoryRestore::Commands(vec![(
+                "system.sound_endpoints".into(),
+                "exclusive_allow:1".into()
+            )])
+        );
+        assert_eq!(
+            plan_history_restore("system.sound_endpoints", &prev, &s("spatial:windows_sonic")),
+            HistoryRestore::Commands(vec![(
+                "system.sound_endpoints".into(),
+                "spatial:off".into()
             )])
         );
     }

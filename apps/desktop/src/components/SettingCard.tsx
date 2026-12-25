@@ -86,7 +86,15 @@ function friendlyCurrent(detail: SettingDetail): string {
   if (id === "system.sound_endpoints") {
     const outs = parsePipeList(takeField(s, "out")).map((x) => x.replace(/\*$/, ""));
     const inns = parsePipeList(takeField(s, "in")).map((x) => x.replace(/\*$/, ""));
-    return "输出 " + outs.length + " · 输入 " + inns.length;
+    const spatial = takeField(s, "spatial");
+    const exclusive = takeField(s, "exclusive_allow");
+    const bits = [
+      "输出 " + outs.length,
+      "输入 " + inns.length,
+      exclusive === "1" ? "允许独占" : exclusive === "0" ? "共享优先" : null,
+      spatial ? "空间 " + spatial : null,
+    ].filter(Boolean);
+    return bits.join(" · ");
   }
   if (id === "devices.device_manager") {
     const rows = parseDeviceSummary(s);
@@ -509,23 +517,37 @@ const EndpointPanel: React.FC<{
   if (id === "system.sound_endpoints") {
     const outs = parsePipeList(takeField(raw, "out"));
     const inns = parsePipeList(takeField(raw, "in"));
-    const row = (label: string, kind: "out" | "in") => {
+    const commsOuts = parsePipeList(takeField(raw, "comms_out"));
+    const commsInns = parsePipeList(takeField(raw, "comms_in"));
+    const exclusiveAllow = takeField(raw, "exclusive_allow") === "1";
+    const exclusivePriority = takeField(raw, "exclusive_priority") === "1";
+    const disableSysex = takeField(raw, "disable_sysex") === "1";
+    const spatial = takeField(raw, "spatial") ?? "unknown";
+    const shareMode = takeField(raw, "share_mode") ?? "";
+    const row = (
+      label: string,
+      kind: "out" | "in" | "comms_out" | "comms_in",
+      chip: string
+    ) => {
       const star = label.endsWith("*");
       const name = star ? label.slice(0, -1) : label;
+      const cmdPrefix =
+        kind === "out"
+          ? "default_out:"
+          : kind === "in"
+            ? "default_in:"
+            : kind === "comms_out"
+              ? "comms_out:"
+              : "comms_in:";
       return (
         <div className="endpoint-row" key={kind + "-" + name}>
           <span>
             {name}
-            {star ? <span className="meta-chip">默认</span> : null}
+            {star ? <span className="meta-chip">{chip}</span> : null}
           </span>
           {!star && (
-            <button
-              className="btn btn-primary"
-              onClick={() =>
-                send(kind === "out" ? "default_out:" + name : "default_in:" + name)
-              }
-            >
-              设为默认
+            <button className="btn btn-primary" onClick={() => send(cmdPrefix + name)}>
+              设为{chip}
             </button>
           )}
         </div>
@@ -542,12 +564,62 @@ const EndpointPanel: React.FC<{
           )}
         </div>
         <div className="endpoint-section">
-          <div className="endpoint-section-title">输出</div>
-          {outs.length === 0 ? <div className="endpoint-empty">无输出设备</div> : outs.map((o) => row(o, "out"))}
+          <div className="endpoint-section-title">默认输出</div>
+          {outs.length === 0 ? <div className="endpoint-empty">无输出设备</div> : outs.map((o) => row(o, "out", "默认"))}
         </div>
         <div className="endpoint-section">
-          <div className="endpoint-section-title">输入</div>
-          {inns.length === 0 ? <div className="endpoint-empty">无输入设备</div> : inns.map((o) => row(o, "in"))}
+          <div className="endpoint-section-title">默认输入</div>
+          {inns.length === 0 ? <div className="endpoint-empty">无输入设备</div> : inns.map((o) => row(o, "in", "默认"))}
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">通信默认输出</div>
+          {(commsOuts.length ? commsOuts : outs).map((o) => row(o, "comms_out", "通信"))}
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">通信默认输入</div>
+          {(commsInns.length ? commsInns : inns).map((o) => row(o, "comms_in", "通信"))}
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">默认输出高级属性</div>
+          <div className="endpoint-row">
+            <span>允许应用独占控制此设备{shareMode ? <span className="meta-chip">引擎 {shareMode}</span> : null}</span>
+            <button className="btn btn-primary" onClick={() => send("exclusive_allow:" + (exclusiveAllow ? "0" : "1"))}>
+              {exclusiveAllow ? "关闭允许独占" : "开启允许独占"}
+            </button>
+          </div>
+          <div className="endpoint-row">
+            <span>独占模式应用优先级</span>
+            <button className="btn btn-primary" onClick={() => send("exclusive_priority:" + (exclusivePriority ? "0" : "1"))}>
+              {exclusivePriority ? "关闭优先级" : "开启优先级"}
+            </button>
+          </div>
+          <div className="endpoint-row">
+            <span>禁用音频增强（SysFx）</span>
+            <button className="btn btn-primary" onClick={() => send("disable_sysex:" + (disableSysex ? "0" : "1"))}>
+              {disableSysex ? "恢复增强" : "禁用增强"}
+            </button>
+          </div>
+          <div className="endpoint-row">
+            <span>
+              空间音效
+              <span className="meta-chip">{spatial}</span>
+            </span>
+            <div className="endpoint-actions">
+              <button className="btn" onClick={() => send("spatial:off")} disabled={spatial === "off"}>
+                关闭
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={() => send("spatial:windows_sonic")}
+                disabled={spatial === "windows_sonic"}
+              >
+                Windows Sonic
+              </button>
+            </div>
+          </div>
+          <div className="endpoint-hint">
+            写入经 IPolicyConfig 属性并回读；厂商空间格式（Dolby 等）只读展示 GUID，不在应用内伪造切换。
+          </div>
         </div>
       </div>
     );

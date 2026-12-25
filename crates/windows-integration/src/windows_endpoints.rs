@@ -1677,8 +1677,29 @@ pub fn apply_audio_device_command(cmd: &str) -> Result<(), DomainError> {
     if let Some(name) = c.strip_prefix("default:") {
         return crate::windows_audio_com::set_default_output(name);
     }
+    if let Some(name) = c.strip_prefix("comms_out:") {
+        return crate::windows_audio_com::set_default_communications_output(name);
+    }
+    if let Some(name) = c.strip_prefix("comms_in:") {
+        return crate::windows_audio_com::set_default_communications_input(name);
+    }
+    if let Some(rest) = c.strip_prefix("exclusive_allow:") {
+        let on = matches!(rest.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true");
+        return crate::windows_audio_com::set_exclusive_allow(on);
+    }
+    if let Some(rest) = c.strip_prefix("exclusive_priority:") {
+        let on = matches!(rest.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true");
+        return crate::windows_audio_com::set_exclusive_priority(on);
+    }
+    if let Some(rest) = c.strip_prefix("disable_sysex:") {
+        let on = matches!(rest.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true");
+        return crate::windows_audio_com::set_disable_enhancements(on);
+    }
+    if let Some(label) = c.strip_prefix("spatial:") {
+        return crate::windows_audio_com::set_spatial_sound(label);
+    }
     Err(DomainError::ValidationFailed(format!(
-        "未知音频命令 '{}'",
+        "未知音频命令 '{}'（支持 default_out/in、comms_out/in、exclusive_allow/priority、disable_sysex、spatial）",
         c
     )))
 }

@@ -1,3 +1,14 @@
+## Unreleased — local upgrade (sound advanced + IA audit + lighter UI refresh)
+
+- **Sound advanced expansion** (`system.sound_endpoints`): in-app **communications default** out/in via `IPolicyConfig::SetDefaultEndpoint(eCommunications)`; **exclusive allow / exclusive priority** via endpoint Fx property keys with readback; **disable SysFx enhancements** via `PKEY_AudioEndpoint_Disable_SysFx` with readback; **spatial sound** `off` / `windows_sonic` write+readback (vendor GUID formats stay read-only display). Ducking remains on `system.sound_advanced`.
+- History restore covers comms defaults, exclusive_*, disable_sysex, spatial(off/windows_sonic).
+- UI: sound endpoint panel sections for communications defaults + advanced properties; confirmation refresh now updates overview/history and **only touched settings** (avoids re-reading all catalog values). Favorite toggle is local-only.
+- **IA audit (Win11 Settings map)**: catalog still **210**. No silent URI relabel. Still honest URI: focus assist, focus sessions, Xbox networking (no verified R/W/readback). Still not full originals: per-app volume mixer (IAudioSessionManager2), vendor spatial packs beyond Sonic, BitLocker changes, complex Bluetooth pairing UI, recovery reset (never), optional-updates system page open (WUA install remains in-app), cleanmgr/srchadmin/fonts-folder/user-profiles **labeled fallbacks only**.
+- ReadOnly review: activation, Hello/passkeys, BitLocker status, Defender status, Insider, data-usage limits, linked devices, family/work accounts kept ReadOnly (no verified safe writer).
+- Catalog notes/aliases updated for sound items. Bridge: `GET /api/settings/{id}` for targeted refresh.
+- Tests: cargo test --workspace --offline **51 passed**; desktop vitest **10 passed**. Artifacts rebuilt: `portable-win/Rudderset.exe`, WebView2Loader.dll, rudderset-server.exe, NSIS `Rudderset-Setup-0.1.0.exe`.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (ISearchCrawlScopeManager + disk cleanup scan + fonts install)
 
 - Search Windows: **authoritative** crawl-scope writes via `ISearchCrawlScopeManager` (`AddUserScopeRule` + `SaveAll`) with `IncludedInCrawlScope` readback. Listing prefers `EnumerateScopeRules`; if the COM enumerator cannot be walked, read-only WorkingSetRules is labeled as the CSM persistence mirror (never the write path). Registry-only Include writes removed. `open`/srchadmin remains fallback only.
