@@ -1826,3 +1826,318 @@ pub fn battery_saver_apply(cmd: &str) -> Result<String, DomainError> {
         "未知电池节省命令 '{cmd}'（支持 refresh|threshold:0-100）"
     )))
 }
+
+// -------------------- Language capabilities (DISM) --------------------
+
+fn run_dism(args: &[&str]) -> Result<String, DomainError> {
+    let output = std::process::Command::new("dism.exe")
+        .args(args)
+        .output()
+        .map_err(|e| DomainError::ProviderError(format!("启动 DISM 失败: {e}")))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if !output.status.success() {
+        let detail = if !stderr.is_empty() { stderr } else if !stdout.is_empty() { stdout } else {
+            format!("exit={:?}", output.status.code())
+        };
+        return Err(DomainError::ProviderError(format!(
+            "dism {} 失败: {detail}",
+            args.join(" ")
+        )));
+    }
+    Ok(stdout)
+}
+
+fn parse_language_capabilities(dism_out: &str) -> Vec<(String, String)> {
+    let mut rows = Vec::new();
+    let mut current: Option<String> = None;
+    let mut state = String::new();
+    for line in dism_out.lines() {
+        let t = line.trim();
+        let lower = t.to_ascii_lowercase();
+        if lower.starts_with("capability identity") || lower.starts_with("功能标识") || lower.starts_with("功能标识符") {
+            if let Some(name) = current.take() {
+                rows.push((name, state.clone()));
+            }
+            if let Some(rest) = t.split(':').nth(1) {
+                current = Some(rest.trim().to_string());
+                state = "unknown".into();
+            }
+        } else if lower.starts_with("state") || lower.starts_with("状态") {
+            if let Some(rest) = t.split(':').nth(1) {
+                state = rest.trim().to_string();
+            }
+        }
+    }
+    if let Some(name) = current {
+        rows.push((name, state));
+    }
+    rows
+        .into_iter()
+        .filter(|(n, _)| n.to_ascii_lowercase().contains("language."))
+        .collect()
+}
+
+/// List installed/available language capabilities via DISM; fall back to registry languages.
+pub fn language_features_detailed() -> String {
+    let base = language_features_summary();
+    match run_dism(&["/online", "/get-capabilities", "/limitaccess"]) {
+        Ok(out) => {
+            let rows = parse_language_capabilities(&out);
+            if rows.is_empty() {
+                format!("{base} ; dism_caps=(none_or_unparsed)")
+            } else {
+                let installed: Vec<String> = rows
+                    .iter()
+                    .filter(|(_, s)| {
+                        let l = s.to_ascii_lowercase();
+                        l.contains("installed") || l.contains("已安装")
+                    })
+                    .map(|(n, s)| format!("{n}|{s}"))
+                    .take(24)
+                    .collect();
+                let available: Vec<String> = rows
+                    .iter()
+                    .filter(|(_, s)| {
+                        let l = s.to_ascii_lowercase();
+                        l.contains("not present") || l.contains("未安装") || l.contains("absent")
+                    })
+                    .map(|(n, _)| n.clone())
+                    .take(12)
+                    .collect();
+                format!(
+                    "{base} ; dism_installed=[{}] ; dism_sample_absent=[{}]",
+                    installed.join(" || "),
+                    available.join(" || ")
+                )
+            }
+        }
+        Err(e) => format!("{base} ; dism_error={e}"),
+    }
+}
+
+/// Commands: refresh|idle | install:<CapabilityName> | remove:<CapabilityName>
+pub fn language_features_apply(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim();
+    let lower = c.to_ascii_lowercase();
+    if lower.is_empty() || lower == "refresh" || lower == "idle" || lower == "list" {
+        return Ok(language_features_detailed());
+    }
+    if let Some(name) = c.strip_prefix("install:") {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(DomainError::ValidationFailed("install: 后需要 Capability 名称".into()));
+        }
+        if !name.to_ascii_lowercase().contains("language.") {
+            return Err(DomainError::ValidationFailed(
+                "仅允许安装 Language.* 功能包，拒绝其他 Capability".into(),
+            ));
+        }
+        let _ = run_dism(&[
+            "/online",
+            "/add-capability",
+            &format!("/capabilityname:{name}"),
+            "/limitaccess",
+        ])?;
+        return Ok(format!("ok; installed={name}; {}", language_features_detailed()));
+    }
+    if let Some(name) = c.strip_prefix("remove:") {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(DomainError::ValidationFailed("remove: 后需要 Capability 名称".into()));
+        }
+        if !name.to_ascii_lowercase().contains("language.") {
+            return Err(DomainError::ValidationFailed(
+                "仅允许移除 Language.* 功能包，拒绝其他 Capability".into(),
+            ));
+        }
+        let _ = run_dism(&[
+            "/online",
+            "/remove-capability",
+            &format!("/capabilityname:{name}"),
+        ])?;
+        return Ok(format!("ok; removed={name}; {}", language_features_detailed()));
+    }
+    Err(DomainError::ValidationFailed(format!(
+        "未知语言功能命令 '{cmd}'（支持 refresh|install:<Capability>|remove:<Capability>）"
+    )))
+}
+
+/// Probe for a Windows data-limit registry value if present; otherwise session counters only.
+pub fn data_usage_detailed() -> String {
+    let base = data_usage_summary();
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let mut limit_bits = Vec::new();
+    // Known-ish locations used by some Windows builds / Settings pages.
+    let probes = [
+        r"Software\Microsoft\Windows\CurrentVersion\Connectivity",
+        r"Software\Microsoft\Windows\CurrentVersion\NetworkUsage",
+        r"Software\Microsoft\DusmSvc",
+    ];
+    for path in probes {
+        if let Ok(key) = hkcu.open_subkey(path) {
+            for name in [
+                "DataLimitInMB",
+                "LimitInMB",
+                "MonthlyLimit",
+                "DataLimit",
+            ] {
+                if let Ok(v) = key.get_value::<u32, _>(name) {
+                    limit_bits.push(format!("HKCU\\{}\\{}={}", path, name, v));
+                }
+            }
+        }
+    }
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    if let Ok(key) = hklm.open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList\DefaultMediaCost") {
+        for media in ["Ethernet", "WiFi", "3G", "4G", "5G"] {
+            if let Ok(v) = key.get_value::<u32, _>(media) {
+                limit_bits.push(format!("DefaultMediaCost.{media}={v}"));
+            }
+        }
+    }
+    if limit_bits.is_empty() {
+        format!("{base} ; limit_registry=(none_found) ; note=no_verifiable_writable_limit")
+    } else {
+        format!("{base} ; limit_probe=[{}] ; note=probe_only_no_write", limit_bits.join(" || "))
+    }
+}
+
+/// Adaptive brightness Enable DWORD when present and readable.
+pub fn adaptive_brightness_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let path = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\AdaptiveBrightness";
+    let Ok(key) = hklm.open_subkey(path) else {
+        return "adaptive_brightness: key_missing ; cabc=oem_specific".into();
+    };
+    let enable = key.get_value::<u32, _>("Enabled").or_else(|_| key.get_value::<u32, _>("Enable"));
+    match enable {
+        Ok(v) => format!("adaptive_brightness: Enabled={v} ; note=sensor_adaptive_not_content_cabc"),
+        Err(_) => "adaptive_brightness: Enabled=(absent) ; cabc=oem_specific".into(),
+    }
+}
+
+pub fn adaptive_brightness_apply(on: bool) -> Result<String, DomainError> {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let path = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\AdaptiveBrightness";
+    let (key, _) = hklm
+        .create_subkey(path)
+        .map_err(|e| DomainError::ProviderError(format!("打开 AdaptiveBrightness 失败: {e}")))?;
+    let v = if on { 1u32 } else { 0u32 };
+    key.set_value("Enabled", &v)
+        .map_err(|e| DomainError::ProviderError(format!("写入 Enabled 失败: {e}")))?;
+    // Read back
+    let after = key.get_value::<u32, _>("Enabled").unwrap_or(v);
+    if after != v {
+        return Err(DomainError::ProviderError(
+            "已写入自适应亮度，但读回值不匹配".into(),
+        ));
+    }
+    Ok(format!("ok; Enabled={after}; {}", adaptive_brightness_summary()))
+}
+
+pub fn additional_clocks_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let mut parts = Vec::new();
+    for idx in ["1", "2"] {
+        let path = format!(r"Control Panel\TimeDate\AdditionalClocks\{idx}");
+        if let Ok(key) = hkcu.open_subkey(&path) {
+            let enable = key.get_value::<u32, _>("Enable").unwrap_or(0);
+            let name = key.get_value::<String, _>("DisplayName").unwrap_or_default();
+            let tz = key.get_value::<u32, _>("TzIndex").unwrap_or(0);
+            parts.push(format!("clock{idx}:enable={enable},name={name},tz={tz}"));
+        } else {
+            parts.push(format!("clock{idx}:absent"));
+        }
+    }
+    format!("additional_clocks: {}", parts.join(" || "))
+}
+
+pub fn additional_clocks_apply(spec: &str) -> Result<String, DomainError> {
+    // Format: <1|2>:<0|1>:<DisplayName>:<TzIndex>
+    let parts: Vec<&str> = spec.splitn(4, ':').collect();
+    if parts.len() < 4 {
+        return Err(DomainError::ValidationFailed(
+            "格式: <1|2>:<0|1>:<显示名>:<TzIndex>".into(),
+        ));
+    }
+    let idx = parts[0];
+    if idx != "1" && idx != "2" {
+        return Err(DomainError::ValidationFailed("时钟序号只能是 1 或 2".into()));
+    }
+    let enable: u32 = parts[1]
+        .parse()
+        .map_err(|_| DomainError::ValidationFailed("enable 须为 0 或 1".into()))?;
+    if enable > 1 {
+        return Err(DomainError::ValidationFailed("enable 须为 0 或 1".into()));
+    }
+    let name = parts[2];
+    let tz: u32 = parts[3]
+        .parse()
+        .map_err(|_| DomainError::ValidationFailed("TzIndex 须为整数".into()))?;
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let path = format!(r"Control Panel\TimeDate\AdditionalClocks\{idx}");
+    let (key, _) = hkcu
+        .create_subkey(&path)
+        .map_err(|e| DomainError::ProviderError(format!("创建附加时钟键失败: {e}")))?;
+    key.set_value("Enable", &enable)
+        .map_err(|e| DomainError::ProviderError(e.to_string()))?;
+    key.set_value("DisplayName", &name)
+        .map_err(|e| DomainError::ProviderError(e.to_string()))?;
+    key.set_value("TzIndex", &tz)
+        .map_err(|e| DomainError::ProviderError(e.to_string()))?;
+    Ok(format!("ok; {}", additional_clocks_summary()))
+}
+
+pub fn computer_name_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let name = hklm
+        .open_subkey(r"SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName")
+        .ok()
+        .and_then(|k| k.get_value::<String, _>("ComputerName").ok())
+        .unwrap_or_else(|| "(unknown)".into());
+    let pending = hklm
+        .open_subkey(r"SYSTEM\CurrentControlSet\Control\ComputerName\ActiveComputerName")
+        .ok()
+        .and_then(|k| k.get_value::<String, _>("ComputerName").ok())
+        .unwrap_or_default();
+    format!("computer_name: current={name} ; active={pending}")
+}
+
+pub fn passkeys_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let mut hints = Vec::new();
+    if hkcu.open_subkey(r"Software\Microsoft\Windows\CurrentVersion\WebAuthn").is_ok() {
+        hints.push("WebAuthn_key=present");
+    }
+    if hkcu
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Authentication\LogonUI\UserTile")
+        .is_ok()
+    {
+        hints.push("UserTile=present");
+    }
+    // Ngc (Windows Hello) container presence is a weak passkey-related signal.
+    let ngc = std::path::Path::new(r"C:\Windows\ServiceProfiles\LocalService\AppData\Local\Microsoft\Ngc");
+    if ngc.exists() {
+        hints.push("Ngc_container=present");
+    }
+    if hints.is_empty() {
+        "passkeys: clues=(none) ; manage_via=ms-settings:signinoptions".into()
+    } else {
+        format!("passkeys: {} ; manage_via=ms-settings:signinoptions", hints.join(" || "))
+    }
+}

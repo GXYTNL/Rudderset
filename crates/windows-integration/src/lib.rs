@@ -83,6 +83,10 @@ pub fn is_command_setting(setting_id: &str) -> bool {
             | "accounts.other_users"
             | "network.metered_connection"
             | "system.battery_saver"
+            | "network.ethernet_uri"
+            | "network.dialup_uri"
+            | "devices.connected_devices"
+            | "time.language_features"
     )
 }
 

@@ -1793,10 +1793,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("yitaiwang youxian", "ytw")
         .aliases(&["以太网", "有线网络", "ethernet"])
         .uri("ms-settings:network-ethernet")
-        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
-        .control(SettingControl::ReadOnly, SettingValue::String("adapters".into()))
-        .hint(r"IP Helper GetAdaptersAddresses / sysinfo Networks — 只读摘要")
-        .note("应用内只读展示以太网适配器状态；高级属性仍见网络适配器高级项")
+        .status(Managed).risk(High).perm(Admin).recoverable(true)
+        .control(SettingControl::Text { placeholder: "refresh 或 dhcp:<适配器> / static:<适配器>|<IP>|<掩码>[|<网关>[|<DNS>]]".into() }, SettingValue::String("refresh".into()))
+        .hint(r"netsh interface ipv4 set address/dnsservers")
+        .note("Managed：netsh 设置 DHCP/静态 IPv4 与 DNS；需管理员。失败会报错，不会假装成功。")
         .source_hint("适配器枚举")
         .build(),
 
@@ -1810,10 +1810,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("bohao lianjie", "bh")
         .aliases(&["拨号", "dial-up", "dialup", "调制解调器"])
         .uri("ms-settings:network-dialup")
-        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
-        .control(SettingControl::ReadOnly, SettingValue::String("dialup: probing".into()))
-        .hint(r"RasEnumEntriesW filtered non-VPN names")
-        .note("ReadOnly：应用内枚举拨号条目；完整拨号向导仍走系统页")
+        .status(Managed).risk(Medium).perm(User).recoverable(true)
+        .control(SettingControl::Text { placeholder: "refresh 或 connect:<名称> / hangup:<名称> / disconnect".into() }, SettingValue::String("refresh".into()))
+        .hint(r"RasDialW / RasHangUpW on non-VPN RAS entries")
+        .note("Managed：RAS 连接/断开已有拨号条目；交互式新建仍用系统页。")
         .source_hint("RAS phonebook")
         .build(),
 
@@ -2601,10 +2601,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .aliases(&["自适应亮度", "自动亮度", "adaptive brightness", "CABC", "根据内容更改亮度"])
         .tags(&["display", "battery"])
         .uri("ms-settings:display")
-        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
-        .control(SettingControl::ReadOnly, SettingValue::String("cabc: unknown".into()))
-        .hint(r"FeatureTestControl / AdaptiveBrightness probe; content CABC is OEM-specific")
-        .note("ReadOnly：内容自适应亮度依 OEM/驱动，应用内只做探测，完整开关请用系统显示页")
+        .status(Native).risk(Low).perm(Admin).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AdaptiveBrightness\Enabled")
+        .note(r"Native：写入 HKLM AdaptiveBrightness\Enabled 并读回。内容自适应亮度（CABC）仍属 OEM，不在此伪造。")
         .source_hint("显示驱动注册表探测")
         .build(),
 
@@ -3375,8 +3375,8 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:datausage")
         .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
         .control(SettingControl::ReadOnly, SettingValue::String("data_usage".into()))
-        .hint("sysinfo Networks total_received/transmitted since boot")
-        .note("ReadOnly：会话累计计数，不是运营商计费周期")
+        .hint(r"sysinfo Networks + optional limit registry probe")
+        .note("ReadOnly：会话累计 + 限制注册表探测；未找到可验证可写的计费周期限额时不提供写入。")
         .build(),
 
         ItemBuilder::new(
@@ -3595,10 +3595,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .aliases(&["连接的设备", "添加设备", "connected devices"])
         .tags(&["devices"])
         .uri("ms-settings:bluetooth")
-        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
-        .control(SettingControl::ReadOnly, SettingValue::String("connected".into()))
-        .hint("SetupDiGetClassDevsW DIGCF_PRESENT|ALLCLASSES sample")
-        .note("ReadOnly：设备树摘要；配对向导仍可回落系统")
+        .status(Managed).risk(Medium).perm(Admin).recoverable(true)
+        .control(SettingControl::Text { placeholder: "refresh 或 enable:<实例ID> / disable:<实例ID>".into() }, SettingValue::String("refresh".into()))
+        .hint(r"SetupDiGetClassDevsW + CM_Enable/Disable_DevNode")
+        .note("Managed：枚举即插即用设备并可启停；删除设备不在此执行。")
         .build(),
 
         ItemBuilder::new(
@@ -3671,11 +3671,83 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .aliases(&["语言包", "可选语言功能", "language pack"])
         .tags(&["language"])
         .uri("ms-settings:regionlanguage")
-        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
-        .control(SettingControl::ReadOnly, SettingValue::String("languages".into()))
-        .hint(r"HKCU\Control Panel\Desktop\PreferredUILanguages + International\User Profile")
-        .note("ReadOnly：语言列表；添加语言包向导保留系统页")
+        .status(Managed).risk(High).perm(Admin).recoverable(false)
+        .control(SettingControl::Text { placeholder: "refresh 或 install:<Language.*Capability> / remove:<...>".into() }, SettingValue::String("refresh".into()))
+        .hint(r"dism /online /get-capabilities|/add-capability|/remove-capability")
+        .note("Managed：DISM 列出/安装/移除 Language.* 功能包；安装不可从历史简单撤销。")
         .build(),
+
+        ItemBuilder::new(
+            "time.additional_clocks",
+            "附加时钟",
+            "Additional clocks",
+            "配置最多两个附加时钟（显示名与时区索引）",
+            TimeAndLanguage, "日期和时间", "Date & time",
+        )
+        .pinyin("fujia shizhong", "fjsz")
+        .aliases(&["附加时钟", "多时钟", "additional clock"])
+        .tags(&["time", "clock"])
+        .uri("ms-settings:dateandtime")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Text { placeholder: "1:1:名称:TzIndex".into() }, SettingValue::String("1:0::0".into()))
+        .hint(r"HKCU\Control Panel\TimeDate\AdditionalClocks\{1|2}")
+        .note("Native：写入附加时钟 Enable/DisplayName/TzIndex 并读回")
+        .source_hint("附加时钟注册表")
+        .build(),
+
+        ItemBuilder::new(
+            "system.computer_name",
+            "设备名称（计算机名）",
+            "Device / computer name",
+            "只读显示当前计算机名；重命名请用系统关于页（需重启）",
+            System, "关于", "About",
+        )
+        .pinyin("shebei mingcheng jisuanji ming", "sbmc")
+        .aliases(&["计算机名", "设备名称", "rename pc", "computer name"])
+        .tags(&["system", "about"])
+        .uri("ms-settings:about")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("computer_name".into()))
+        .hint(r"HKLM\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName")
+        .note("ReadOnly：应用内显示名称。重命名会触发重启且本应用不执行 Rename-Computer。")
+        .source_hint("ComputerName 注册表")
+        .build(),
+
+        ItemBuilder::new(
+            "accounts.passkeys",
+            "通行密钥 / Passkeys",
+            "Passkeys",
+            "只读探测 WebAuthn/Windows Hello 相关线索；管理仍走系统登录选项",
+            Accounts, "登录选项", "Sign-in options",
+        )
+        .pinyin("tongxing miyue passkey", "txmy")
+        .aliases(&["通行密钥", "passkey", "无Authn"])
+        .tags(&["accounts", "security"])
+        .uri("ms-settings:signinoptions")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("passkeys".into()))
+        .hint(r"WebAuthn / Ngc presence probe")
+        .note("ReadOnly：不在应用内创建或删除通行密钥")
+        .source_hint("本地线索探测")
+        .build(),
+
+        ItemBuilder::new(
+            "gaming.xbox_networking",
+            "Xbox 网络",
+            "Xbox networking",
+            "诚实 URI：NAT/多播等检测仍由系统 Xbox 网络页完成",
+            Gaming, "Xbox 网络", "Xbox networking",
+        )
+        .pinyin("xbox wangluo", "xbox")
+        .aliases(&["Xbox", "NAT", "xbox networking"])
+        .tags(&["gaming"])
+        .uri("ms-settings:gaming-xboxnetworking")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint(r"ShellExecuteW -> ms-settings:gaming-xboxnetworking")
+        .note("诚实 URI：不把本地探测冒充 Xbox 网络诊断结果")
+        .build(),
+
 
     ]
 }
@@ -3793,6 +3865,10 @@ mod tests {
             "accounts.other_users",
             "network.metered_connection",
             "system.battery_saver",
+            "network.ethernet_uri",
+            "network.dialup_uri",
+            "devices.connected_devices",
+            "time.language_features",
         ];
         for id in managed_ids {
             let item = catalog.get(id).expect(id);
@@ -3808,6 +3884,7 @@ mod tests {
         let stay_uri = [
             "system.focus_assist",
             "system.focus_session_duration",
+            "gaming.xbox_networking",
         ];
         for id in stay_uri {
             let item = catalog.get(id).expect(id);
@@ -3817,12 +3894,27 @@ mod tests {
         for id in [
             "accounts.family_uri",
             "accounts.email_accounts",
-            "system.display_brightness_adaptive",
         ] {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, ReadOnly, "{} should be ReadOnly", id);
             assert!(!matches!(item.control, SettingControl::UriLink), "{} must not be UriLink", id);
         }
+        let adaptive = catalog.get("system.display_brightness_adaptive").unwrap();
+        assert_eq!(adaptive.status, Native, "adaptive brightness should be Native");
+        assert!(!matches!(adaptive.control, SettingControl::UriLink));
+        for id in [
+            "network.ethernet_uri",
+            "network.dialup_uri",
+            "devices.connected_devices",
+            "time.language_features",
+        ] {
+            let item = catalog.get(id).expect(id);
+            assert_eq!(item.status, Managed, "{} should be Managed", id);
+            assert!(!matches!(item.control, SettingControl::UriLink), "{} must not be UriLink", id);
+        }
+        let xbox = catalog.get("gaming.xbox_networking").unwrap();
+        assert_eq!(xbox.status, Uri);
+        assert!(matches!(xbox.control, SettingControl::UriLink));
         for id in ["update.optional_updates", "system.recovery_reset"] {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Managed, "{} should be Managed", id);
@@ -3836,14 +3928,13 @@ mod tests {
             "accessibility.eye_control",
             "system.phone_link",
             "network.data_usage",
-            "devices.connected_devices",
-            "time.language_features",
             "accounts.family_uri",
             "accounts.email_accounts",
-            "system.display_brightness_adaptive",
             "apps.apps_for_websites_uri",
             "accounts.work_school_uri",
             "privacy.device_encryption_uri",
+            "system.computer_name",
+            "accounts.passkeys",
         ];
         for id in readonly_now {
             let item = catalog.get(id).expect(id);
@@ -3874,7 +3965,7 @@ mod tests {
                 acc.5 + s.unsupported_count,
             )
         });
-        assert_eq!(totals.2, 2, "expected exactly 2 honest URI remainders (focus assist + focus sessions), got {}", totals.2);
+        assert_eq!(totals.2, 3, "expected exactly 3 honest URI remainders (focus assist + focus sessions + xbox networking), got {}", totals.2);
         assert_eq!(totals.4, 0, "storage spaces should no longer be Planned");
     }
 }

@@ -1797,3 +1797,360 @@ pub fn display_topology_summary() -> String {
         }
     }
 }
+
+// -------------------- Ethernet (netsh IPv4) --------------------
+
+fn run_netsh(args: &[&str]) -> Result<String, DomainError> {
+    let output = std::process::Command::new("netsh")
+        .args(args)
+        .output()
+        .map_err(|e| DomainError::ProviderError(format!("启动 netsh 失败: {e}")))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if !output.status.success() {
+        let detail = if !stderr.is_empty() {
+            stderr
+        } else if !stdout.is_empty() {
+            stdout
+        } else {
+            format!("exit={:?}", output.status.code())
+        };
+        return Err(DomainError::ProviderError(format!(
+            "netsh {} 失败: {detail}",
+            args.join(" ")
+        )));
+    }
+    Ok(stdout)
+}
+
+fn ethernet_iface_names() -> Vec<String> {
+    let Ok(out) = run_netsh(&["interface", "ipv4", "show", "interfaces"]) else {
+        return Vec::new();
+    };
+    let mut names = Vec::new();
+    for line in out.lines() {
+        let t = line.trim();
+        if t.is_empty() || t.contains("Idx") || t.contains("---") {
+            continue;
+        }
+        let parts: Vec<&str> = t.split_whitespace().collect();
+        if parts.len() >= 5 {
+            let name = parts[4..].join(" ");
+            if !name.is_empty() {
+                names.push(name);
+            }
+        }
+    }
+    names
+}
+
+/// Rich ethernet summary: interface list + IPv4 config snippets via netsh.
+pub fn ethernet_summary() -> String {
+    let names = ethernet_iface_names();
+    if names.is_empty() {
+        use sysinfo::Networks;
+        let nets = Networks::new_with_refreshed_list();
+        let mut parts = Vec::new();
+        for (name, data) in nets.iter().take(8) {
+            parts.push(format!(
+                "{} rx={:.1}MB tx={:.1}MB",
+                name,
+                data.total_received() as f64 / 1_048_576.0,
+                data.total_transmitted() as f64 / 1_048_576.0
+            ));
+        }
+        if parts.is_empty() {
+            return "ethernet: adapters=(none) ; note=netsh_or_sysinfo".into();
+        }
+        return format!(
+            "ethernet: adapters={} ; note=sysinfo_fallback",
+            parts.join(" || ")
+        );
+    }
+
+    let mut parts = Vec::new();
+    for name in names.iter().take(8) {
+        let cfg = run_netsh(&["interface", "ipv4", "show", "config", name]).unwrap_or_default();
+        let mut mode = "unknown";
+        let mut ip = String::new();
+        let mut dns = String::new();
+        for line in cfg.lines() {
+            let l = line.to_ascii_lowercase();
+            if l.contains("dhcp")
+                && (l.contains("yes") || l.contains("是") || l.contains("enabled"))
+            {
+                mode = "dhcp";
+            }
+            if l.contains("dhcp")
+                && (l.contains("no") || l.contains("否") || l.contains("disabled"))
+            {
+                mode = "static";
+            }
+            if l.contains("ip address") || l.contains("ip 地址") || l.contains("ip地址") {
+                if let Some(rest) = line.split(':').nth(1) {
+                    ip = rest.trim().to_string();
+                }
+            }
+            if l.contains("dns server") || l.contains("dns 服务器") || l.contains("dns服务器") {
+                if let Some(rest) = line.split(':').nth(1) {
+                    let v = rest.trim();
+                    if !v.is_empty() && dns.is_empty() {
+                        dns = v.to_string();
+                    }
+                }
+            }
+        }
+        parts.push(format!(
+            "{}|mode={}|ip={}|dns={}",
+            name,
+            mode,
+            if ip.is_empty() { "-" } else { &ip },
+            if dns.is_empty() { "-" } else { &dns }
+        ));
+    }
+    format!(
+        "ethernet: count={} ifaces={} ; note=netsh_ipv4_config",
+        parts.len(),
+        parts.join(" || ")
+    )
+}
+
+fn validate_ipv4(s: &str) -> Result<(), DomainError> {
+    let parts: Vec<&str> = s.split('.').collect();
+    if parts.len() != 4 {
+        return Err(DomainError::ValidationFailed(format!("无效 IPv4: {s}")));
+    }
+    for p in parts {
+        let n: u32 = p
+            .parse()
+            .map_err(|_| DomainError::ValidationFailed(format!("无效 IPv4: {s}")))?;
+        if n > 255 {
+            return Err(DomainError::ValidationFailed(format!("无效 IPv4: {s}")));
+        }
+    }
+    Ok(())
+}
+
+/// Commands: refresh|idle|list | dhcp:<adapter> | static:<adapter>|<ip>|<mask>[|<gateway>[|<dns>]]
+pub fn apply_ethernet_command(cmd: &str) -> Result<(), DomainError> {
+    let c = cmd.trim();
+    if c.is_empty()
+        || c.eq_ignore_ascii_case("refresh")
+        || c.eq_ignore_ascii_case("idle")
+        || c.eq_ignore_ascii_case("list")
+    {
+        return Ok(());
+    }
+    if let Some(name) = c.strip_prefix("dhcp:") {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(DomainError::ValidationFailed("dhcp: 后需要适配器名称".into()));
+        }
+        let _ = run_netsh(&[
+            "interface",
+            "ipv4",
+            "set",
+            "address",
+            &format!("name={name}"),
+            "source=dhcp",
+        ])?;
+        let _ = run_netsh(&[
+            "interface",
+            "ipv4",
+            "set",
+            "dnsservers",
+            &format!("name={name}"),
+            "source=dhcp",
+        ]);
+        return Ok(());
+    }
+    if let Some(rest) = c.strip_prefix("static:") {
+        let parts: Vec<&str> = rest.split('|').map(str::trim).collect();
+        if parts.len() < 3 {
+            return Err(DomainError::ValidationFailed(
+                "static 格式: static:<适配器>|<IP>|<掩码>[|<网关>[|<DNS>]]".into(),
+            ));
+        }
+        let name = parts[0];
+        let ip = parts[1];
+        let mask = parts[2];
+        let gateway = parts.get(3).copied().unwrap_or("");
+        let dns = parts.get(4).copied().unwrap_or("");
+        if name.is_empty() {
+            return Err(DomainError::ValidationFailed("适配器名称不能为空".into()));
+        }
+        validate_ipv4(ip)?;
+        validate_ipv4(mask)?;
+        if !gateway.is_empty() {
+            validate_ipv4(gateway)?;
+        }
+        if !dns.is_empty() {
+            validate_ipv4(dns)?;
+        }
+        let mut args = vec![
+            "interface".to_string(),
+            "ipv4".to_string(),
+            "set".to_string(),
+            "address".to_string(),
+            format!("name={name}"),
+            "source=static".to_string(),
+            format!("addr={ip}"),
+            format!("mask={mask}"),
+        ];
+        if !gateway.is_empty() {
+            args.push(format!("gateway={gateway}"));
+        }
+        let arg_refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+        let _ = run_netsh(&arg_refs)?;
+        if !dns.is_empty() {
+            let _ = run_netsh(&[
+                "interface",
+                "ipv4",
+                "set",
+                "dnsservers",
+                &format!("name={name}"),
+                "source=static",
+                &format!("address={dns}"),
+                "register=primary",
+                "validate=no",
+            ])?;
+        }
+        return Ok(());
+    }
+    Err(DomainError::ValidationFailed(format!(
+        "未知以太网命令 '{c}'（支持 refresh|dhcp:<适配器>|static:<适配器>|<IP>|<掩码>[|<网关>[|<DNS>]]）"
+    )))
+}
+
+/// Apply DNS profile to known IPv4 interfaces via netsh.
+pub fn apply_dns_profile(profile: &str) -> Result<(), DomainError> {
+    let p = profile.trim().to_ascii_lowercase();
+    let servers: Option<(&str, Option<&str>)> = match p.as_str() {
+        "dhcp" => None,
+        "alidns" | "aliyun" => Some(("223.5.5.5", Some("223.6.6.6"))),
+        "cloudflare" => Some(("1.1.1.1", Some("1.0.0.1"))),
+        "google" => Some(("8.8.8.8", Some("8.8.4.4"))),
+        other => {
+            return Err(DomainError::ValidationFailed(format!(
+                "未知 DNS 方案 '{other}'（dhcp|alidns|aliyun|cloudflare|google）"
+            )));
+        }
+    };
+    let names = ethernet_iface_names();
+    if names.is_empty() {
+        return Err(DomainError::ProviderError(
+            "未找到可用的 IPv4 接口，无法设置 DNS".into(),
+        ));
+    }
+    let mut errors = Vec::new();
+    for name in &names {
+        if let Some((primary, secondary)) = servers {
+            match run_netsh(&[
+                "interface",
+                "ipv4",
+                "set",
+                "dnsservers",
+                &format!("name={name}"),
+                "source=static",
+                &format!("address={primary}"),
+                "register=primary",
+                "validate=no",
+            ]) {
+                Ok(_) => {
+                    if let Some(sec) = secondary {
+                        let _ = run_netsh(&[
+                            "interface",
+                            "ipv4",
+                            "add",
+                            "dnsservers",
+                            &format!("name={name}"),
+                            &format!("address={sec}"),
+                            "index=2",
+                            "validate=no",
+                        ]);
+                    }
+                }
+                Err(e) => errors.push(format!("{name}: {e}")),
+            }
+        } else if let Err(e) = run_netsh(&[
+            "interface",
+            "ipv4",
+            "set",
+            "dnsservers",
+            &format!("name={name}"),
+            "source=dhcp",
+        ]) {
+            errors.push(format!("{name}: {e}"));
+        }
+    }
+    if errors.len() == names.len() {
+        return Err(DomainError::ProviderError(format!(
+            "所有接口 DNS 设置失败: {}",
+            errors.join(" || ")
+        )));
+    }
+    Ok(())
+}
+
+pub fn dns_profile_summary() -> String {
+    let names = ethernet_iface_names();
+    if names.is_empty() {
+        return "dns_profile: interfaces=(none)".into();
+    }
+    let mut parts = Vec::new();
+    for name in names.iter().take(6) {
+        let cfg =
+            run_netsh(&["interface", "ipv4", "show", "dnsservers", name]).unwrap_or_default();
+        let mut dns = Vec::new();
+        for line in cfg.lines() {
+            for token in line.split_whitespace() {
+                if validate_ipv4(token).is_ok() {
+                    dns.push(token.to_string());
+                }
+            }
+        }
+        parts.push(format!(
+            "{}:[{}]",
+            name,
+            if dns.is_empty() {
+                "dhcp_or_none".to_string()
+            } else {
+                dns.join(",")
+            }
+        ));
+    }
+    format!("dns_profile: {}", parts.join(" || "))
+}
+
+/// Dial-up commands: refresh | connect: | connect_auth: | hangup: | disconnect
+pub fn apply_dialup_command(cmd: &str) -> Result<(), DomainError> {
+    let c = cmd.trim();
+    if c.is_empty() || c.eq_ignore_ascii_case("refresh") || c.eq_ignore_ascii_case("idle") {
+        return Ok(());
+    }
+    if c.eq_ignore_ascii_case("disconnect") {
+        return vpn_hangup(None);
+    }
+    if let Some(name) = c.strip_prefix("hangup:") {
+        return vpn_hangup(Some(name.trim()));
+    }
+    if let Some(rest) = c.strip_prefix("connect_auth:") {
+        let parts: Vec<&str> = rest.split('\u{1f}').collect();
+        if parts.len() < 3 {
+            return Err(DomainError::ValidationFailed(
+                "connect_auth 格式为 connect_auth:名称<US>用户名<US>密码".into(),
+            ));
+        }
+        return vpn_connect(parts[0].trim(), Some(parts[1].trim()), Some(parts[2].trim()));
+    }
+    if let Some(name) = c.strip_prefix("connect:") {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(DomainError::ValidationFailed("connect: 后需要拨号条目名称".into()));
+        }
+        return vpn_connect(name, None, None);
+    }
+    Err(DomainError::ValidationFailed(format!(
+        "未知拨号命令 '{c}'（支持 connect: / connect_auth: / hangup: / disconnect）"
+    )))
+}

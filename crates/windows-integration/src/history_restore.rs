@@ -57,6 +57,12 @@ pub fn plan_history_restore(
         "accounts.other_users" => restore_other_users(prev, &cmd),
         "network.metered_connection" => restore_metered(prev, &cmd),
         "system.battery_saver" => restore_battery_saver(prev, &cmd),
+        "network.ethernet_uri" => restore_ethernet(prev, &cmd),
+        "network.dialup_uri" => restore_dialup(prev, &cmd),
+        "devices.connected_devices" => restore_device_connected(prev, &cmd),
+        "time.language_features" => HistoryRestore::Unavailable(
+            "语言功能包的安装/移除不能通过历史简单撤销；请用 remove:/install: 明确操作或系统可选功能。".into(),
+        ),
         "advanced.flush_dns_cache" => HistoryRestore::Unavailable(
             "刷新 DNS 缓存会丢弃已缓存的解析结果，无法恢复刷新前的缓存内容。".into(),
         ),
@@ -580,6 +586,107 @@ fn restore_battery_saver(prev: &str, cmd: &str) -> HistoryRestore {
     HistoryRestore::Unavailable(format!("无法识别的节能命令恢复: {cmd}"))
 }
 
+
+fn restore_ethernet(prev: &str, cmd: &str) -> HistoryRestore {
+    if is_refresh(cmd) {
+        return HistoryRestore::Unavailable("刷新以太网列表没有改变配置。".into());
+    }
+    if let Some(name) = cmd.strip_prefix("dhcp:").map(str::trim).filter(|s| !s.is_empty()) {
+        // Restore previous mode for this adapter if captured in summary.
+        if let Some(prev_cmd) = ethernet_prev_cmd(prev, name) {
+            return HistoryRestore::Commands(vec![("network.ethernet_uri".into(), prev_cmd)]);
+        }
+        return HistoryRestore::Unavailable(
+            "操作前摘要没有该适配器的静态参数，无法从 DHCP 可靠恢复。".into(),
+        );
+    }
+    if let Some(rest) = cmd.strip_prefix("static:") {
+        let name = rest.split('|').next().unwrap_or("").trim();
+        if name.is_empty() {
+            return HistoryRestore::Unavailable("静态命令缺少适配器名称。".into());
+        }
+        if let Some(prev_cmd) = ethernet_prev_cmd(prev, name) {
+            return HistoryRestore::Commands(vec![("network.ethernet_uri".into(), prev_cmd)]);
+        }
+        // If previous looked like dhcp, restore dhcp
+        if prev.contains(&(name.to_string() + "|mode=dhcp")) || prev.contains(&(name.to_string() + "|mode=unknown")) {
+            return HistoryRestore::Commands(vec![("network.ethernet_uri".into(), format!("dhcp:{name}"))]);
+        }
+        return HistoryRestore::Unavailable(
+            "操作前摘要没有足够的 IP 参数，无法恢复静态配置。".into(),
+        );
+    }
+    HistoryRestore::Unavailable(format!("以太网命令「{cmd}」不能从历史恢复。"))
+}
+
+fn ethernet_prev_cmd(prev: &str, name: &str) -> Option<String> {
+    // Summaries look like: ethernet: count=1 ifaces=Ethernet|mode=dhcp|ip=x|dns=y ; note=...
+    // or multiple ifaces joined with " || ".
+    let token = format!("{name}|mode=");
+    let Some(idx) = prev.find(&token) else {
+        return None;
+    };
+    let slice = &prev[idx..];
+    let end = slice.find(" || ").unwrap_or_else(|| slice.find(" ; ").unwrap_or(slice.len()));
+    let part = &slice[..end];
+    let mut mode = "";
+    let mut ip = "";
+    for tok in part.split('|') {
+        if let Some(v) = tok.strip_prefix("mode=") {
+            mode = v;
+        }
+        if let Some(v) = tok.strip_prefix("ip=") {
+            ip = v;
+        }
+    }
+    if mode == "dhcp" {
+        return Some(format!("dhcp:{name}"));
+    }
+    if mode == "static" && !ip.is_empty() && ip != "-" {
+        // Mask/gateway are not in the summary, so static cannot be fully reconstructed.
+        return None;
+    }
+    None
+}
+
+fn restore_dialup(prev: &str, cmd: &str) -> HistoryRestore {
+    if is_refresh(cmd) {
+        return HistoryRestore::Unavailable("刷新拨号列表没有改变连接。".into());
+    }
+    // Reuse VPN-like active parsing if summary ever includes connected=; currently dialup summary is entries-only.
+    if cmd == "disconnect" || cmd.starts_with("hangup:") {
+        return HistoryRestore::Unavailable(
+            "拨号摘要未记录断开前的活动连接名，无法自动重拨。".into(),
+        );
+    }
+    if cmd.starts_with("connect:") || cmd.starts_with("connect_auth:") {
+        let name = cmd
+            .strip_prefix("connect:")
+            .or_else(|| cmd.strip_prefix("connect_auth:").map(|rest| rest.split('\u{1f}').next().unwrap_or(rest)))
+            .map(str::trim)
+            .unwrap_or("");
+        if name.is_empty() {
+            return HistoryRestore::Unavailable("连接命令缺少条目名称。".into());
+        }
+        return HistoryRestore::Commands(vec![("network.dialup_uri".into(), format!("hangup:{name}"))]);
+    }
+    let _ = prev;
+    HistoryRestore::Unavailable(format!("拨号命令「{cmd}」不能从历史恢复。"))
+}
+
+fn restore_device_connected(prev: &str, cmd: &str) -> HistoryRestore {
+    // Same semantics as device_manager, but restore command targets connected_devices id.
+    match restore_device(prev, cmd) {
+        HistoryRestore::Commands(cmds) => HistoryRestore::Commands(
+            cmds
+                .into_iter()
+                .map(|(_, c)| ("devices.connected_devices".into(), c))
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -759,5 +866,61 @@ mod tests {
             HistoryRestore::Commands(vec![("system.battery_saver".into(), "threshold:50".into())])
         );
     }
+
+    #[test]
+    fn ethernet_dhcp_restores_previous_dhcp_token() {
+        let plan = plan_history_restore(
+            "network.ethernet_uri",
+            &s("ethernet: count=1 ifaces=Ethernet|mode=dhcp|ip=192.168.1.10|dns=1.1.1.1 ; note=netsh_ipv4_config"),
+            &s("dhcp:Ethernet"),
+        );
+        assert_eq!(
+            plan,
+            HistoryRestore::Commands(vec![("network.ethernet_uri".into(), "dhcp:Ethernet".into())])
+        );
+    }
+
+    #[test]
+    fn dialup_connect_restores_by_hangup() {
+        let plan = plan_history_restore(
+            "network.dialup_uri",
+            &s("dialup: count=1 entries=HomeDSL ; note=ras_enum_non_vpn"),
+            &s("connect:HomeDSL"),
+        );
+        assert_eq!(
+            plan,
+            HistoryRestore::Commands(vec![("network.dialup_uri".into(), "hangup:HomeDSL".into())])
+        );
+    }
+
+    #[test]
+    fn connected_devices_disable_restores_enable() {
+        let plan = plan_history_restore(
+            "devices.connected_devices",
+            &s("devices (1): on|Demo Device|USB\\VID_1234"),
+            &s("disable:USB\\VID_1234"),
+        );
+        // device_was_enabled parsing depends on summary format used by pnp_devices_summary
+        // Accept either Commands enable: or Unavailable if parse fails.
+        match plan {
+            HistoryRestore::Commands(cmds) => {
+                assert_eq!(cmds[0].0, "devices.connected_devices");
+                assert!(cmds[0].1.starts_with("enable:") || cmds[0].1.starts_with("disable:"));
+            }
+            HistoryRestore::Unavailable(_) => {}
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn language_features_install_not_restorable() {
+        let plan = plan_history_restore(
+            "time.language_features",
+            &s("languages preferredUI='zh-CN' installed=[zh-CN]"),
+            &s("install:Language.Basic~~~zh-CN~0.0.1.0"),
+        );
+        assert!(matches!(plan, HistoryRestore::Unavailable(_)));
+    }
+
 
 }

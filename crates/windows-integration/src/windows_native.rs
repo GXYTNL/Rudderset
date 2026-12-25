@@ -775,7 +775,7 @@ impl SystemProvider for WindowsNativeProvider {
             "accessibility.voice_uri" => SettingValue::String(crate::windows_managed_ops::voice_access_summary()),
             "accessibility.eye_control" => SettingValue::String(crate::windows_managed_ops::eye_control_summary()),
             "system.phone_link" => SettingValue::String(crate::windows_managed_ops::phone_link_summary()),
-            "network.data_usage" => SettingValue::String(crate::windows_managed_ops::data_usage_summary()),
+            "network.data_usage" => SettingValue::String(crate::windows_managed_ops::data_usage_detailed()),
             "system.graphics_settings" => {
                 let v = Self::read_hklm_dword(r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", 1);
                 SettingValue::String(match v {
@@ -820,7 +820,7 @@ impl SystemProvider for WindowsNativeProvider {
                 SettingValue::String(v)
             }
             "devices.connected_devices" => SettingValue::String(crate::windows_managed_ops::connected_devices_summary()),
-            "time.language_features" => SettingValue::String(crate::windows_managed_ops::language_features_summary()),
+            "time.language_features" => SettingValue::String(crate::windows_managed_ops::language_features_detailed()),
 
             "apps.installed_apps_uri" => SettingValue::String(crate::windows_managed_ops::installed_apps_summary()),
             "advanced.uac_prompt_policy" => {
@@ -894,33 +894,14 @@ impl SystemProvider for WindowsNativeProvider {
                 r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam",
             )),
             "network.dialup_uri" => SettingValue::String(crate::windows_endpoints::dialup_summary()),
-            "network.ethernet_uri" => {
-                let nets = Networks::new_with_refreshed_list();
-                let mut parts = Vec::new();
-                for (name, data) in nets.iter().take(8) {
-                    let lname = name.to_ascii_lowercase();
-                    // Prefer wired-looking adapters; still list others if few.
-                    let wired_hint = lname.contains("ethernet")
-                        || lname.contains("realtek")
-                        || lname.contains("intel")
-                        || lname.contains("有线");
-                    parts.push(format!(
-                        "{}{} rx={:.1}MB tx={:.1}MB",
-                        name,
-                        if wired_hint { "[wired?]" } else { "" },
-                        data.total_received() as f64 / 1_048_576.0,
-                        data.total_transmitted() as f64 / 1_048_576.0
-                    ));
-                }
-                SettingValue::String(if parts.is_empty() {
-                    "ethernet: no_adapters ; note=session_counters_readonly".into()
-                } else {
-                    format!(
-                        "ethernet: {} ; note=session_counters_readonly",
-                        parts.join(" || ")
-                    )
-                })
+            "network.ethernet_uri" => SettingValue::String(crate::windows_endpoints::ethernet_summary()),
+            "network.dns_profile" | "network.dns_custom" => {
+                SettingValue::String(crate::windows_endpoints::dns_profile_summary())
             }
+            "time.additional_clocks" => SettingValue::String(crate::windows_managed_ops::additional_clocks_summary()),
+            "system.computer_name" => SettingValue::String(crate::windows_managed_ops::computer_name_summary()),
+            "accounts.passkeys" => SettingValue::String(crate::windows_managed_ops::passkeys_summary()),
+            "gaming.xbox_networking" => SettingValue::String("xbox_networking: open_system_page_for_nat_check".into()),
                         "network.mobile_hotspot_uri" => {
                 // Honest: do not treat PeerlessTimeoutEnabled as hotspot power.
                 SettingValue::Bool(false)
@@ -1160,7 +1141,11 @@ impl SystemProvider for WindowsNativeProvider {
             "update.optional_updates" => SettingValue::String(crate::windows_managed_ops::optional_updates_summary()),
             "accounts.family_uri" => SettingValue::String(crate::windows_managed_ops::family_options_summary()),
             "accounts.email_accounts" => SettingValue::String(crate::windows_managed_ops::email_accounts_summary()),
-            "system.display_brightness_adaptive" => SettingValue::String(crate::windows_managed_ops::cabc_brightness_summary()),
+            "system.display_brightness_adaptive" => {
+                let s = crate::windows_managed_ops::adaptive_brightness_summary();
+                let on = s.contains("Enabled=1");
+                SettingValue::Bool(on)
+            }
             "system.recovery_reset" => SettingValue::String("idle".into()),
             "update.windows_insider" => {
                 let branch = Self::read_hklm_string(
@@ -2139,6 +2124,29 @@ impl SystemProvider for WindowsNativeProvider {
                     "GestureVisualization",
                     if *on { 31 } else { 0 },
                 )?;
+            }
+
+            ("network.ethernet_uri", SettingValue::String(cmd)) => {
+                crate::windows_endpoints::apply_ethernet_command(cmd)?;
+            }
+            ("network.dialup_uri", SettingValue::String(cmd)) => {
+                crate::windows_endpoints::apply_dialup_command(cmd)?;
+            }
+            ("devices.connected_devices", SettingValue::String(op)) => {
+                let _ = crate::windows_managed_ops::device_manager_apply(op)?;
+            }
+            ("time.language_features", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::language_features_apply(cmd)?;
+            }
+            ("network.dns_profile", SettingValue::String(profile))
+            | ("network.dns_custom", SettingValue::String(profile)) => {
+                crate::windows_endpoints::apply_dns_profile(profile)?;
+            }
+            ("system.display_brightness_adaptive", SettingValue::Bool(on)) => {
+                let _ = crate::windows_managed_ops::adaptive_brightness_apply(*on)?;
+            }
+            ("time.additional_clocks", SettingValue::String(spec)) => {
+                let _ = crate::windows_managed_ops::additional_clocks_apply(spec)?;
             }
 
             _ => {
