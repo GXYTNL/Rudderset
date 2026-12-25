@@ -558,9 +558,9 @@ fn build_catalog_items() -> Vec<SettingItem> {
                 opt("3840x2160@60", "3840×2160 @ 60Hz", "3840x2160@60"),
             ],
         }, SettingValue::String("keep".into()))
-        .hint(r"EnumDisplaySettingsW / ChangeDisplaySettingsExW (CDS_UPDATEREGISTRY); HDR/多屏排列仍可经 ms-settings:display")
-        .note("应用内读取当前分辨率与刷新率，并可切换到列表中的已枚举模式；复杂 HDR/多显示器拓扑保留系统页入口")
-        .source_hint("Display API 当前模式")
+        .hint(r"EnumDisplaySettingsW / ChangeDisplaySettingsExW / EnumDisplayDevicesW; HDR via ms-settings:display")
+        .note("应用内读取主显示器模式与多显示器枚举，并可切换已列出的分辨率/刷新率；HDR 与复杂拓扑仍请用系统显示页")
+        .source_hint("Display API + monitor enum")
         .build(),
 
         ItemBuilder::new(
@@ -575,8 +575,8 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:sound")
         .status(Native).risk(Low).perm(User)
         .control(SettingControl::Range { min: 0, max: 100, step: 1, unit: "%".to_string() }, SettingValue::Int(50))
-        .hint(r"waveOutGetVolume / waveOutSetVolume (master); 多端点默认设备与混音器见 ms-settings:sound")
-        .note("应用内调节主音量；逐应用混音器与端点切换向导仍走系统页")
+        .hint(r"waveOutGetVolume / waveOutSetVolume; device list in sound_advanced")
+        .note("应用内调节主音量（waveOut）；设备列表见声音高级项摘要。默认端点切换需 Core Audio COM，未完成前会明确报错")
         .source_hint("WinMM master volume")
         .build(),
 
@@ -656,9 +656,9 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:bluetooth")
         .status(Managed).risk(Low).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(true))
-        .hint(r"HKLM\SYSTEM\CurrentControlSet\Services\bthserv + Radio Management; 配对向导仍用 ms-settings:bluetooth")
-        .note("应用内开关蓝牙无线电并列出已配对摘要；新设备配对向导仍打开系统页")
-        .source_hint("Bluetooth radio / 服务状态")
+        .hint(r"BluetoothFindFirstRadio / BluetoothEnableDiscovery / BluetoothEnableIncomingConnections")
+        .note("应用内检测蓝牙无线电并切换可被发现/可连接状态（非完整电量开关）；配对向导仍打开系统页")
+        .source_hint("Bluetooth radio API")
         .build(),
 
         ItemBuilder::new(
@@ -673,7 +673,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:printers")
         .status(Managed).risk(Low).perm(User)
         .control(SettingControl::Action { action_label: "刷新打印机列表".into() }, SettingValue::String("idle".into()))
-        .hint(r"winspool EnumPrintersW; 添加向导可用 devices.printers_add_by_ip 或 ms-settings:printers")
+        .hint(r"winspool EnumPrintersW / SetDefaultPrinterW")
         .note("应用内枚举已安装打印机；图形化添加向导仍可跳转系统页")
         .source_hint("Winspool 枚举")
         .build(),
@@ -749,9 +749,9 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:network-wifi")
         .status(Managed).risk(Medium).perm(User)
         .control(SettingControl::Action { action_label: "刷新 WLAN 扫描".into() }, SettingValue::String("idle".into()))
-        .hint(r"WlanEnumInterfaces / WlanGetAvailableNetworkList / WlanConnect (配置文件); sandbox 模拟扫描结果")
-        .note("应用内扫描并显示可用网络；连接已保存配置文件。新网络凭据向导可回落系统页")
-        .source_hint("WLAN API")
+        .hint(r"WlanOpenHandle / WlanGetAvailableNetworkList / WlanConnect / WlanDisconnect")
+        .note("应用内经 WLAN API 扫描 SSID；disconnect / connect:<已保存配置文件> 可操作。新网络凭据向导回落系统页")
+        .source_hint("WLAN API SSID list")
         .build(),
 
         ItemBuilder::new(
@@ -766,9 +766,9 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:network-vpn")
         .status(Managed).risk(Medium).perm(User)
         .control(SettingControl::Action { action_label: "刷新 VPN 列表".into() }, SettingValue::String("idle".into()))
-        .hint(r"RAS EnumEntries / connection status; 新建 VPN 向导可回落 ms-settings:network-vpn")
-        .note("应用内列出并显示 VPN 连接状态；创建/证书向导仍可用系统页")
-        .source_hint("RAS API")
+        .hint(r"RasEnumEntriesW; RasDial/HangUp not yet — errors instead of no-op")
+        .note("应用内经 RAS 枚举 VPN 条目；拨号/挂断尚未实现，会明确报错而非伪造成功。新建向导可用系统页")
+        .source_hint("RAS phonebook")
         .build(),
 
         // ======================== 5. APPS ========================
@@ -1351,8 +1351,26 @@ fn build_catalog_items() -> Vec<SettingItem> {
                 opt("do_nothing", "不操作", "Do nothing"),
             ],
         }, SettingValue::String("reduce_80".into()))
-        .hint(r"HKCU\Software\Microsoft\Multimedia\Audio\UserDuckingPreference")
-        .note("建议项：声音高级设置；已覆盖通信闪避")
+        .hint(r"UserDuckingPreference + waveOut/waveInGetDevCapsW")
+        .note("通信闪避可写；读取时附带 WinMM 枚举的输出/输入设备。default_out:/default_in: 在 COM 就绪前拒绝伪造成功")
+        .build(),
+
+        ItemBuilder::new(
+            "system.sound_endpoints",
+            "音频输入/输出设备",
+            "Audio input/output devices",
+            "枚举本机播放与录制设备；设置默认端点在 Core Audio COM 就绪前会明确报错",
+            System, "声音", "Sound",
+        )
+        .pinyin("yinpin shebei shuchu shuru", "ypsb")
+        .aliases(&["播放设备", "录音设备", "默认声音设备", "audio devices"])
+        .tags(&["sound", "devices"])
+        .uri("ms-settings:sound")
+        .status(Managed).risk(Low).perm(User)
+        .control(SettingControl::Action { action_label: "刷新音频设备列表".into() }, SettingValue::String("idle".into()))
+        .hint(r"waveOutGetDevCapsW / waveInGetDevCapsW; default endpoint needs IMMDevice/IPolicyConfig")
+        .note("应用内枚举输入/输出设备；default_out:/default_in: 在 COM 实现前拒绝伪造成功")
+        .source_hint("WinMM device caps")
         .build(),
 
         ItemBuilder::new(
@@ -1812,8 +1830,8 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Native).risk(Medium).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
         .hint(r"HKLM\SYSTEM\CurrentControlSet\Services\icssvc\Settings\PeerlessTimeout / Mobile Hotspot API")
-        .note("应用内读写热点启用意向；运营商/驱动限制时会失败并保留系统页")
-        .source_hint("ICSSVC / Mobile Hotspot")
+        .note("移动热点真实开关依赖 ICS/WinRT，应用内拒绝用无关注册表伪装；请用系统移动热点页或后续 WinRT 实现")
+        .source_hint("not implemented in-app")
         .build(),
 
         ItemBuilder::new(
@@ -1931,7 +1949,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "personalization.start_uri",
-            "开始菜单布局",
+            "开始菜单显示最近打开的项目",
             "Start",
             "开始菜单磁贴/推荐布局",
             Personalization, "开始", "Start",
@@ -1942,7 +1960,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Native).risk(Low).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(true))
         .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\Start_TrackDocs")
-        .note("应用内开关开始菜单「显示最近打开的项目」等布局相关项")
+        .note("应用内对应 Start_TrackDocs（最近打开的项目），不是完整开始菜单布局编辑器")
         .source_hint("Start_TrackDocs")
         .build(),
 
@@ -2590,6 +2608,7 @@ mod tests {
             "system.disk_management",
             "system.system_restore",
             "system.sound_advanced",
+            "system.sound_endpoints",
             "devices.device_manager",
             "devices.printers_add_by_ip",
             "network.adapter_advanced",

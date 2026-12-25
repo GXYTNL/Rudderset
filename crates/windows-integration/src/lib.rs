@@ -1,6 +1,8 @@
 pub mod sandbox;
 #[cfg(windows)]
 pub mod windows_native;
+#[cfg(windows)]
+mod windows_endpoints;
 
 use new_settings_catalog::SettingsCatalog;
 use new_settings_domain::{

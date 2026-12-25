@@ -455,6 +455,9 @@ impl SystemProvider for WindowsNativeProvider {
                 );
                 SettingValue::String(match v { 0 => "mute", 2 => "reduce_50", 3 => "do_nothing", _ => "reduce_80" }.to_string())
             }
+            "system.sound_endpoints" => {
+                SettingValue::String(crate::windows_endpoints::audio_devices_summary())
+            }
             "system.disk_management" => SettingValue::String("list".into()),
             "system.environment_variables" => {
                 SettingValue::String(format!("PATH={}", Self::read_hkcu_string(r"Environment", "Path", "")))
@@ -529,23 +532,16 @@ impl SystemProvider for WindowsNativeProvider {
                 SettingValue::Bool(Self::read_hkcu_dword(r"Software\Microsoft\Clipboard", "EnableCloudClipboard", 0) != 0)
             }
 
-            "system.display_uri" => SettingValue::String(Self::current_display_mode()),
+            "system.display_uri" => SettingValue::String(format!("{} | {}", Self::current_display_mode(), crate::windows_endpoints::display_topology_summary())),
             "system.sound_uri" => SettingValue::Int(Self::master_volume_percent()),
             "devices.bluetooth_uri" => {
-                SettingValue::Bool(Self::read_hklm_dword(r"SYSTEM\CurrentControlSet\Services\bthserv", "Start", 3) != 4)
+                SettingValue::Bool(crate::windows_endpoints::bluetooth_radio_present())
             }
-            "devices.printers_uri" => SettingValue::String(Self::list_printers_summary()),
+            "devices.printers_uri" => SettingValue::String(crate::windows_endpoints::printers_summary()),
             "network.wifi_uri" => {
-                let nets = Networks::new_with_refreshed_list();
-                let summary = nets
-                    .iter()
-                    .map(|(n, data)| format!("{}:{}B", n, data.total_received()))
-                    .take(6)
-                    .collect::<Vec<_>>()
-                    .join(",");
-                SettingValue::String(if summary.is_empty() { "no_wlan_ifaces".into() } else { format!("ifaces:{summary}") })
+                SettingValue::String(crate::windows_endpoints::wifi_summary())
             }
-            "network.vpn_uri" => SettingValue::String("refresh_to_enumerate_ras".into()),
+            "network.vpn_uri" => SettingValue::String(crate::windows_endpoints::vpn_summary()),
             "accounts.your_info_uri" => {
                 SettingValue::String(std::env::var("USERNAME").unwrap_or_else(|_| "local_user".into()))
             }
@@ -587,11 +583,10 @@ impl SystemProvider for WindowsNativeProvider {
                 let summary = nets.iter().map(|(n, _)| n.clone()).take(4).collect::<Vec<_>>().join(",");
                 SettingValue::String(if summary.is_empty() { "no_adapters".into() } else { summary })
             }
-            "network.mobile_hotspot_uri" => SettingValue::Bool(Self::read_hklm_dword(
-                r"SYSTEM\CurrentControlSet\Services\icssvc\Settings",
-                "PeerlessTimeoutEnabled",
-                0,
-            ) != 0),
+                        "network.mobile_hotspot_uri" => {
+                // Honest: do not treat PeerlessTimeoutEnabled as hotspot power.
+                SettingValue::Bool(false)
+            }
             "network.firewall_uri" => SettingValue::Bool(Self::firewall_enabled()),
             "personalization.themes_uri" => {
                 SettingValue::String(Self::read_hkcu_string(
@@ -825,9 +820,38 @@ impl SystemProvider for WindowsNativeProvider {
                 let v = if mode == "windows_only" { 1 } else { 0 };
                 Self::write_hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "MultiTaskingAltTabFilter", v)?;
             }
+            ("system.sound_endpoints", SettingValue::String(cmd)) => {
+                crate::windows_endpoints::apply_audio_device_command(cmd)?;
+            }
             ("system.sound_advanced", SettingValue::String(mode)) => {
-                let v = match mode.as_str() { "mute" => 0, "reduce_50" => 2, "do_nothing" => 3, _ => 1 };
-                Self::write_hkcu_dword(r"Software\Microsoft\Multimedia\Audio", "UserDuckingPreference", v)?;
+                let m = mode.trim();
+                if m.starts_with("default_out:")
+                    || m.starts_with("default_in:")
+                    || m.starts_with("default:")
+                    || m.eq_ignore_ascii_case("refresh")
+                {
+                    crate::windows_endpoints::apply_audio_device_command(m)?;
+                } else {
+                    let token = m.strip_prefix("ducking=").unwrap_or(m);
+                    let token = token.split("||").next().unwrap_or(token).trim();
+                    let v = match token {
+                        "mute" => 0,
+                        "reduce_50" => 2,
+                        "do_nothing" => 3,
+                        "reduce_80" => 1,
+                        _ => {
+                            return Err(DomainError::ValidationFailed(format!(
+                                "未知声音命令 '{}'. 支持 ducking 选项或 default_out:/default_in:",
+                                m
+                            )));
+                        }
+                    };
+                    Self::write_hkcu_dword(
+                        r"Software\Microsoft\Multimedia\Audio",
+                        "UserDuckingPreference",
+                        v,
+                    )?;
+                }
             }
             ("system.disk_management", SettingValue::String(op)) => {
                 match op.as_str() {
@@ -963,12 +987,17 @@ impl SystemProvider for WindowsNativeProvider {
                 Self::set_master_volume_percent(*v)?;
             }
             ("devices.bluetooth_uri", SettingValue::Bool(on)) => {
-                // 4=Disabled, 3=Manual, 2=Auto — toggle service start intent; radio Mgmt may still be required
-                Self::write_hklm_dword(r"SYSTEM\CurrentControlSet\Services\bthserv", "Start", if *on { 3 } else { 4 })?;
+                crate::windows_endpoints::apply_bluetooth_toggle(*on)?;
             }
-            ("devices.printers_uri", SettingValue::String(_)) => {}
-            ("network.wifi_uri", SettingValue::String(_)) => {}
-            ("network.vpn_uri", SettingValue::String(_)) => {}
+            ("devices.printers_uri", SettingValue::String(cmd)) => {
+                crate::windows_endpoints::apply_printer_command(cmd)?;
+            }
+            ("network.wifi_uri", SettingValue::String(cmd)) => {
+                crate::windows_endpoints::apply_wifi_command(cmd)?;
+            }
+            ("network.vpn_uri", SettingValue::String(cmd)) => {
+                crate::windows_endpoints::apply_vpn_command(cmd)?;
+            }
             ("time.language_uri", SettingValue::String(lang)) => {
                 Self::write_hkcu_string(r"Control Panel\Desktop", "PreferredUILanguages", lang)?;
             }
@@ -1017,12 +1046,11 @@ impl SystemProvider for WindowsNativeProvider {
                     *on,
                 )?;
             }
-            ("network.mobile_hotspot_uri", SettingValue::Bool(on)) => {
-                Self::write_hklm_dword(
-                    r"SYSTEM\CurrentControlSet\Services\icssvc\Settings",
-                    "PeerlessTimeoutEnabled",
-                    if *on { 1 } else { 0 },
-                )?;
+            ("network.mobile_hotspot_uri", SettingValue::Bool(_on)) => {
+                return Err(DomainError::OperationNotPermitted(
+                    "network.mobile_hotspot_uri".into(),
+                    "移动热点开关需 Windows Runtime / ICS API；拒绝用无关注册表项伪装成功。请用系统移动热点页".into(),
+                ));
             }
             ("network.firewall_uri", SettingValue::Bool(on)) => {
                 Self::set_firewall_enabled(*on)?;
@@ -1046,7 +1074,22 @@ impl SystemProvider for WindowsNativeProvider {
                     if *on { 1 } else { 0 },
                 )?;
             }
-            ("apps.optional_features", SettingValue::String(_)) => {}
+            ("apps.optional_features", SettingValue::String(cmd)) => {
+                let c = cmd.trim();
+                if c.is_empty() || c.eq_ignore_ascii_case("refresh") || c.eq_ignore_ascii_case("idle") {
+                    // refresh only
+                } else if c.starts_with("enable:") || c.starts_with("disable:") {
+                    return Err(DomainError::OperationNotPermitted(
+                        "apps.optional_features".into(),
+                        "启用/禁用可选功能需 DISM 受控流程；本构建拒绝无确认写入".into(),
+                    ));
+                } else {
+                    return Err(DomainError::ValidationFailed(format!(
+                        "未知可选功能命令 '{}'. 支持: refresh",
+                        c
+                    )));
+                }
+            }
             ("apps.offline_maps_uri", SettingValue::Bool(on)) => {
                 Self::write_hklm_dword(r"SYSTEM\Maps", "AutoUpdateEnabled", if *on { 1 } else { 0 })?;
             }
@@ -1068,9 +1111,23 @@ impl SystemProvider for WindowsNativeProvider {
                 )?;
             }
             ("accessibility.narrator_uri", SettingValue::Bool(on)) => {
+                if *on {
+                    std::process::Command::new("narrator.exe").spawn().map_err(|e| {
+                        DomainError::ProviderError(format!("无法启动讲述人: {}", e))
+                    })?;
+                } else {
+                    let _ = std::process::Command::new("taskkill").args(["/IM", "Narrator.exe", "/F"]).spawn();
+                }
                 Self::write_hkcu_dword(r"Software\Microsoft\Narrator", "Running", if *on { 1 } else { 0 })?;
             }
             ("accessibility.magnifier_uri", SettingValue::Bool(on)) => {
+                if *on {
+                    std::process::Command::new("magnify.exe").spawn().map_err(|e| {
+                        DomainError::ProviderError(format!("无法启动放大镜: {}", e))
+                    })?;
+                } else {
+                    let _ = std::process::Command::new("taskkill").args(["/IM", "Magnify.exe", "/F"]).spawn();
+                }
                 Self::write_hkcu_dword(
                     r"Software\Microsoft\ScreenMagnifier",
                     "RunningState",
@@ -1102,7 +1159,17 @@ impl SystemProvider for WindowsNativeProvider {
                     if *on { 1 } else { 0 },
                 )?;
             }
-            ("privacy.windows_security_uri", SettingValue::String(_)) => {}
+            ("privacy.windows_security_uri", SettingValue::String(cmd)) => {
+                let c = cmd.trim();
+                if c.is_empty() || c.eq_ignore_ascii_case("refresh") || c.eq_ignore_ascii_case("idle") {
+                    // refresh only
+                } else {
+                    return Err(DomainError::OperationNotPermitted(
+                        "privacy.windows_security_uri".into(),
+                        "Windows 安全中心完整防护操作请用系统安全页；拒绝伪造成功".into(),
+                    ));
+                }
+            }
             ("update.advanced_options_uri", SettingValue::Bool(on)) => {
                 // Invert: toggle represents "normal notifications" vs expedited
                 Self::write_hklm_dword(

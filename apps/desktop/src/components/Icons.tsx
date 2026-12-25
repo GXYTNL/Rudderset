@@ -64,6 +64,13 @@ export const IconFileText: React.FC<IconProps> = ({ size = 17 }) => (
   </svg>
 );
 
+export const IconList: React.FC<IconProps> = ({ size = 17 }) => (
+  <svg {...base(size)}>
+    <path d="M8 6h13M8 12h13M8 18h13" />
+    <path d="M3 6h.01M3 12h.01M3 18h.01" />
+  </svg>
+);
+
 export const IconSun: React.FC<IconProps> = ({ size = 16 }) => (
   <svg {...base(size)}>
     <circle cx="12" cy="12" r="4" />

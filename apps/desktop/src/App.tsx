@@ -19,6 +19,7 @@ import {
   CategoryIcon,
   IconFileText,
   IconHistory,
+  IconList,
   IconHome,
   IconLogo,
   IconMoon,
@@ -106,6 +107,11 @@ export const App: React.FC = () => {
   useEffect(() => {
     refreshAll();
   }, [refreshAll]);
+
+  useEffect(() => {
+    if (activeView !== "history") return;
+    api.listOperationHistory(200).then(setOperationHistory).catch(() => {});
+  }, [activeView]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -317,6 +323,14 @@ export const App: React.FC = () => {
             <IconHistory size={16} />
             <span>配置快照与恢复</span>
             <span className="nav-count">{appState?.snapshot_count ?? 0}</span>
+          </button>
+          <button
+            className={`nav-item ${activeView === "history" ? "active" : ""}`}
+            onClick={() => setActiveView("history")}
+          >
+            <IconList size={16} />
+            <span>操作历史</span>
+            <span className="nav-count">{operationHistory.length}</span>
           </button>
           <button
             className={`nav-item ${activeView === "audit" ? "active" : ""}`}
