@@ -1075,6 +1075,238 @@ impl WindowsNativeProvider {
         Ok(())
     }
 
+    fn start_show_frequent_list() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Start",
+            "ShowFrequentList",
+            1,
+        ) != 0
+    }
+
+    fn set_start_show_frequent_list(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\Start";
+        Self::write_hkcu_dword(path, "ShowFrequentList", if on { 1 } else { 0 })?;
+        let got = Self::read_hkcu_dword(path, "ShowFrequentList", if on { 0 } else { 1 }) != 0;
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "Start ShowFrequentList mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn start_show_recent_section() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Start",
+            "ShowRecentSection",
+            1,
+        ) != 0
+    }
+
+    fn set_start_show_recent_section(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\Start";
+        Self::write_hkcu_dword(path, "ShowRecentSection", if on { 1 } else { 0 })?;
+        let got = Self::read_hkcu_dword(path, "ShowRecentSection", if on { 0 } else { 1 }) != 0;
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "Start ShowRecentSection mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn lock_toasts_above_lock() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings",
+            "NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK",
+            1,
+        ) != 0
+    }
+
+    fn set_lock_toasts_above_lock(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
+        Self::write_hkcu_dword(
+            path,
+            "NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK",
+            if on { 1 } else { 0 },
+        )?;
+        Self::write_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\PushNotifications",
+            "LockScreenToastEnabled",
+            if on { 1 } else { 0 },
+        )?;
+        let got = Self::lock_toasts_above_lock();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "ALLOW_TOASTS_ABOVE_LOCK mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn lock_critical_toasts() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings",
+            "NOC_GLOBAL_SETTING_ALLOW_CRITICAL_TOASTS_ABOVE_LOCK",
+            1,
+        ) != 0
+    }
+
+    fn set_lock_critical_toasts(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
+        Self::write_hkcu_dword(
+            path,
+            "NOC_GLOBAL_SETTING_ALLOW_CRITICAL_TOASTS_ABOVE_LOCK",
+            if on { 1 } else { 0 },
+        )?;
+        let got = Self::lock_critical_toasts();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "ALLOW_CRITICAL_TOASTS_ABOVE_LOCK mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn background_slideshow_shuffle() -> bool {
+        Self::read_hkcu_dword(
+            r"Control Panel\Personalization\Desktop Slideshow",
+            "Shuffle",
+            0,
+        ) != 0
+    }
+
+    fn set_background_slideshow_shuffle(on: bool) -> Result<(), DomainError> {
+        let path = r"Control Panel\Personalization\Desktop Slideshow";
+        Self::write_hkcu_dword(path, "Shuffle", if on { 1 } else { 0 })?;
+        let got = Self::background_slideshow_shuffle();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "Desktop Slideshow Shuffle mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn background_solid_color() -> String {
+        Self::read_hkcu_string(r"Control Panel\Colors", "Background", "0 0 0")
+    }
+
+    fn set_background_solid_color(rgb: &str) -> Result<(), DomainError> {
+        let parts: Vec<&str> = rgb.split_whitespace().collect();
+        if parts.len() != 3 {
+            return Err(DomainError::ValidationFailed(
+                "solid color needs R G B".into(),
+            ));
+        }
+        let mut vals = [0u32; 3];
+        for (i, p) in parts.iter().enumerate() {
+            let v: u32 = p
+                .parse()
+                .map_err(|_| DomainError::ValidationFailed(format!("bad RGB: {p}")))?;
+            if v > 255 {
+                return Err(DomainError::ValidationFailed(format!("RGB OOB: {v}")));
+            }
+            vals[i] = v;
+        }
+        let normalized = format!("{} {} {}", vals[0], vals[1], vals[2]);
+        Self::write_hkcu_string(r"Control Panel\Colors", "Background", &normalized)?;
+        Self::write_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers",
+            "BackgroundType",
+            1,
+        )?;
+        Self::write_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\DesktopSpotlight\Settings",
+            "EnabledState",
+            0,
+        )?;
+        let got = Self::background_solid_color();
+        if got != normalized {
+            return Err(DomainError::ProviderError(format!(
+                "Colors Background mismatch: want={normalized} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn live_captions_profanity_filter() -> bool {
+        Self::read_hkcu_dword(r"Software\Microsoft\LiveCaptions\UI", "ProfanityFilterOn", 0) != 0
+    }
+
+    fn set_live_captions_profanity_filter(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\LiveCaptions\UI";
+        Self::write_hkcu_dword(path, "ProfanityFilterOn", if on { 1 } else { 0 })?;
+        let got = Self::live_captions_profanity_filter();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "ProfanityFilterOn mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn caption_style() -> String {
+        let theme = Self::read_hkcu_string(
+            r"Software\Microsoft\Windows\CurrentVersion\ClosedCaptioning",
+            "CurrentSelectedTheme",
+            "{642F4BD2-475F-4802-9B13-95261896CB1C}",
+        )
+        .to_uppercase();
+        match theme.as_str() {
+            "{ADDF2B19-ED5E-4778-AFB2-3AE1C8EC8DB8}" => "white_on_black".into(),
+            "{C9FC6A2C-D04B-41BB-BC5A-B764515C29FD}" => "large".into(),
+            "{DF834234-A0EF-4E2A-BB87-C40E5D1CFC8C}" => "yellow_on_blue".into(),
+            "{BA209C4E-1A6C-49A2-8AE2-A02476F598BF}" => "small_caps".into(),
+            _ => "default".into(),
+        }
+    }
+
+    fn set_caption_style(mode: &str) -> Result<(), DomainError> {
+        let clsid = match mode {
+            "white_on_black" => "{ADDF2B19-ED5E-4778-AFB2-3AE1C8EC8DB8}",
+            "large" => "{C9FC6A2C-D04B-41BB-BC5A-B764515C29FD}",
+            "yellow_on_blue" => "{DF834234-A0EF-4E2A-BB87-C40E5D1CFC8C}",
+            "small_caps" => "{BA209C4E-1A6C-49A2-8AE2-A02476F598BF}",
+            "default" => "{642F4BD2-475F-4802-9B13-95261896CB1C}",
+            _ => {
+                return Err(DomainError::ValidationFailed(format!(
+                    "unknown caption style: {mode}"
+                )))
+            }
+        };
+        let path = r"Software\Microsoft\Windows\CurrentVersion\ClosedCaptioning";
+        Self::write_hkcu_string(path, "CurrentSelectedTheme", clsid)?;
+        let got = Self::read_hkcu_string(path, "CurrentSelectedTheme", "");
+        if got.to_uppercase() != clsid.to_uppercase() {
+            return Err(DomainError::ProviderError(format!(
+                "CurrentSelectedTheme mismatch: want={clsid} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn pen_as_mouse() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows NT\CurrentVersion\Windows\Pen",
+            "PenInteractionModel",
+            0,
+        ) != 0
+    }
+
+    fn set_pen_as_mouse(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows NT\CurrentVersion\Windows\Pen";
+        Self::write_hkcu_dword(path, "PenInteractionModel", if on { 1 } else { 0 })?;
+        let got = Self::pen_as_mouse();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "PenInteractionModel mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+
     fn start_show_recently_added() -> bool {
         Self::read_hkcu_dword(
             r"Software\Microsoft\Windows\CurrentVersion\Start",
@@ -1949,6 +2181,12 @@ impl SystemProvider for WindowsNativeProvider {
             "personalization.background_type" => SettingValue::String(Self::background_type()),
             "personalization.background_slideshow_interval" => {
                 SettingValue::String(Self::background_slideshow_interval())
+            }
+            "personalization.background_slideshow_shuffle" => {
+                SettingValue::Bool(Self::background_slideshow_shuffle())
+            }
+            "personalization.background_solid_color" => {
+                SettingValue::String(Self::background_solid_color())
             },
             "personalization.auto_accent_color" => SettingValue::Bool(
                 Self::read_hkcu_dword(r"Control Panel\Desktop", "AutoColorization", 0) != 0
@@ -2114,11 +2352,8 @@ impl SystemProvider for WindowsNativeProvider {
                     _ => "default",
                 }.into())
             }
-            "system.notifications_settings" => SettingValue::Bool(Self::read_hkcu_dword(
-                r"Software\Microsoft\Windows\CurrentVersion\PushNotifications",
-                "NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK",
-                1,
-            ) != 0),
+            "system.notifications_settings" => SettingValue::Bool(Self::lock_toasts_above_lock()),
+            "system.notifications_lock_critical" => SettingValue::Bool(Self::lock_critical_toasts()),
             "privacy.search_permissions" => SettingValue::Bool(Self::read_hkcu_dword(
                 r"Software\Microsoft\Windows\CurrentVersion\SearchSettings",
                 "IsDeviceSearchHistoryEnabled",
@@ -2487,7 +2722,12 @@ impl SystemProvider for WindowsNativeProvider {
             "accessibility.narrator_speech_pitch" => SettingValue::Int(Self::narrator_speech_pitch()),
             "accessibility.narrator_speech_volume" => SettingValue::Int(Self::narrator_speech_volume()),
             "accessibility.live_captions_audio" => SettingValue::String(Self::live_captions_audio()),
+            "accessibility.live_captions_profanity_filter" => {
+                SettingValue::Bool(Self::live_captions_profanity_filter())
+            }
+            "accessibility.caption_style" => SettingValue::String(Self::caption_style()),
             "devices.pen_app_suggestions" => SettingValue::Bool(Self::pen_app_suggestions_on()),
+            "devices.pen_as_mouse" => SettingValue::Bool(Self::pen_as_mouse()),
 
             "accessibility.toggle_keys" => SettingValue::Bool(crate::windows_accessibility::toggle_keys_on()),
             "accessibility.underline_shortcuts" => SettingValue::Bool(Self::spi_get_bool(0x100A)),
@@ -2842,11 +3082,12 @@ impl SystemProvider for WindowsNativeProvider {
                     0,
                 ) != 0
             ),
-            "personalization.start_show_most_used" => SettingValue::Bool(Self::read_hkcu_dword(
-                EXPLORER_ADV,
-                "Start_TrackProgs",
-                1,
-            ) != 0),
+            "personalization.start_show_most_used" => {
+                SettingValue::Bool(Self::start_show_frequent_list())
+            }
+            "personalization.start_show_recent_section" => {
+                SettingValue::Bool(Self::start_show_recent_section())
+            }
             "personalization.start_show_recently_added" => {
                 SettingValue::Bool(Self::start_show_recently_added())
             },
@@ -3224,6 +3465,12 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("personalization.background_slideshow_interval", SettingValue::String(mode)) => {
                 Self::set_background_slideshow_interval(mode)?;
+            }
+            ("personalization.background_slideshow_shuffle", SettingValue::Bool(on)) => {
+                Self::set_background_slideshow_shuffle(*on)?;
+            }
+            ("personalization.background_solid_color", SettingValue::String(rgb)) => {
+                Self::set_background_solid_color(rgb)?;
             }
 
             ("personalization.auto_accent_color", SettingValue::Bool(on)) => {
@@ -3688,11 +3935,10 @@ impl SystemProvider for WindowsNativeProvider {
                 }
             }
             ("system.notifications_settings", SettingValue::Bool(on)) => {
-                Self::write_hkcu_dword(
-                    r"Software\Microsoft\Windows\CurrentVersion\PushNotifications",
-                    "NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK",
-                    if *on { 1 } else { 0 },
-                )?;
+                Self::set_lock_toasts_above_lock(*on)?;
+            }
+            ("system.notifications_lock_critical", SettingValue::Bool(on)) => {
+                Self::set_lock_critical_toasts(*on)?;
             }
             ("privacy.search_permissions", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(
@@ -3928,7 +4174,10 @@ impl SystemProvider for WindowsNativeProvider {
                 }
             }
             ("personalization.start_show_most_used", SettingValue::Bool(on)) => {
-                Self::write_hkcu_dword(EXPLORER_ADV, "Start_TrackProgs", if *on { 1 } else { 0 })?;
+                Self::set_start_show_frequent_list(*on)?;
+            }
+            ("personalization.start_show_recent_section", SettingValue::Bool(on)) => {
+                Self::set_start_show_recent_section(*on)?;
             }
             ("personalization.start_show_recently_added", SettingValue::Bool(on)) => {
                 Self::set_start_show_recently_added(*on)?;
@@ -4573,8 +4822,17 @@ impl SystemProvider for WindowsNativeProvider {
             ("accessibility.live_captions_audio", SettingValue::String(mode)) => {
                 Self::set_live_captions_audio(mode)?;
             }
+            ("accessibility.live_captions_profanity_filter", SettingValue::Bool(on)) => {
+                Self::set_live_captions_profanity_filter(*on)?;
+            }
+            ("accessibility.caption_style", SettingValue::String(mode)) => {
+                Self::set_caption_style(mode)?;
+            }
             ("devices.pen_app_suggestions", SettingValue::Bool(on)) => {
                 Self::set_pen_app_suggestions(*on)?;
+            }
+            ("devices.pen_as_mouse", SettingValue::Bool(on)) => {
+                Self::set_pen_as_mouse(*on)?;
             }
 
             ("accessibility.toggle_keys", SettingValue::Bool(on)) => {

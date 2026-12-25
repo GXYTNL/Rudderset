@@ -1123,6 +1123,43 @@ ItemBuilder::new(
         .build(),
 
         ItemBuilder::new(
+            "personalization.background_slideshow_shuffle",
+            "桌面背景幻灯片随机播放",
+            "Shuffle desktop slideshow",
+            "幻灯片是否随机顺序切换（Desktop Slideshow\\Shuffle）",
+            Personalization, "背景", "Background",
+        )
+        .pinyin("zhuomian beijing huandengpian suiji", "zmbj")
+        .aliases(&["幻灯片随机", "Shuffle", "slideshow shuffle"])
+        .tags(&["personalization", "wallpaper"])
+        .uri("ms-settings:personalization-background")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Control Panel\Personalization\Desktop Slideshow\Shuffle")
+        .note("Native：写入 Shuffle（非零=开）并回读。仅在背景类型为幻灯片时影响顺序。")
+        .source_hint(r"Desktop Slideshow\Shuffle")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.background_solid_color",
+            "桌面纯色背景颜色",
+            "Desktop solid background color",
+            "纯色桌面背景的 RGB（Control Panel\\Colors\\Background，格式「R G B」）",
+            Personalization, "背景", "Background",
+        )
+        .pinyin("zhuomian chunse beijing yanse", "zmbj")
+        .aliases(&["纯色背景", "Background color", "桌面颜色", "solid color"])
+        .tags(&["personalization", "wallpaper"])
+        .uri("ms-settings:personalization-background")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Text { placeholder: "0 0 0".into() }, SettingValue::String("0 0 0".into()))
+        .hint(r"HKCU\Control Panel\Colors\Background (+ optional BackgroundType=1)")
+        .note("Native：写入 Colors\\Background 并回读；若当前非纯色会将 BackgroundType 设为 1。完整桌面刷新可能需注销或设置页切换。")
+        .source_hint(r"Control Panel\Colors\Background")
+        .build(),
+
+
+        ItemBuilder::new(
             "personalization.lockscreen_uri",
             "锁屏壁纸路径",
             "Lock screen image path",
@@ -1336,6 +1373,25 @@ ItemBuilder::new(
         .note("Native：写入 NOC_GLOBAL_SETTING_ALLOW_NOTIFICATION_SOUND 并回读。锁屏横幅见 system.notifications_settings；总开关见 system.notifications_toast。")
         .source_hint("Notifications\\Settings\\ALLOW_NOTIFICATION_SOUND")
         .build(),
+
+        ItemBuilder::new(
+            "system.notifications_lock_critical",
+            "在锁定屏幕上显示提醒和传入的 VoIP 呼叫",
+            "Show reminders and incoming VoIP calls on the lock screen",
+            "锁定时是否显示提醒与 VoIP 等关键通知（ALLOW_CRITICAL_TOASTS_ABOVE_LOCK）",
+            System, "通知", "Notifications",
+        )
+        .pinyin("suoding pingmu tixing voip", "sdpm")
+        .aliases(&["锁屏提醒", "VoIP", "ALLOW_CRITICAL_TOASTS_ABOVE_LOCK", "reminders lock screen"])
+        .tags(&["notifications", "lockscreen"])
+        .uri("ms-settings:notifications")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\NOC_GLOBAL_SETTING_ALLOW_CRITICAL_TOASTS_ABOVE_LOCK")
+        .note("Native：写入 ALLOW_CRITICAL_TOASTS_ABOVE_LOCK 并回读。普通锁屏通知见 system.notifications_settings。")
+        .source_hint(r"Notifications\Settings\ALLOW_CRITICAL_TOASTS_ABOVE_LOCK")
+        .build(),
+
 
 
         
@@ -4034,18 +4090,18 @@ ItemBuilder::new(
             "personalization.start_show_most_used",
             "开始菜单显示最常用的应用",
             "Show most used apps in Start",
-            "在开始菜单中显示最常用应用列表",
+            "在开始菜单中显示最常用应用列表（Start\\ShowFrequentList；不是 Start_TrackProgs）",
             Personalization, "开始", "Start",
         )
         .pinyin("kaishi caidan zui changyong yingyong", "kscd")
-        .aliases(&["最常用应用", "常用应用", "Start_TrackProgs", "most used apps"])
-        .tags(&["start", "privacy"])
+        .aliases(&["最常用应用", "常用应用", "ShowFrequentList", "most used apps"])
+        .tags(&["start", "personalization"])
         .uri("ms-settings:personalization-start")
         .status(Native).risk(Low).perm(User).recoverable(true)
         .control(SettingControl::Toggle, SettingValue::Bool(true))
-        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\Start_TrackProgs")
-        .note("Native：写入 Start_TrackProgs 并回读。最近打开的项目见 personalization.start_uri。")
-        .source_hint("Start_TrackProgs")
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Start\ShowFrequentList")
+        .note("Native：写入 Start\\ShowFrequentList 并回读。Win11 用户开关；Start_TrackProgs 是另一套（应用启动跟踪/旧版），本项不再误用。")
+        .source_hint(r"Start\ShowFrequentList")
         .build(),
 
 
@@ -4067,6 +4123,25 @@ ItemBuilder::new(
         .note("Native：写入 Start\\ShowRecentList 并回读。这是用户级开关，不是 HideRecentlyAddedApps 策略键；最常用应用见 start_show_most_used。")
         .source_hint("Start\\ShowRecentList")
         .build(),
+
+        ItemBuilder::new(
+            "personalization.start_show_recent_section",
+            "开始菜单显示最近的部分",
+            "Show recent section in Start",
+            "显示开始菜单「推荐/最近」区域（Start\\ShowRecentSection）",
+            Personalization, "开始", "Start",
+        )
+        .pinyin("kaishi caidan zuijin bufen", "kscd")
+        .aliases(&["最近的部分", "推荐部分", "ShowRecentSection", "recommended section", "最近部分"])
+        .tags(&["start", "personalization"])
+        .uri("ms-settings:personalization-start")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Start\ShowRecentSection")
+        .note("Native：写入 Start\\ShowRecentSection 并回读。与最近添加(ShowRecentList)、最常用(ShowFrequentList)分开。")
+        .source_hint(r"Start\ShowRecentSection")
+        .build(),
+
 
         ItemBuilder::new(
             "personalization.dynamic_lighting_uri",
@@ -5323,19 +5398,19 @@ ItemBuilder::new(
 
         ItemBuilder::new(
             "accessibility.captions",
-            "实时字幕",
-            "Live captions",
-            "打开或关闭实时字幕偏好（CaptionsOn；不是字幕样式/外观）",
+            "辅助功能 CaptionsOn",
+            "Accessibility CaptionsOn",
+            "读写 Accessibility\\CaptionsOn（未证实为 Win11「实时字幕」总开关；勿与 LiveCaptions 混淆）",
             Accessibility, "字幕", "Captions",
         )
-        .pinyin("shishi zimu", "sszm")
-        .aliases(&["实时字幕", "Live captions", "CaptionsOn", "字幕开关"])
+        .pinyin("fuzhu gongneng CaptionsOn", "fzg")
+        .aliases(&["CaptionsOn", "辅助功能字幕", "accessibility captions"])
         .tags(&["accessibility", "captions"])
-        .uri("ms-settings:easeofaccess-livecaptions")
+        .uri("ms-settings:easeofaccess-closedcaptioning")
         .status(Native).risk(Low).perm(User).recoverable(true)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
         .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Accessibility\CaptionsOn")
-        .note("Native：写入 CaptionsOn 并回读。这是实时字幕开/关偏好，不是字幕样式；样式引擎仍由系统页提供。音频源见 accessibility.live_captions_audio。")
+        .note("Native：写入 CaptionsOn 并回读。公开教程未将其列为 Live Captions 总开关；实时字幕音频/脏话过滤见 LiveCaptions\\UI，样式见 caption_style。")
         .source_hint(r"Accessibility\CaptionsOn")
         .build(),
 
@@ -5360,9 +5435,54 @@ ItemBuilder::new(
             ],
         }, SettingValue::String("system".into()))
         .hint(r"HKCU\Software\Microsoft\LiveCaptions\UI\AudioCaptureMode")
-        .note("Native：写入 AudioCaptureMode（0/1/2/3）并回读。实时字幕总开关仍见 accessibility.captions。")
+        .note("Native：写入 AudioCaptureMode（0/1/2/3）并回读。CaptionsOn 未证实为实时字幕总开关；本项只控制音频源。")
         .source_hint("LiveCaptions UI AudioCaptureMode")
         .build(),
+
+        ItemBuilder::new(
+            "accessibility.live_captions_profanity_filter",
+            "实时字幕脏话过滤",
+            "Live captions profanity filter",
+            "实时字幕是否用星号过滤不雅用语（LiveCaptions UI ProfanityFilterOn）",
+            Accessibility, "字幕", "Captions",
+        )
+        .pinyin("shishi zimu zanghua guolv", "sszm")
+        .aliases(&["脏话过滤", "ProfanityFilterOn", "profanity filter", "过滤不雅用语"])
+        .tags(&["accessibility", "captions"])
+        .uri("ms-settings:easeofaccess-livecaptions")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\LiveCaptions\UI\ProfanityFilterOn")
+        .note("Native：写入 ProfanityFilterOn 并回读。可能需重启 LiveCaptions.exe 后界面完全生效。")
+        .source_hint(r"LiveCaptions UI ProfanityFilterOn")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.caption_style",
+            "字幕样式",
+            "Caption style",
+            "选择封闭式/实时字幕预定义样式（ClosedCaptioning CurrentSelectedTheme CLSID）",
+            Accessibility, "字幕", "Captions",
+        )
+        .pinyin("zimu yangshi", "zmys")
+        .aliases(&["字幕样式", "CurrentSelectedTheme", "caption style", "字幕外观"])
+        .tags(&["accessibility", "captions"])
+        .uri("ms-settings:easeofaccess-closedcaptioning")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("default", "默认", "Default"),
+                opt("white_on_black", "白字黑底", "White on black"),
+                opt("large", "大文本", "Large text"),
+                opt("yellow_on_blue", "黄字蓝底", "Yellow on blue"),
+                opt("small_caps", "小型大写字母", "Small caps"),
+            ],
+        }, SettingValue::String("default".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\ClosedCaptioning\CurrentSelectedTheme")
+        .note("Native：写入预定义主题 CLSID 并回读。自定义主题不在本选择器。")
+        .source_hint(r"ClosedCaptioning\CurrentSelectedTheme")
+        .build(),
+
 
         ItemBuilder::new(
             "accessibility.sticky_keys",
@@ -5998,6 +6118,25 @@ ItemBuilder::new(
         .build(),
 
         ItemBuilder::new(
+            "devices.pen_as_mouse",
+            "将笔用作鼠标",
+            "Use my pen as a mouse",
+            "允许笔在可用时充当鼠标指针（PenInteractionModel）",
+            BluetoothAndDevices, "笔和 Windows Ink", "Pen & Windows Ink",
+        )
+        .pinyin("jiang bi yongzuo shubiao", "jb")
+        .aliases(&["笔作鼠标", "PenInteractionModel", "pen as mouse", "将我的笔用作鼠标"])
+        .tags(&["pen", "devices"])
+        .uri("ms-settings:pen")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows NT\CurrentVersion\Windows\Pen\PenInteractionModel")
+        .note("Native：写入 PenInteractionModel（1=开/0=关）并回读。忽略触摸未收录：公开指南写的 TouchGate 更常被当作触摸屏总开关。")
+        .source_hint(r"Windows\Pen\PenInteractionModel")
+        .build(),
+
+
+        ItemBuilder::new(
             "devices.touch_visual_feedback",
             "触摸视觉反馈",
             "Touch visual feedback",
@@ -6127,19 +6266,20 @@ ItemBuilder::new(
 
         ItemBuilder::new(
             "system.notifications_settings",
-            "通知",
-            "Notifications",
-            "应用内开关：锁定屏幕上是否显示通知横幅",
+            "在锁定屏幕上显示通知",
+            "Show notifications on the lock screen",
+            "锁定时是否显示通知横幅（ALLOW_TOASTS_ABOVE_LOCK；并同步 LockScreenToastEnabled）",
             System, "通知", "Notifications",
         )
-        .pinyin("tongzhi shezhi", "tzsz")
-        .aliases(&["通知设置", "应用通知", "notifications"])
-        .tags(&["notifications"])
+        .pinyin("suoding pingmu tongzhi", "sdpm")
+        .aliases(&["锁屏通知", "锁定屏幕通知", "ALLOW_TOASTS_ABOVE_LOCK", "lock screen notifications"])
+        .tags(&["notifications", "lockscreen"])
         .uri("ms-settings:notifications")
-        .status(Native).risk(Low).perm(User)
+        .status(Native).risk(Low).perm(User).recoverable(true)
         .control(SettingControl::Toggle, SettingValue::Bool(true))
-        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PushNotifications\NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK")
-        .note("Native：锁屏横幅；各应用逐项通知仍可在系统通知页管理")
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK")
+        .note("Native：写入 ALLOW_TOASTS_ABOVE_LOCK 并同步 PushNotifications\\LockScreenToastEnabled，再回读 ALLOW_TOASTS_ABOVE_LOCK。提醒/VoIP 见 system.notifications_lock_critical。")
+        .source_hint(r"Notifications\Settings\ALLOW_TOASTS_ABOVE_LOCK")
         .build(),
 
         ItemBuilder::new(
@@ -7078,7 +7218,17 @@ mod tests {
             "personalization.background_slideshow_interval",
             "personalization.start_show_recently_added",
             "accessibility.magnifier_view_mode",
+            "personalization.start_show_most_used",
+            "personalization.start_show_recent_section",
+            "system.notifications_settings",
+            "system.notifications_lock_critical",
+            "personalization.background_slideshow_shuffle",
+            "personalization.background_solid_color",
+            "accessibility.live_captions_profanity_filter",
+            "accessibility.caption_style",
+            "devices.pen_as_mouse",
         ] {
+
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Native, "{} should be Native", id);
             assert!(!matches!(item.control, SettingControl::UriLink), "{} must not be UriLink", id);

@@ -1,3 +1,23 @@
+## Unreleased — local upgrade (Start ShowFrequentList honesty + recent section + lock notifications + slideshow shuffle/solid + LiveCaptions filter/style + pen-as-mouse, 2026-12-25 Asia/Shanghai)
+
+- **Honesty**:
+  - `accessibility.captions` → 「辅助功能 CaptionsOn」— not verified as Win11 Live Captions master toggle (windowspage live-captions tutorial has no CaptionsOn); Live Captions prefs under LiveCaptions\UI / ClosedCaptioning.
+  - `personalization.start_show_most_used` now writes `Start\ShowFrequentList` (Win11 most-used), not `Start_TrackProgs` (app-launch tracking / Win10-oriented).
+  - `system.notifications_settings` → 「在锁定屏幕上显示通知」; primary path Notifications\Settings\ALLOW_TOASTS_ABOVE_LOCK (+ sync LockScreenToastEnabled).
+  - Kept `personalization.start_show_recently_added` on `Start\ShowRecentList`.
+- **Catalog +7 Native** (total **350**): Native **262** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `personalization.start_show_recent_section` — Start\ShowRecentSection, readback
+  - `system.notifications_lock_critical` — ALLOW_CRITICAL_TOASTS_ABOVE_LOCK, readback
+  - `personalization.background_slideshow_shuffle` — Desktop Slideshow\Shuffle, readback
+  - `personalization.background_solid_color` — Colors\Background (+ BackgroundType=1), readback
+  - `accessibility.live_captions_profanity_filter` — LiveCaptions\UI\ProfanityFilterOn, readback
+  - `accessibility.caption_style` — ClosedCaptioning CurrentSelectedTheme CLSID select, readback
+  - `devices.pen_as_mouse` — PenInteractionModel, readback
+- Skipped: live captions master on/off (no stable CaptionsOn mapping); ignore-touch-when-using-pen (TouchGate is touchscreen gate, not palm rejection); lock-screen personalization type / status apps / SID sign-in bg; DO download limits; mouse tilt-wheel; touch-keyboard-when-no-keyboard (distinct path unclear).
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **69 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe (22:36 Asia/Shanghai).
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (honesty retitles + touchpad gestures/speed/sensitivity + background type/interval + Start recently added + magnifier view, 2026-12-25 Asia/Shanghai)
 
 - **Honesty retitles (same ids)**:
