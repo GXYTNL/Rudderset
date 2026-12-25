@@ -1,3 +1,22 @@
+## Unreleased — local upgrade (taskbar multi-monitor/show-desktop + explorer checkboxes + mouse/cursor + snap natives, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +9 Native** (total **252**): Native **164** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `personalization.taskbar_show_desktop` — TaskbarSd + TraySettings broadcast, readback
+  - `personalization.taskbar_all_displays` — MMTaskbarEnabled, readback
+  - `personalization.taskbar_multi_monitor_mode` — MMTaskbarMode 0/1/2 (all / main+open / open-only), readback
+  - `personalization.explorer_item_checkboxes` — AutoCheckSelect, readback (preview pane skipped: not a stable global setting)
+  - `devices.mouse_double_click_speed` — DoubleClickSpeed + SPI_SETDOUBLECLICKTIME, readback
+  - `devices.cursor_blink_rate` — CursorBlinkRate + SPI_SETCARETBLINKTIME (none/slow/medium/fast), readback
+  - `system.snap_suggest` — SnapAssist, readback
+  - `system.snap_layouts_drag_top` — EnableSnapBar, readback
+  - `system.snap_joint_resize` — JointResize, readback
+- History: PreviousValue restore for all new Native items.
+- Placement: Taskbar behaviors under Personalization > Taskbar; File Explorer subcategory; Mouse/Keyboard under Bluetooth & devices; Snap under System > Multitasking.
+- Skipped this round (honesty): Start recently added apps (policy/unstable user key); File Explorer preview pane (per-folder bags); time zone / DST (privilege + incomplete list UX). Lock screen toasts already covered by `system.notifications_settings`.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (taskbar autohide + desktop icons + badges/flashing, 2026-12-25 Asia/Shanghai)
 
 - **Catalog +8 Native** (total **243**): Native **155** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.

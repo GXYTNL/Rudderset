@@ -17,8 +17,9 @@ Rudderset portable Windows builds (cross-compiled on Linux)
 
 Run Rudderset.exe on Windows 11 x64. WebView2 runtime is required (usually preinstalled on Win11).
 
-Rebuilt 2026-12-25 21:30 Asia/Shanghai (local upgrade; not pushed).
-Catalog 243: Native 155 / Managed 64 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
-Added this round: taskbar auto-hide (SHAppBarMessage+StuckRects3), taskbar badges/flashing, desktop icons (This PC / User files / Network / Recycle Bin / Control Panel).
+Rebuilt 2026-12-25 21:36 Asia/Shanghai (local upgrade; not pushed).
+Catalog 252: Native 164 / Managed 64 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
+Added this round: taskbar show-desktop corner (TaskbarSd), taskbar on all displays (MMTaskbarEnabled), other-display button mode (MMTaskbarMode), Explorer item checkboxes (AutoCheckSelect), mouse double-click speed, cursor blink rate, SnapAssist / EnableSnapBar / JointResize.
+Skipped (honesty): Start recently added apps; Explorer preview pane; time zone/DST.
 Focus assist / focus sessions / Xbox networking: still honest URI.
 Not run on real Windows. Never touches SystemSettings.exe / user PC.

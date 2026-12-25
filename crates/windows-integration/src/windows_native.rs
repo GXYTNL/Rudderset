@@ -666,6 +666,21 @@ impl SystemProvider for WindowsNativeProvider {
             "personalization.taskbar_flashing" => SettingValue::Bool(
                 Self::read_hkcu_dword(EXPLORER_ADV, "TaskbarFlashing", 1) != 0
             ),
+            "personalization.taskbar_show_desktop" => SettingValue::Bool(
+                Self::read_hkcu_dword(EXPLORER_ADV, "TaskbarSd", 1) != 0
+            ),
+            "personalization.taskbar_all_displays" => SettingValue::Bool(
+                Self::read_hkcu_dword(EXPLORER_ADV, "MMTaskbarEnabled", 1) != 0
+            ),
+            "personalization.taskbar_multi_monitor_mode" => {
+                let v = Self::read_hkcu_dword(EXPLORER_ADV, "MMTaskbarMode", 0);
+                let mode = match v {
+                    1 => "main_and_open",
+                    2 => "open_only",
+                    _ => "all",
+                };
+                SettingValue::String(mode.into())
+            }
             "personalization.desktop_icon_this_pc" => SettingValue::Bool(
                 crate::windows_taskbar_desktop::desktop_icon_is_shown(
                     crate::windows_taskbar_desktop::DESKTOP_ICON_THIS_PC,
@@ -1421,6 +1436,27 @@ impl SystemProvider for WindowsNativeProvider {
                 let v = Self::read_hkcu_string(r"Control Panel\Mouse", "SwapMouseButtons", "0");
                 SettingValue::String(if v == "1" { "right" } else { "left" }.into())
             }
+            "devices.mouse_double_click_speed" => {
+                let v: i64 = Self::read_hkcu_string(r"Control Panel\Mouse", "DoubleClickSpeed", "500")
+                    .parse()
+                    .unwrap_or(500)
+                    .clamp(200, 900);
+                SettingValue::Int(v)
+            }
+            "devices.cursor_blink_rate" => {
+                let raw = Self::read_hkcu_string(r"Control Panel\Desktop", "CursorBlinkRate", "530");
+                let n: i64 = raw.parse().unwrap_or(530);
+                let mode = if n < 0 {
+                    "none"
+                } else if n >= 900 {
+                    "slow"
+                } else if n <= 300 {
+                    "fast"
+                } else {
+                    "medium"
+                };
+                SettingValue::String(mode.into())
+            }
             "devices.keyboard_repeat_delay" => {
                 let v = Self::read_hkcu_string(r"Control Panel\Keyboard", "KeyboardDelay", "1");
                 let n: u32 = v.parse().unwrap_or(1).min(3);
@@ -1431,6 +1467,9 @@ impl SystemProvider for WindowsNativeProvider {
                 "UseCompactMode",
                 0,
             ) != 0),
+            "personalization.explorer_item_checkboxes" => SettingValue::Bool(
+                Self::read_hkcu_dword(EXPLORER_ADV, "AutoCheckSelect", 0) != 0
+            ),
             "personalization.start_show_most_used" => SettingValue::Bool(Self::read_hkcu_dword(
                 EXPLORER_ADV,
                 "Start_TrackProgs",
@@ -1507,6 +1546,21 @@ impl SystemProvider for WindowsNativeProvider {
             "system.snap_layouts_flyout" => SettingValue::Bool(Self::read_hkcu_dword(
                 r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
                 "EnableSnapAssistFlyout",
+                1,
+            ) != 0),
+            "system.snap_suggest" => SettingValue::Bool(Self::read_hkcu_dword(
+                EXPLORER_ADV,
+                "SnapAssist",
+                1,
+            ) != 0),
+            "system.snap_layouts_drag_top" => SettingValue::Bool(Self::read_hkcu_dword(
+                EXPLORER_ADV,
+                "EnableSnapBar",
+                1,
+            ) != 0),
+            "system.snap_joint_resize" => SettingValue::Bool(Self::read_hkcu_dword(
+                EXPLORER_ADV,
+                "JointResize",
                 1,
             ) != 0),
             "system.rotation_lock" => SettingValue::Bool(Self::read_hklm_dword(
@@ -1589,6 +1643,41 @@ impl SystemProvider for WindowsNativeProvider {
                         "TaskbarFlashing 回读不匹配：want={on} got={got}"
                     )));
                 }
+            }
+            ("personalization.taskbar_show_desktop", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(EXPLORER_ADV, "TaskbarSd", if *on { 1 } else { 0 })?;
+                let got = Self::read_hkcu_dword(EXPLORER_ADV, "TaskbarSd", if *on { 0 } else { 1 });
+                if (got != 0) != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "TaskbarSd 回读不匹配：want={on} got={got}"
+                    )));
+                }
+                Self::broadcast_setting_change("TraySettings");
+            }
+            ("personalization.taskbar_all_displays", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(EXPLORER_ADV, "MMTaskbarEnabled", if *on { 1 } else { 0 })?;
+                let got = Self::read_hkcu_dword(EXPLORER_ADV, "MMTaskbarEnabled", if *on { 0 } else { 1 });
+                if (got != 0) != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "MMTaskbarEnabled 回读不匹配：want={on} got={got}"
+                    )));
+                }
+                Self::broadcast_setting_change("TraySettings");
+            }
+            ("personalization.taskbar_multi_monitor_mode", SettingValue::String(mode)) => {
+                let code: u32 = match mode.as_str() {
+                    "main_and_open" | "1" => 1,
+                    "open_only" | "2" => 2,
+                    _ => 0,
+                };
+                Self::write_hkcu_dword(EXPLORER_ADV, "MMTaskbarMode", code)?;
+                let got = Self::read_hkcu_dword(EXPLORER_ADV, "MMTaskbarMode", 255);
+                if got != code {
+                    return Err(DomainError::ProviderError(format!(
+                        "MMTaskbarMode 回读不匹配：want={code} got={got}"
+                    )));
+                }
+                Self::broadcast_setting_change("TraySettings");
             }
             ("personalization.desktop_icon_this_pc", SettingValue::Bool(on)) => {
                 crate::windows_taskbar_desktop::desktop_icon_set_shown(
@@ -2181,6 +2270,41 @@ impl SystemProvider for WindowsNativeProvider {
                     SystemParametersInfoW(0x0021, if swap { 1 } else { 0 }, std::ptr::null_mut(), 0x01 | 0x02);
                 }
             }
+            ("devices.mouse_double_click_speed", SettingValue::Int(v)) => {
+                let ms = (*v).clamp(200, 900) as u32;
+                Self::write_hkcu_string(r"Control Panel\Mouse", "DoubleClickSpeed", &ms.to_string())?;
+                unsafe {
+                    // SPI_SETDOUBLECLICKTIME = 0x0020; SPIF_UPDATEINIFILE|SPIF_SENDCHANGE
+                    SystemParametersInfoW(0x0020, ms, std::ptr::null_mut(), 0x01 | 0x02);
+                }
+                let got: u32 = Self::read_hkcu_string(r"Control Panel\Mouse", "DoubleClickSpeed", "0")
+                    .parse()
+                    .unwrap_or(0);
+                if got != ms {
+                    return Err(DomainError::ProviderError(format!(
+                        "DoubleClickSpeed 回读不匹配：want={ms} got={got}"
+                    )));
+                }
+            }
+            ("devices.cursor_blink_rate", SettingValue::String(mode)) => {
+                let (reg, spi_ui): (String, u32) = match mode.as_str() {
+                    "none" | "off" | "-1" => ("-1".into(), 0xFFFF_FFFF),
+                    "slow" => ("1000".into(), 1000),
+                    "fast" => ("200".into(), 200),
+                    _ => ("530".into(), 530),
+                };
+                Self::write_hkcu_string(r"Control Panel\Desktop", "CursorBlinkRate", &reg)?;
+                unsafe {
+                    // SPI_SETCARETBLINKTIME = 0x200B
+                    SystemParametersInfoW(0x200B, spi_ui, std::ptr::null_mut(), 0x01 | 0x02);
+                }
+                let got = Self::read_hkcu_string(r"Control Panel\Desktop", "CursorBlinkRate", "");
+                if got != reg {
+                    return Err(DomainError::ProviderError(format!(
+                        "CursorBlinkRate 回读不匹配：want={reg} got={got}"
+                    )));
+                }
+            }
             ("devices.keyboard_repeat_delay", SettingValue::String(mode)) => {
                 let n: u32 = match mode.as_str() {
                     "0" | "short" => 0,
@@ -2195,6 +2319,15 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("personalization.explorer_compact_mode", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(EXPLORER_ADV, "UseCompactMode", if *on { 1 } else { 0 })?;
+            }
+            ("personalization.explorer_item_checkboxes", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(EXPLORER_ADV, "AutoCheckSelect", if *on { 1 } else { 0 })?;
+                let got = Self::read_hkcu_dword(EXPLORER_ADV, "AutoCheckSelect", if *on { 0 } else { 1 });
+                if (got != 0) != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "AutoCheckSelect 回读不匹配：want={on} got={got}"
+                    )));
+                }
             }
             ("personalization.start_show_most_used", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(EXPLORER_ADV, "Start_TrackProgs", if *on { 1 } else { 0 })?;
@@ -2274,6 +2407,33 @@ impl SystemProvider for WindowsNativeProvider {
                     "EnableSnapAssistFlyout",
                     if *on { 1 } else { 0 },
                 )?;
+            }
+            ("system.snap_suggest", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(EXPLORER_ADV, "SnapAssist", if *on { 1 } else { 0 })?;
+                let got = Self::read_hkcu_dword(EXPLORER_ADV, "SnapAssist", if *on { 0 } else { 1 });
+                if (got != 0) != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "SnapAssist 回读不匹配：want={on} got={got}"
+                    )));
+                }
+            }
+            ("system.snap_layouts_drag_top", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(EXPLORER_ADV, "EnableSnapBar", if *on { 1 } else { 0 })?;
+                let got = Self::read_hkcu_dword(EXPLORER_ADV, "EnableSnapBar", if *on { 0 } else { 1 });
+                if (got != 0) != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "EnableSnapBar 回读不匹配：want={on} got={got}"
+                    )));
+                }
+            }
+            ("system.snap_joint_resize", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(EXPLORER_ADV, "JointResize", if *on { 1 } else { 0 })?;
+                let got = Self::read_hkcu_dword(EXPLORER_ADV, "JointResize", if *on { 0 } else { 1 });
+                if (got != 0) != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "JointResize 回读不匹配：want={on} got={got}"
+                    )));
+                }
             }
             ("system.rotation_lock", SettingValue::Bool(on)) => {
                 Self::write_hklm_dword(

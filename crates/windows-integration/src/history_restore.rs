@@ -1329,6 +1329,60 @@ mod tests {
             &SettingValue::Bool(true),
         );
         assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "personalization.taskbar_show_desktop",
+            &SettingValue::Bool(true),
+            &SettingValue::Bool(false),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "personalization.taskbar_all_displays",
+            &SettingValue::Bool(true),
+            &SettingValue::Bool(false),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "personalization.taskbar_multi_monitor_mode",
+            &SettingValue::String("all".into()),
+            &SettingValue::String("open_only".into()),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "personalization.explorer_item_checkboxes",
+            &SettingValue::Bool(false),
+            &SettingValue::Bool(true),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "devices.mouse_double_click_speed",
+            &SettingValue::Int(500),
+            &SettingValue::Int(700),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "devices.cursor_blink_rate",
+            &SettingValue::String("medium".into()),
+            &SettingValue::String("none".into()),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "system.snap_suggest",
+            &SettingValue::Bool(true),
+            &SettingValue::Bool(false),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "system.snap_layouts_drag_top",
+            &SettingValue::Bool(true),
+            &SettingValue::Bool(false),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "system.snap_joint_resize",
+            &SettingValue::Bool(true),
+            &SettingValue::Bool(false),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
 
     }
 

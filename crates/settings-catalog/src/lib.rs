@@ -477,6 +477,66 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .note("Native：写入 TaskbarFlashing 并回读。")
         .source_hint("Explorer Advanced TaskbarFlashing")
         .build(),
+        ItemBuilder::new(
+            "personalization.taskbar_show_desktop",
+            "点击任务栏角落显示桌面",
+            "Select the far corner of the taskbar to show the desktop",
+            "点击任务栏最右侧细条时显示或还原桌面",
+            Personalization, "任务栏", "Taskbar",
+        )
+        .pinyin("dianji renwulan jiaoluo xianshi zhuomian", "rwlj")
+        .aliases(&["显示桌面", "任务栏角落", "Show Desktop", "TaskbarSd", "far corner"])
+        .tags(&["taskbar", "desktop", "quick"])
+        .uri("ms-settings:taskbar")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarSd")
+        .note("Native：写入 TaskbarSd（1=开/0=关）并回读；广播 TraySettings。")
+        .source_hint("Explorer\\Advanced\\TaskbarSd")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.taskbar_all_displays",
+            "在所有显示器上显示任务栏",
+            "Show my taskbar on all displays",
+            "多显示器时在每块屏幕底部显示任务栏",
+            Personalization, "任务栏", "Taskbar",
+        )
+        .pinyin("suoyou xianshiqi renwulan", "syxq")
+        .aliases(&["多显示器任务栏", "MMTaskbarEnabled", "taskbar all monitors"])
+        .tags(&["taskbar", "display"])
+        .uri("ms-settings:taskbar")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\MMTaskbarEnabled")
+        .note("Native：写入 MMTaskbarEnabled 并回读；单屏时此项可能无实际效果。其他显示器按钮行为见 personalization.taskbar_multi_monitor_mode。")
+        .source_hint("Explorer\\Advanced\\MMTaskbarEnabled")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.taskbar_multi_monitor_mode",
+            "在其他任务栏上显示应用按钮",
+            "When using multiple displays, show my taskbar apps on",
+            "多显示器时应用按钮显示在全部任务栏、主任务栏与窗口所在任务栏，或仅窗口所在任务栏",
+            Personalization, "任务栏", "Taskbar",
+        )
+        .pinyin("qita renwulan yingyong anniu", "qtrw")
+        .aliases(&["MMTaskbarMode", "other displays taskbar buttons", "多屏任务栏按钮"])
+        .tags(&["taskbar", "display"])
+        .uri("ms-settings:taskbar")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("all", "所有任务栏", "All taskbars"),
+                opt("main_and_open", "主任务栏和窗口打开处的任务栏", "Main taskbar and taskbar where window is open"),
+                opt("open_only", "窗口打开处的任务栏", "Taskbar where window is open"),
+            ],
+        }, SettingValue::String("all".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\MMTaskbarMode (0/1/2)")
+        .note("Native：写入 MMTaskbarMode 并回读。需开启「在所有显示器上显示任务栏」后系统才会使用此行为。")
+        .source_hint("Explorer\\Advanced\\MMTaskbarMode")
+        .build(),
+
 
         ItemBuilder::new(
             "system.print_screen_snipping",
@@ -581,6 +641,23 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .note("Native：写入 UseCompactMode 并回读；已打开的资源管理器窗口可能需重新打开才完全生效。")
         .source_hint("UseCompactMode")
         .build(),
+        ItemBuilder::new(
+            "personalization.explorer_item_checkboxes",
+            "使用复选框以选择项",
+            "Use check boxes to select items",
+            "在文件资源管理器中为文件和文件夹显示选择复选框",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("fuxuankuang xuanze xiang", "fxk")
+        .aliases(&["项目复选框", "AutoCheckSelect", "item check boxes", "选择项"])
+        .tags(&["explorer"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\AutoCheckSelect")
+        .note("Native：写入 AutoCheckSelect 并回读；已打开的资源管理器窗口可能需重新打开才完全生效。预览窗格不是稳定的全局设置，本目录不收录。")
+        .source_hint("Explorer\\Advanced\\AutoCheckSelect")
+        .build(),
+
 
 
         ItemBuilder::new(
@@ -864,6 +941,60 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .note("Native：写入 EnableSnapAssistFlyout 并回读。窗口贴靠总开关见 system.snap_assist。")
         .source_hint("Explorer\\Advanced\\EnableSnapAssistFlyout")
         .build(),
+        ItemBuilder::new(
+            "system.snap_suggest",
+            "贴靠窗口时建议我可以在旁边贴靠的内容",
+            "When I snap a window, suggest what I can snap next to it",
+            "贴靠一个窗口后，显示可并排贴靠的其他窗口建议",
+            System, "多任务处理", "Multitasking",
+        )
+        .pinyin("tiekao jianyi pangbian", "tkjy")
+        .aliases(&["SnapAssist", "贴靠建议", "snap suggestions"])
+        .tags(&["multitasking"])
+        .uri("ms-settings:multitasking")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\SnapAssist")
+        .note("Native：写入 SnapAssist 并回读。窗口贴靠总开关见 system.snap_assist（WindowArrangementActive）。")
+        .source_hint("Explorer\\Advanced\\SnapAssist")
+        .build(),
+
+        ItemBuilder::new(
+            "system.snap_layouts_drag_top",
+            "将窗口拖到屏幕顶部时显示贴靠布局",
+            "Show snap layouts when I drag a window to the top of my screen",
+            "拖动窗口到屏幕上边缘时显示 Windows 11 贴靠布局条",
+            System, "多任务处理", "Multitasking",
+        )
+        .pinyin("tuodong dingbu tiekao buju", "tddb")
+        .aliases(&["EnableSnapBar", "顶部贴靠布局", "snap bar", "drag to top"])
+        .tags(&["multitasking"])
+        .uri("ms-settings:multitasking")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\EnableSnapBar")
+        .note("Native：写入 EnableSnapBar 并回读。悬停最大化按钮的贴靠布局见 system.snap_layouts_flyout。")
+        .source_hint("Explorer\\Advanced\\EnableSnapBar")
+        .build(),
+
+        ItemBuilder::new(
+            "system.snap_joint_resize",
+            "调整贴靠窗口大小时同时调整相邻贴靠窗口的大小",
+            "When I resize a snapped window, simultaneously resize any adjacent snapped window",
+            "拖动贴靠窗口分界时，相邻已贴靠窗口一起改变大小",
+            System, "多任务处理", "Multitasking",
+        )
+        .pinyin("tiekao lianhe tiaozheng daxiao", "tklh")
+        .aliases(&["JointResize", "同时调整相邻窗口", "joint resize"])
+        .tags(&["multitasking"])
+        .uri("ms-settings:multitasking")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\JointResize")
+        .note("Native：写入 JointResize 并回读。")
+        .source_hint("Explorer\\Advanced\\JointResize")
+        .build(),
+
 
         ItemBuilder::new(
             "system.power_plan",
@@ -1037,6 +1168,49 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .note("Native：写入 SwapMouseButtons 并用 SPI 立即生效，再回读注册表。")
         .source_hint("SwapMouseButtons")
         .build(),
+        ItemBuilder::new(
+            "devices.mouse_double_click_speed",
+            "鼠标双击速度",
+            "Mouse double-click speed",
+            "调整判定为双击的两次点击最大间隔（毫秒）",
+            BluetoothAndDevices, "鼠标", "Mouse",
+        )
+        .pinyin("shubiao shuangji sudu", "sbsj")
+        .aliases(&["双击速度", "DoubleClickSpeed", "double click speed"])
+        .tags(&["input", "mouse"])
+        .uri("ms-settings:mousetouchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Range { min: 200, max: 900, step: 50, unit: "ms".to_string() }, SettingValue::Int(500))
+        .hint(r"HKCU\Control Panel\Mouse\DoubleClickSpeed + SystemParametersInfoW(SPI_SETDOUBLECLICKTIME)")
+        .note("Native：写入 DoubleClickSpeed 并用 SPI_SETDOUBLECLICKTIME 立即生效，再回读注册表。")
+        .source_hint("DoubleClickSpeed")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.cursor_blink_rate",
+            "光标闪烁速度",
+            "Cursor blink rate",
+            "文本插入点（光标）闪烁快慢；可选关闭闪烁",
+            BluetoothAndDevices, "键盘", "Keyboard",
+        )
+        .pinyin("guangbiao shanshuo sudu", "gbss")
+        .aliases(&["插入点闪烁", "CursorBlinkRate", "caret blink", "光标闪烁"])
+        .tags(&["input", "keyboard"])
+        .uri("ms-settings:easeofaccess-keyboard")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("none", "不闪烁", "None"),
+                opt("slow", "慢", "Slow"),
+                opt("medium", "中", "Medium"),
+                opt("fast", "快", "Fast"),
+            ],
+        }, SettingValue::String("medium".into()))
+        .hint(r"HKCU\Control Panel\Desktop\CursorBlinkRate + SystemParametersInfoW(SPI_SETCARETBLINKTIME)")
+        .note("Native：写入 CursorBlinkRate（-1=不闪烁）并用 SPI 立即生效，再回读。")
+        .source_hint("CursorBlinkRate")
+        .build(),
+
 
         ItemBuilder::new(
             "devices.keyboard_repeat_delay",
@@ -4965,6 +5139,15 @@ mod tests {
             "personalization.desktop_icon_network",
             "personalization.desktop_icon_recycle_bin",
             "personalization.desktop_icon_control_panel",
+            "personalization.taskbar_show_desktop",
+            "personalization.taskbar_all_displays",
+            "personalization.taskbar_multi_monitor_mode",
+            "personalization.explorer_item_checkboxes",
+            "devices.mouse_double_click_speed",
+            "devices.cursor_blink_rate",
+            "system.snap_suggest",
+            "system.snap_layouts_drag_top",
+            "system.snap_joint_resize",
         ] {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Native, "{} should be Native", id);
