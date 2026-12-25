@@ -265,6 +265,7 @@ export interface SystemOverview {
   kernel_version: string;
   cpu_brand: string;
   cpu_cores: number;
+  cpu_threads?: number;
   cpu_usage_percent: number;
   memory_total_mb: number;
   memory_used_mb: number;

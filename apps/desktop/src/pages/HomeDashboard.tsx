@@ -23,6 +23,14 @@ interface Props {
   onCreateSnapshot: () => void;
 }
 
+function cpuCoreLabel(overview: SystemOverview): string {
+  const threads = overview.cpu_threads ?? 0;
+  if (threads > overview.cpu_cores) {
+    return `${overview.cpu_cores} 核 ${threads} 线程处理器`;
+  }
+  return `${overview.cpu_cores} 核处理器`;
+}
+
 export const HomeDashboard: React.FC<Props> = ({
   appState,
   overview,
@@ -63,7 +71,7 @@ export const HomeDashboard: React.FC<Props> = ({
           <p>
             比 Windows 原生设置更容易找到功能，比传统优化软件更安全、透明、可恢复。
             {overview
-              ? ` 当前主机：${overview.hostname} · ${overview.os_name} · ${overview.cpu_cores} 核处理器。`
+              ? ` 当前主机：${overview.hostname} · ${overview.os_name} · ${cpuCoreLabel(overview)}。`
               : ""}
           </p>
         </div>
@@ -118,6 +126,9 @@ export const HomeDashboard: React.FC<Props> = ({
             <div className="metric-label">安全与审计状态</div>
             <div className="metric-value">{appState.audit_count} 条记录</div>
             <div className="metric-sub">{overview.security_health.defender_status}</div>
+            <div className="metric-sub">防火墙：{overview.security_health.firewall_status}</div>
+            <div className="metric-sub">UAC：{overview.security_health.uac_level}</div>
+            <div className="metric-sub">{overview.is_elevated ? "当前以管理员身份运行" : "当前以标准用户身份运行"}</div>
             <div style={{ marginTop: 10 }}>
               <button className="btn" style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => onNavigate("audit")}>
                 查看完整审计日志 →

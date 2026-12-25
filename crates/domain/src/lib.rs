@@ -473,6 +473,9 @@ pub struct SystemOverview {
     pub kernel_version: String,
     pub cpu_brand: String,
     pub cpu_cores: usize,
+    /// Logical processors (threads). Defaults to 0 for older payloads.
+    #[serde(default)]
+    pub cpu_threads: usize,
     pub cpu_usage_percent: f32,
     pub memory_total_mb: u64,
     pub memory_used_mb: u64,

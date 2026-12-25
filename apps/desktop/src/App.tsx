@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api/client";
 import type {
   AdvancedSnapshot,
@@ -27,7 +27,8 @@ import {
   IconSun,
   IconZap,
 } from "./components/Icons";
-import { SettingCard } from "./components/SettingCard";
+import { CategoryBrowser } from "./components/CategoryBrowser";
+import { findSubcategoryForSetting } from "./categoryNav";
 import { SafetyWorkflowModal } from "./components/SafetyWorkflowModal";
 import { CommandPalette } from "./components/CommandPalette";
 import { HomeDashboard } from "./pages/HomeDashboard";
@@ -38,7 +39,6 @@ import { AuditLogView } from "./pages/AuditLogView";
 import { OperationHistoryView } from "./pages/OperationHistoryView";
 import { GlobalSearchView } from "./pages/GlobalSearchView";
 import {
-  groupSettingsBySubcategory,
   isRegularSettingCategory,
   loadDensityMode,
   pickDefaultSplitCategory,
@@ -62,6 +62,12 @@ export const App: React.FC = () => {
   const [splitView, setSplitView] = useState(false);
   const [secondaryCategory, setSecondaryCategory] = useState<SettingCategory | null>(null);
   const [focusSettingId, setFocusSettingId] = useState<string | null>(null);
+  const [primarySubcategory, setPrimarySubcategory] = useState<string | null>(null);
+  const [secondarySubcategory, setSecondarySubcategory] = useState<string | null>(null);
+  const [primaryFlat, setPrimaryFlat] = useState(false);
+  const [secondaryFlat, setSecondaryFlat] = useState(false);
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
+  const keepSubcategoryRef = useRef(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const [appState, setAppState] = useState<AppStateSnapshot | null>(null);
@@ -167,10 +173,30 @@ export const App: React.FC = () => {
     }
   }, [refreshAll]);
 
+  useEffect(() => {
+    if (keepSubcategoryRef.current) {
+      keepSubcategoryRef.current = false;
+      return;
+    }
+    if (activeView.startsWith("cat:")) {
+      setPrimarySubcategory(null);
+      setPrimaryFlat(false);
+    }
+  }, [activeView]);
+
   const navigateToSetting = useCallback((cat: SettingCategory, settingId: string) => {
-    setActiveView(`cat:${cat}`);
+    setActiveView((prev) => {
+      if (prev !== `cat:${cat}`) keepSubcategoryRef.current = true;
+      return `cat:${cat}`;
+    });
+    const sub = findSubcategoryForSetting(
+      allSettings.filter((d) => d.item.category === cat),
+      settingId
+    );
+    setPrimarySubcategory(sub);
+    setPrimaryFlat(false);
     setFocusSettingId(settingId);
-  }, []);
+  }, [allSettings]);
 
   useEffect(() => {
     if (!focusSettingId || !activeView.startsWith("cat:")) return;
@@ -206,6 +232,30 @@ export const App: React.FC = () => {
   useEffect(() => {
     refreshAll();
   }, [refreshAll]);
+
+  // Keep CPU / RAM live while the Home overview is visible.
+  useEffect(() => {
+    if (activeView !== "home") return;
+    let cancelled = false;
+    let inFlight = false;
+    const timer = window.setInterval(() => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      api
+        .getSystemOverview()
+        .then((ov) => {
+          if (!cancelled) setOverview(ov);
+        })
+        .catch(() => {})
+        .finally(() => {
+          inFlight = false;
+        });
+    }, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activeView]);
 
   useEffect(() => {
     if (activeView !== "history") return;
@@ -363,15 +413,12 @@ export const App: React.FC = () => {
     [allSettings, effectiveSecondaryCategory]
   );
 
-  const primaryGroups = useMemo(
-    () => groupSettingsBySubcategory(categorySettings),
-    [categorySettings]
-  );
 
-  const secondaryGroups = useMemo(
-    () => groupSettingsBySubcategory(secondarySettings),
-    [secondarySettings]
-  );
+
+  useEffect(() => {
+    setSecondarySubcategory(null);
+    setSecondaryFlat(false);
+  }, [effectiveSecondaryCategory]);
 
   const quickSettings = useMemo(
     () => allSettings.filter((d) => d.item.tags.includes("quick")).slice(0, 6),
@@ -443,7 +490,12 @@ export const App: React.FC = () => {
               <button
                 key={cat.id}
                 className={`nav-item ${activeView === `cat:${cat.category}` ? "active" : ""}`}
-                onClick={() => setActiveView(`cat:${cat.category}`)}
+                onClick={() => {
+                  setActiveView(`cat:${cat.category}`);
+                  setPrimarySubcategory(null);
+                  setPrimaryFlat(false);
+                  setFocusSettingId(null);
+                }}
               >
                 <CategoryIcon id={cat.id} size={16} />
                 <span>{cat.title_zh}</span>
@@ -616,26 +668,26 @@ export const App: React.FC = () => {
                     <span className="settings-subcategory-count">{categorySettings.length} 项</span>
                   </div>
                 )}
-                {primaryGroups.map(([sub, items]) => (
-                  <section key={sub} className="settings-subcategory">
-                    <header className="settings-subcategory-header">
-                      <h2>{sub}</h2>
-                      <span className="settings-subcategory-count">{items.length} 项</span>
-                    </header>
-                    <div className="settings-subcategory-body">
-                      {items.map((detail) => (
-                        <SettingCard
-                          key={detail.item.id}
-                          detail={detail}
-                          highlighted={focusSettingId === detail.item.id}
-                          onProposeChange={handleProposeChange}
-                          onOpenUri={handleOpenUri}
-                          onToggleFavorite={handleToggleFavorite}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                ))}
+                {currentCategory && (
+                  <CategoryBrowser
+                    category={currentCategory}
+                    categoryTitle={pageTitle.title}
+                    settings={categorySettings}
+                    selectedSubcategory={primarySubcategory}
+                    showFlat={primaryFlat}
+                    expandedSections={expandedSections}
+                    focusSettingId={focusSettingId}
+                    compact={splitView}
+                    onSelectSubcategory={setPrimarySubcategory}
+                    onToggleFlat={setPrimaryFlat}
+                    onToggleSection={(key, expanded) =>
+                      setExpandedSections((prev) => ({ ...prev, [key]: expanded }))
+                    }
+                    onProposeChange={handleProposeChange}
+                    onOpenUri={handleOpenUri}
+                    onToggleFavorite={handleToggleFavorite}
+                  />
+                )}
               </div>
 
               {splitView && effectiveSecondaryCategory && (
@@ -662,25 +714,27 @@ export const App: React.FC = () => {
                       关闭
                     </button>
                   </div>
-                  {secondaryGroups.map(([sub, items]) => (
-                    <section key={sub} className="settings-subcategory">
-                      <header className="settings-subcategory-header">
-                        <h2>{sub}</h2>
-                        <span className="settings-subcategory-count">{items.length} 项</span>
-                      </header>
-                      <div className="settings-subcategory-body">
-                        {items.map((detail) => (
-                          <SettingCard
-                            key={detail.item.id}
-                            detail={detail}
-                            onProposeChange={handleProposeChange}
-                            onOpenUri={handleOpenUri}
-                            onToggleFavorite={handleToggleFavorite}
-                          />
-                        ))}
-                      </div>
-                    </section>
-                  ))}
+                  <CategoryBrowser
+                    category={effectiveSecondaryCategory}
+                    categoryTitle={
+                      regularCategories.find((c) => c.category === effectiveSecondaryCategory)?.title_zh ??
+                      effectiveSecondaryCategory
+                    }
+                    settings={secondarySettings}
+                    selectedSubcategory={secondarySubcategory}
+                    showFlat={secondaryFlat}
+                    expandedSections={expandedSections}
+                    focusSettingId={null}
+                    compact
+                    onSelectSubcategory={setSecondarySubcategory}
+                    onToggleFlat={setSecondaryFlat}
+                    onToggleSection={(key, expanded) =>
+                      setExpandedSections((prev) => ({ ...prev, [key]: expanded }))
+                    }
+                    onProposeChange={handleProposeChange}
+                    onOpenUri={handleOpenUri}
+                    onToggleFavorite={handleToggleFavorite}
+                  />
                 </div>
               )}
             </div>

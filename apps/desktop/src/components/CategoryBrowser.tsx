@@ -1,0 +1,183 @@
+import React, { useMemo } from "react";
+import type { SettingCategory, SettingDetail, SettingValue } from "../types";
+import { CategoryIcon } from "./Icons";
+import { SettingCard } from "./SettingCard";
+import {
+  buildSubcategoryCards,
+  groupLevel3Sections,
+  sectionKeyForSetting,
+} from "../categoryNav";
+
+interface Props {
+  category: SettingCategory;
+  categoryTitle: string;
+  settings: SettingDetail[];
+  selectedSubcategory: string | null;
+  showFlat: boolean;
+  expandedSections: Record<string, boolean>;
+  focusSettingId: string | null;
+  compact?: boolean;
+  onSelectSubcategory: (name: string | null) => void;
+  onToggleFlat: (flat: boolean) => void;
+  onToggleSection: (key: string, expanded: boolean) => void;
+  onProposeChange: (settingId: string, value: SettingValue, simulateFailure?: boolean) => void;
+  onOpenUri: (uri: string) => void;
+  onToggleFavorite: (settingId: string) => void;
+}
+
+export const CategoryBrowser: React.FC<Props> = ({
+  category,
+  categoryTitle,
+  settings,
+  selectedSubcategory,
+  showFlat,
+  expandedSections,
+  focusSettingId,
+  compact,
+  onSelectSubcategory,
+  onToggleFlat,
+  onToggleSection,
+  onProposeChange,
+  onOpenUri,
+  onToggleFavorite,
+}) => {
+  const cards = useMemo(() => buildSubcategoryCards(settings), [settings]);
+  const selectedItems = useMemo(() => {
+    if (!selectedSubcategory) return [];
+    return cards.find((c) => c.name === selectedSubcategory)?.items ?? [];
+  }, [cards, selectedSubcategory]);
+  const sections = useMemo(() => groupLevel3Sections(selectedItems), [selectedItems]);
+  const focusedSection = focusSettingId ? sectionKeyForSetting(selectedItems, focusSettingId) : null;
+
+  const renderCard = (detail: SettingDetail) => (
+    <SettingCard
+      key={detail.item.id}
+      detail={detail}
+      highlighted={focusSettingId === detail.item.id}
+      onProposeChange={onProposeChange}
+      onOpenUri={onOpenUri}
+      onToggleFavorite={onToggleFavorite}
+    />
+  );
+
+  if (showFlat) {
+    return (
+      <div className={compact ? "category-browser compact-pane" : "category-browser"}>
+        <div className="settings-breadcrumb">
+          <button type="button" className="breadcrumb-link" onClick={() => onToggleFlat(false)}>
+            {categoryTitle}
+          </button>
+          <span className="breadcrumb-sep">›</span>
+          <span className="breadcrumb-current">全部设置</span>
+          <button type="button" className="btn btn-sm breadcrumb-action" onClick={() => onToggleFlat(false)}>
+            返回分组
+          </button>
+        </div>
+        {cards.map((card) => (
+          <section key={card.name} className="settings-subcategory">
+            <header className="settings-subcategory-header">
+              <h2>{card.name}</h2>
+              <span className="settings-subcategory-count">{card.items.length} 项</span>
+            </header>
+            <div className="settings-subcategory-body">{card.items.map(renderCard)}</div>
+          </section>
+        ))}
+      </div>
+    );
+  }
+
+  if (!selectedSubcategory) {
+    return (
+      <div className={compact ? "category-browser compact-pane" : "category-browser"}>
+        <div className="category-hub-toolbar">
+          <div>
+            <h2 className="category-hub-title">{categoryTitle}</h2>
+            <p className="category-hub-sub">选择一个子分类查看设置，布局与 Windows 11 设置一致。</p>
+          </div>
+          <button type="button" className="btn btn-sm" onClick={() => onToggleFlat(true)}>
+            展开全部平铺
+          </button>
+        </div>
+        <div className="subcategory-hub">
+          {cards.map((card) => (
+            <button
+              key={card.name}
+              type="button"
+              className="subcategory-hub-card"
+              onClick={() => onSelectSubcategory(card.name)}
+            >
+              <span className="subcategory-hub-icon">
+                <CategoryIcon id={category} size={20} />
+              </span>
+              <span className="subcategory-hub-text">
+                <span className="subcategory-hub-name">{card.name}</span>
+                <span className="subcategory-hub-examples">
+                  {card.examples.join("、")}
+                </span>
+              </span>
+              <span className="subcategory-hub-count">{card.items.length} 项</span>
+              <span className="subcategory-hub-chevron" aria-hidden="true">›</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  const useExpanders = sections.length > 1;
+
+  return (
+    <div className={compact ? "category-browser compact-pane" : "category-browser"}>
+      <div className="settings-breadcrumb">
+        <button
+          type="button"
+          className="breadcrumb-back"
+          aria-label="返回子分类列表"
+          onClick={() => onSelectSubcategory(null)}
+        >
+          ←
+        </button>
+        <button type="button" className="breadcrumb-link" onClick={() => onSelectSubcategory(null)}>
+          {categoryTitle}
+        </button>
+        <span className="breadcrumb-sep">›</span>
+        <span className="breadcrumb-current">{selectedSubcategory}</span>
+        <span className="settings-subcategory-count">{selectedItems.length} 项</span>
+      </div>
+
+      {!useExpanders && (
+        <div className="settings-subcategory-body">{selectedItems.map(renderCard)}</div>
+      )}
+
+      {useExpanders &&
+        sections.map((section, index) => {
+          const stateKey = category + "::" + selectedSubcategory + "::" + section.key;
+          const defaultOpen = index === 0 || focusedSection === section.key;
+          const open = expandedSections[stateKey] ?? defaultOpen;
+          const forcedOpen = focusedSection === section.key;
+          const expanded = forcedOpen || open;
+          return (
+            <section key={section.key} className="level3-expander">
+              <button
+                type="button"
+                className="level3-expander-header"
+                aria-expanded={expanded}
+                onClick={() => onToggleSection(stateKey, !expanded)}
+              >
+                <span className="level3-expander-title">{section.title}</span>
+                <span className="settings-subcategory-count">{section.items.length} 项</span>
+                <span className={"level3-expander-chevron" + (expanded ? " open" : "")} aria-hidden="true">
+                  ›
+                </span>
+              </button>
+              {expanded && (
+                <div className="settings-subcategory-body level3-expander-body">
+                  {section.items.map(renderCard)}
+                </div>
+              )}
+            </section>
+          );
+        })}
+    </div>
+  );
+};

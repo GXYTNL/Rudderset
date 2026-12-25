@@ -20,6 +20,7 @@ mod windows_night_light;
 mod directx_user_global_settings;
 mod proxy_override_format;
 pub mod powercfg_cache;
+pub mod system_overview_format;
 mod windows_tethering;
 #[cfg(windows)]
 mod windows_endpoints;

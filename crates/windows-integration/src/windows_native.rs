@@ -37,6 +37,204 @@ struct AudioDescriptionSpi {
 
 pub struct WindowsNativeProvider;
 
+
+struct OverviewSample {
+    cpu_brand: String,
+    cpu_cores: usize,
+    cpu_threads: usize,
+    cpu_usage_percent: f32,
+    memory_total_bytes: u64,
+    memory_used_bytes: u64,
+    memory_usage_percent: f32,
+}
+
+struct OverviewSampler {
+    sys: System,
+    last_cpu_refresh: std::time::Instant,
+    last_cpu_usage: f32,
+    cpu_brand: String,
+    cpu_cores: usize,
+    cpu_threads: usize,
+}
+
+fn cpu_refresh_kind() -> sysinfo::RefreshKind {
+    sysinfo::RefreshKind::nothing()
+        .with_cpu(sysinfo::CpuRefreshKind::everything())
+        .with_memory(sysinfo::MemoryRefreshKind::everything())
+}
+
+fn sample_cpu_and_memory() -> OverviewSample {
+    static SAMPLER: std::sync::OnceLock<std::sync::Mutex<OverviewSampler>> = std::sync::OnceLock::new();
+    let mutex = SAMPLER.get_or_init(|| {
+        let mut sys = System::new_with_specifics(cpu_refresh_kind());
+        sys.refresh_cpu_usage();
+        std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
+        sys.refresh_cpu_usage();
+        sys.refresh_memory();
+        let threads = sys.cpus().len();
+        let cores = sys.physical_core_count().unwrap_or(threads);
+        let brand = sys
+            .cpus()
+            .first()
+            .map(|c| c.brand().trim().to_string())
+            .unwrap_or_default();
+        let usage = sys.global_cpu_usage();
+        std::sync::Mutex::new(OverviewSampler {
+            sys,
+            last_cpu_refresh: std::time::Instant::now(),
+            last_cpu_usage: usage,
+            cpu_brand: brand,
+            cpu_cores: cores,
+            cpu_threads: threads,
+        })
+    });
+
+    let mut guard = mutex.lock().unwrap_or_else(|e| e.into_inner());
+    let elapsed = guard.last_cpu_refresh.elapsed();
+    if elapsed >= sysinfo::MINIMUM_CPU_UPDATE_INTERVAL {
+        guard.sys.refresh_cpu_usage();
+        guard.last_cpu_usage = guard.sys.global_cpu_usage();
+        guard.last_cpu_refresh = std::time::Instant::now();
+    }
+    guard.sys.refresh_memory();
+
+    let (total, used, pct) = windows_physical_memory().unwrap_or_else(|| {
+        let total = guard.sys.total_memory();
+        let used = guard.sys.used_memory();
+        let pct = if total > 0 {
+            (used as f32 / total as f32) * 100.0
+        } else {
+            0.0
+        };
+        (total, used, pct)
+    });
+
+    OverviewSample {
+        cpu_brand: guard.cpu_brand.clone(),
+        cpu_cores: guard.cpu_cores,
+        cpu_threads: guard.cpu_threads,
+        cpu_usage_percent: guard.last_cpu_usage,
+        memory_total_bytes: total,
+        memory_used_bytes: used,
+        memory_usage_percent: pct,
+    }
+}
+
+/// Task Manager reports usable physical memory and load from GlobalMemoryStatusEx.
+fn windows_physical_memory() -> Option<(u64, u64, f32)> {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    unsafe {
+        let mut info: MEMORYSTATUSEX = std::mem::zeroed();
+        info.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+        if GlobalMemoryStatusEx(&mut info) == 0 {
+            return None;
+        }
+        let total = info.ullTotalPhys;
+        let avail = info.ullAvailPhys.min(total);
+        let used = total.saturating_sub(avail);
+        Some((total, used, info.dwMemoryLoad as f32))
+    }
+}
+
+fn process_is_elevated() -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    unsafe {
+        let mut token: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return false;
+        }
+        let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
+        let mut returned = 0u32;
+        let ok = GetTokenInformation(
+            token,
+            TokenElevation,
+            &mut elevation as *mut TOKEN_ELEVATION as *mut core::ffi::c_void,
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut returned,
+        );
+        CloseHandle(token);
+        ok != 0 && elevation.TokenIsElevated != 0
+    }
+}
+
+fn hklm_string(path: &str, name: &str) -> Option<String> {
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let key = hklm.open_subkey_with_flags(path, KEY_READ).ok()?;
+    let value: String = key.get_value(name).ok()?;
+    let trimmed = value.trim().to_string();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed)
+    }
+}
+
+fn hklm_dword(path: &str, name: &str) -> Option<u32> {
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let key = hklm.open_subkey_with_flags(path, KEY_READ).ok()?;
+    key.get_value::<u32, _>(name).ok()
+}
+
+fn read_windows_version_fields() -> crate::system_overview_format::WindowsVersionFields {
+    const PATH: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+    crate::system_overview_format::WindowsVersionFields {
+        product_name: hklm_string(PATH, "ProductName"),
+        display_version: hklm_string(PATH, "DisplayVersion"),
+        release_id: hklm_string(PATH, "ReleaseId"),
+        current_build: hklm_string(PATH, "CurrentBuildNumber")
+            .or_else(|| hklm_dword(PATH, "CurrentBuildNumber").map(|n| n.to_string())),
+        ubr: hklm_dword(PATH, "UBR"),
+    }
+}
+
+fn read_firewall_status() -> String {
+    const BASE: &str = r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy";
+    let profiles = [
+        hklm_dword(&format!(r"{BASE}\DomainProfile"), "EnableFirewall"),
+        hklm_dword(&format!(r"{BASE}\StandardProfile"), "EnableFirewall"),
+        hklm_dword(&format!(r"{BASE}\PublicProfile"), "EnableFirewall"),
+    ];
+    // Distinguish "profile key missing" from "value missing but profile exists".
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let any_profile = ["DomainProfile", "StandardProfile", "PublicProfile"]
+        .iter()
+        .any(|p| hklm.open_subkey_with_flags(format!(r"{BASE}\{p}"), KEY_READ).is_ok());
+    if profiles.iter().all(Option::is_none) && !any_profile {
+        return crate::system_overview_format::describe_firewall([None, None, None]);
+    }
+    let normalized = profiles.map(|v| Some(v.unwrap_or(1)));
+    crate::system_overview_format::describe_firewall(normalized)
+}
+
+fn read_uac_level() -> String {
+    const PATH: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System";
+    crate::system_overview_format::describe_uac(
+        hklm_dword(PATH, "EnableLUA"),
+        hklm_dword(PATH, "ConsentPromptBehaviorAdmin"),
+        hklm_dword(PATH, "PromptOnSecureDesktop"),
+    )
+}
+
+fn read_defender_status() -> String {
+    crate::system_overview_format::describe_defender(
+        hklm_dword(
+            r"SOFTWARE\Policies\Microsoft\Windows Defender",
+            "DisableAntiSpyware",
+        ),
+        hklm_dword(
+            r"SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection",
+            "DisableRealtimeMonitoring",
+        ),
+        hklm_dword(
+            r"SOFTWARE\Microsoft\Windows Defender\Real-Time Protection",
+            "DisableRealtimeMonitoring",
+        ),
+        hklm_dword(r"SYSTEM\CurrentControlSet\Services\WinDefend", "Start"),
+    )
+}
+
 impl WindowsNativeProvider {
     pub fn new(_catalog: &SettingsCatalog) -> Result<Self, DomainError> {
         Ok(Self)
@@ -6519,14 +6717,10 @@ impl SystemProvider for WindowsNativeProvider {
         snapshot_count: usize,
         last_snapshot_at: Option<DateTime<Utc>>,
     ) -> SystemOverview {
-        let sys = System::new_with_specifics(
-            sysinfo::RefreshKind::nothing()
-                .with_cpu(sysinfo::CpuRefreshKind::everything())
-                .with_memory(sysinfo::MemoryRefreshKind::everything()),
-        );
-        let total_mem_mb = sys.total_memory() / (1024 * 1024);
-        let used_mem_mb = sys.used_memory() / (1024 * 1024);
-        let mem_pct = if total_mem_mb > 0 { (used_mem_mb as f32 / total_mem_mb as f32) * 100.0 } else { 0.0 };
+        let sample = sample_cpu_and_memory();
+        let total_mem_mb = sample.memory_total_bytes / (1024 * 1024);
+        let used_mem_mb = sample.memory_used_bytes / (1024 * 1024);
+        let mem_pct = sample.memory_usage_percent;
 
         let disks = Disks::new_with_refreshed_list()
             .iter()
@@ -6554,26 +6748,35 @@ impl SystemProvider for WindowsNativeProvider {
             })
             .collect();
 
+        let fallback_name = System::name().unwrap_or_else(|| "Windows".into());
+        let fallback_version = System::os_version().unwrap_or_else(|| "unknown".into());
+        let (os_name, os_version) = crate::system_overview_format::format_windows_os_labels(
+            &read_windows_version_fields(),
+            &fallback_name,
+            &fallback_version,
+        );
+
         SystemOverview {
             hostname: System::host_name().unwrap_or_else(|| "Windows-PC".into()),
-            os_name: System::name().unwrap_or_else(|| "Windows 11".into()),
-            os_version: System::os_version().unwrap_or_else(|| "11".into()),
+            os_name,
+            os_version,
             kernel_version: System::kernel_version().unwrap_or_default(),
-            cpu_brand: sys.cpus().first().map(|c| c.brand().trim().to_string()).unwrap_or_default(),
-            cpu_cores: sys.cpus().len(),
-            cpu_usage_percent: (sys.global_cpu_usage() * 10.0).round() / 10.0,
+            cpu_brand: sample.cpu_brand,
+            cpu_cores: sample.cpu_cores,
+            cpu_threads: sample.cpu_threads,
+            cpu_usage_percent: (sample.cpu_usage_percent * 10.0).round() / 10.0,
             memory_total_mb: total_mem_mb,
             memory_used_mb: used_mem_mb,
             memory_usage_percent: (mem_pct * 10.0).round() / 10.0,
             uptime_seconds: System::uptime(),
             provider_mode: ProviderMode::WindowsNative,
-            is_elevated: false,
+            is_elevated: process_is_elevated(),
             disks,
             network_interfaces: networks,
             security_health: SecurityHealthSummary {
-                defender_status: "受保护（详见 Windows 安全中心）".into(),
-                firewall_status: "Windows 防火墙运行中".into(),
-                uac_level: "标准安全桌面通知".into(),
+                defender_status: read_defender_status(),
+                firewall_status: read_firewall_status(),
+                uac_level: read_uac_level(),
                 snapshot_count,
                 last_snapshot_at,
             },
