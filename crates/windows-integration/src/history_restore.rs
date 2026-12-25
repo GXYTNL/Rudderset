@@ -488,13 +488,13 @@ mod tests {
     }
 
     #[test]
-        #[test]
     fn bluetooth_discover_is_not_restorable() {
         let prev = s("bluetooth: power=on radio=Intel devices=(none) nearby=(none)");
         let plan = plan_history_restore("devices.bluetooth_uri", &prev, &s("discover"));
         assert!(matches!(plan, HistoryRestore::Unavailable(_)));
     }
 
+    #[test]
     fn bluetooth_power_restores_previous_power() {
         let prev = s("bluetooth: power=on radio=Intel connectable=true discoverable=false devices=(none)");
         let plan = plan_history_restore("devices.bluetooth_uri", &prev, &s("power:off"));
