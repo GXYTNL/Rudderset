@@ -425,16 +425,35 @@ export const App: React.FC = () => {
           )}
 
           {appState && currentCategory && currentCategory !== "integration_center" && currentCategory !== "advanced_management" && (
-            <div className="settings-list">
-              {categorySettings.map((detail) => (
-                <SettingCard
-                  key={detail.item.id}
-                  detail={detail}
-                  onProposeChange={handleProposeChange}
-                  onOpenUri={handleOpenUri}
-                  onToggleFavorite={handleToggleFavorite}
-                />
-              ))}
+            <div className="settings-list win11-category">
+              {(() => {
+                const groups = new Map<string, typeof categorySettings>();
+                for (const detail of categorySettings) {
+                  const key = detail.item.subcategory_zh || "其他";
+                  const list = groups.get(key) ?? [];
+                  list.push(detail);
+                  groups.set(key, list);
+                }
+                return Array.from(groups.entries()).map(([sub, items]) => (
+                  <section key={sub} className="settings-subcategory">
+                    <header className="settings-subcategory-header">
+                      <h2>{sub}</h2>
+                      <span className="settings-subcategory-count">{items.length} 项</span>
+                    </header>
+                    <div className="settings-subcategory-body">
+                      {items.map((detail) => (
+                        <SettingCard
+                          key={detail.item.id}
+                          detail={detail}
+                          onProposeChange={handleProposeChange}
+                          onOpenUri={handleOpenUri}
+                          onToggleFavorite={handleToggleFavorite}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                ));
+              })()}
             </div>
           )}
 

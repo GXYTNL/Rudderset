@@ -159,6 +159,36 @@ impl SystemProvider for SandboxProvider {
     }
 
     fn write_setting(&self, setting_id: &str, value: &SettingValue) -> Result<(), DomainError> {
+        // Disk partitioning/format must never run against a real disk — even in sandbox,
+        // only preview/list intents are accepted; blocked_execute is always rejected.
+        if setting_id == "system.disk_management" {
+            match value {
+                SettingValue::String(op) if matches!(op.as_str(), "list" | "preview_shrink" | "preview_format") => {}
+                SettingValue::String(op) if op == "blocked_execute" => {
+                    return Err(DomainError::OperationNotPermitted(
+                        setting_id.to_string(),
+                        "沙箱与开发构建拒绝执行真实磁盘分区/格式化；仅允许预览".into(),
+                    ));
+                }
+                SettingValue::String(op) if op.starts_with("format:") && !op.contains("VIRTUAL_DISK_SANDBOX") => {
+                    return Err(DomainError::OperationNotPermitted(
+                        setting_id.to_string(),
+                        "拒绝格式化真实磁盘目标".into(),
+                    ));
+                }
+                _ => {}
+            }
+        }
+        if setting_id == "system.system_restore" {
+            if let SettingValue::String(cmd) = value {
+                if cmd.starts_with("restore_to:") {
+                    return Err(DomainError::OperationNotPermitted(
+                        setting_id.to_string(),
+                        "回滚到历史还原点保持门禁，沙箱不自动执行".into(),
+                    ));
+                }
+            }
+        }
         let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
         guard.values.insert(setting_id.to_string(), value.clone());
         self.persist(&guard)
@@ -400,5 +430,37 @@ impl SystemProvider for SandboxProvider {
             .ok_or_else(|| DomainError::SettingNotFound(id.to_string()))?;
         item.enabled = enabled;
         self.persist(&guard)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use new_settings_domain::SettingValue;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn disk_management_blocked_execute_is_rejected() {
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let dir = std::env::temp_dir().join(format!("rudderset-disk-gate-{nanos}"));
+        let catalog = SettingsCatalog::new();
+        let provider = SandboxProvider::new(&dir, &catalog).unwrap();
+        let err = provider
+            .write_setting(
+                "system.disk_management",
+                &SettingValue::String("blocked_execute".into()),
+            )
+            .expect_err("blocked_execute must fail");
+        let msg = err.to_string();
+        assert!(
+            msg.contains("拒绝") || msg.contains("分区") || msg.contains("格式化") || msg.contains("disk"),
+            "unexpected error: {msg}"
+        );
+        provider
+            .write_setting(
+                "system.disk_management",
+                &SettingValue::String("preview_format".into()),
+            )
+            .expect("preview_format must be allowed");
     }
 }

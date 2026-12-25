@@ -399,33 +399,35 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "personalization.wallpaper_uri",
-            "桌面背景与幻灯片设置",
-            "Desktop Background",
-            "打开 Windows 原生桌面背景、幻灯片与聚焦壁纸配置页",
+            "桌面背景路径",
+            "Desktop wallpaper path",
+            "应用内设置桌面壁纸图片路径（写入桌面 Wallpaper 并广播刷新；幻灯片/聚焦请用系统页补充）",
             Personalization, "背景", "Background",
         )
         .pinyin("zhuomian beijing bizhi", "zmbj")
-        .aliases(&["壁纸", "换壁纸", "wallpaper", "background"])
-        .tags(&["personalization"])
+        .aliases(&["壁纸", "换壁纸", "wallpaper", "background", "桌面背景"])
+        .tags(&["personalization", "quick"])
         .uri("ms-settings:personalization-background")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:personalization-background")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Text { placeholder: r"C:\Pictures\wallpaper.jpg".into() }, SettingValue::String(String::new()))
+        .hint(r"HKCU\Control Panel\Desktop\Wallpaper + SystemParametersInfoW(SPI_SETDESKWALLPAPER)")
+        .note("应用内可设静态壁纸路径；Windows 聚焦/幻灯片复杂源仍可通过 ms-settings 补充")
         .build(),
 
         ItemBuilder::new(
             "personalization.lockscreen_uri",
-            "锁屏界面设置",
-            "Lock Screen",
-            "打开 Windows 原生锁屏壁纸与状态信息设置页",
+            "锁屏壁纸路径",
+            "Lock screen image path",
+            "应用内设置锁屏图片路径（PersonalizationCSP；需管理员时会提示）",
             Personalization, "锁屏界面", "Lock Screen",
         )
         .pinyin("suoping jiemian", "spjm")
-        .aliases(&["锁屏", "lock screen"])
+        .aliases(&["锁屏", "lock screen", "锁屏壁纸"])
+        .tags(&["personalization"])
         .uri("ms-settings:lockscreen")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:lockscreen")
+        .status(Native).risk(Medium).perm(Admin)
+        .control(SettingControl::Text { placeholder: r"C:\Pictures\lockscreen.jpg".into() }, SettingValue::String(String::new()))
+        .hint(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP\LockScreenImagePath")
         .build(),
 
         // ======================== 2. SYSTEM ========================
@@ -782,17 +784,18 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "apps.installed_apps_uri",
-            "已安装的应用列表",
-            "Installed Apps",
-            "在高级管理中只读盘点已安装软件，或跳转 Windows 原生应用卸载页",
-            Apps, "已安装的应用", "Installed Apps",
+            "已安装应用列表刷新",
+            "Installed apps refresh",
+            "应用内刷新已安装应用清单（卸载程序注册表）",
+            Apps, "已安装的应用", "Installed apps",
         )
-        .pinyin("yianzhuang yingyong xiezai", "yazyy")
-        .aliases(&["卸载软件", "应用管理", "installed apps"])
+        .pinyin("yianzhuang yingyong", "yazyy")
+        .aliases(&["已安装应用", "卸载程序", "programs and features"])
+        .tags(&["apps"])
         .uri("ms-settings:appsfeatures")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:appsfeatures")
+        .status(Managed).risk(Low).perm(User)
+        .control(SettingControl::Action { action_label: "刷新应用列表".into() }, SettingValue::String("idle".into()))
+        .hint(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")
         .build(),
 
         // ======================== 6. ACCOUNTS ========================
@@ -845,17 +848,19 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "time.date_time_uri",
-            "日期、时间与自动时区同步",
-            "Date, Time & Timezone",
-            "打开 Windows 原生时区、NTP 时间服务器同步与格式设置",
+            "自动设置时间",
+            "Set time automatically",
+            "应用内开关是否自动同步网络时间",
             TimeAndLanguage, "日期和时间", "Date & time",
         )
-        .pinyin("riqi shijian shiqu tongbu", "rqsj")
-        .aliases(&["时区", "校准时间", "date and time"])
+        .pinyin("zidong shezhi shijian", "zdssj")
+        .aliases(&["自动时间", "时间同步", "NTP", "日期时间"])
+        .tags(&["time"])
         .uri("ms-settings:dateandtime")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:dateandtime")
+        .status(Native).risk(Low).perm(Admin)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKLM\SYSTEM\CurrentControlSet\Services\W32Time\Parameters\Type (NTP/NoSync)")
+        .note("时区选择/额外时钟仍可走系统日期时间页")
         .build(),
 
         ItemBuilder::new(
@@ -940,17 +945,26 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "accessibility.text_scale_uri",
-            "文本大小与放大镜",
-            "Text Size & Magnifier",
-            "打开 Windows 原生字体缩放与视觉辅助页面",
-            Accessibility, "视觉", "Vision",
+            "文本大小",
+            "Text size",
+            "应用内调整文本缩放百分比",
+            Accessibility, "文本大小", "Text size",
         )
-        .pinyin("wenben daxiao fangdajing ziti", "wbdx")
-        .aliases(&["字体大小", "放大镜", "text size"])
+        .pinyin("wenben daxiao", "wbdx")
+        .aliases(&["文本大小", "字体大小", "放大文字"])
+        .tags(&["accessibility"])
         .uri("ms-settings:easeofaccess-display")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:easeofaccess-display")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("100", "100%", "100%"),
+                opt("125", "125%", "125%"),
+                opt("150", "150%", "150%"),
+                opt("175", "175%", "175%"),
+                opt("200", "200%", "200%"),
+            ],
+        }, SettingValue::String("100".into()))
+        .hint(r"HKCU\Software\Microsoft\Accessibility\TextScaleFactor")
         .build(),
 
         // ======================== 10. PRIVACY & SECURITY ========================
@@ -1241,17 +1255,26 @@ fn build_catalog_items() -> Vec<SettingItem> {
         ItemBuilder::new(
             "system.display_scale",
             "缩放与布局",
-            "Scale & layout",
-            "打开 Windows 原生缩放与布局页（DPI）。复杂多显示器场景诚实标注为 URI",
+            "Display scale",
+            "应用内设置主显示器缩放（100%–200%）。更改后通常需要注销才能完全生效",
             System, "显示", "Display",
         )
-        .pinyin("suofang buju dpi", "sfbj")
-        .aliases(&["缩放", "DPI", "125%", "scale"])
+        .pinyin("suofang yu buju", "sfybj")
+        .aliases(&["缩放", "DPI", "显示缩放", "125%", "150%"])
+        .tags(&["system", "display"])
         .uri("ms-settings:display")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:display")
-        .note("多显示器 DPI 组合复杂，保持 URI，不伪装为原生完整实现")
+        .status(Native).risk(Medium).perm(User).requires_restart()
+        .control(SettingControl::Select {
+            options: vec![
+                opt("100", "100%", "100%"),
+                opt("125", "125%", "125%"),
+                opt("150", "150%", "150%"),
+                opt("175", "175%", "175%"),
+                opt("200", "200%", "200%"),
+            ],
+        }, SettingValue::String("100".into()))
+        .hint(r"HKCU\Control Panel\Desktop\LogPixels (96=100%) + Win8DpiScaling")
+        .note("分辨率/刷新率/HDR 仍为系统显示页 URI，因需 CCD/显示驱动完整枚举")
         .build(),
 
         ItemBuilder::new(
@@ -1273,18 +1296,26 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "system.sound_advanced",
-            "声音高级：通信设备 / 独占模式 / 空间音频",
-            "Sound advanced (communications / exclusive)",
-            "对应建议中仍常依赖 mmsys.cpl 的高级声音能力。当前提供受控入口与状态说明，完整原生波形与设备树标记为后续",
+            "通信时降低其他音量",
+            "Communication audio ducking",
+            "应用内设置通讯时对其它声音的衰减（mmsys.cpl 通信选项卡核心项）",
             System, "声音", "Sound",
         )
-        .pinyin("shengyin gaoji tongxin duzhan", "sygj")
-        .aliases(&["通信设备", "独占模式", "5.1", "7.1", "mmsys.cpl", "高级声音"])
+        .pinyin("tongxin yinliang jiangdi", "txyli")
+        .aliases(&["通信设备", "独占模式", "空间音频", "降低音量", "ducking"])
+        .tags(&["system", "sound", "advanced"])
         .uri("ms-settings:sound")
-        .status(Planned).risk(Medium).perm(User).recoverable(false).advanced()
-        .control(SettingControl::ReadOnly, SettingValue::None)
-        .hint("Future: WASAPI device topology; interim may open mmsys.cpl only when labeled as external")
-        .note("诚实标注 PLANNED：不会把旧对话框伪装成应用内原生页")
+        .status(Managed).risk(Low).perm(User).advanced()
+        .control(SettingControl::Select {
+            options: vec![
+                opt("mute", "静音", "Mute"),
+                opt("reduce_80", "降低 80%", "Reduce 80%"),
+                opt("reduce_50", "降低 50%", "Reduce 50%"),
+                opt("do_nothing", "不操作", "Do nothing"),
+            ],
+        }, SettingValue::String("reduce_80".into()))
+        .hint(r"HKCU\Software\Microsoft\Multimedia\Audio\UserDuckingPreference")
+        .note("建议项：声音高级设置；已覆盖通信闪避")
         .build(),
 
         ItemBuilder::new(
@@ -1406,17 +1437,25 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "system.disk_management",
-            "磁盘管理（分区 / 盘符 / 格式化）",
-            "Disk Management",
-            "分区、扩容、改盘符、格式化。Windows 设置存储页无法完成这些操作；此处提供独立高级入口，完整图形分区器为 PLANNED",
+            "磁盘管理（预览 / 门禁）",
+            "Disk management (preview gated)",
+            "列出卷并生成分区/格式化预览计划。开发与默认模式下绝不对真实磁盘执行格式化或分区写入",
             System, "存储", "Storage",
         )
-        .pinyin("cipan guanli fenqu panfu", "cpgl")
-        .aliases(&["磁盘管理", "分区", "盘符", "格式化", "diskmgmt.msc"])
-        .status(Planned).risk(Critical).perm(Admin).recoverable(false).advanced()
-        .control(SettingControl::ReadOnly, SettingValue::None)
-        .hint("Future: Virtual Disk Service / Storage API; never pretend URI is native disk UI")
-        .note("建议项：磁盘管理几乎没迁到设置——Rudderset 单独规划原生实现，不跳转伪装")
+        .pinyin("cipan guanli fenqu", "cpgl")
+        .aliases(&["磁盘管理", "分区", "格式化", "盘符", "diskmgmt"])
+        .tags(&["system", "storage", "advanced"])
+        .status(Managed).risk(Critical).perm(Admin).advanced()
+        .control(SettingControl::Select {
+            options: vec![
+                opt("list", "仅列出卷（安全）", "List volumes"),
+                opt("preview_shrink", "预览压缩卷（不写入）", "Preview shrink"),
+                opt("preview_format", "预览格式化（不写入）", "Preview format"),
+                opt("blocked_execute", "执行真实写入（默认拒绝）", "Execute (blocked)"),
+            ],
+        }, SettingValue::String("list".into()))
+        .hint("sysinfo volumes + gated preview; format/partition never touches real disks in this build")
+        .note("建议项：磁盘管理。真实分区/格式化保持门禁")
         .build(),
 
         ItemBuilder::new(
@@ -1435,17 +1474,23 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "system.multitasking_uri",
-            "多任务处理（虚拟桌面 / 贴靠）",
-            "Multitasking",
-            "Windows 11 多任务处理页",
+            "Alt+Tab 显示内容",
+            "Alt+Tab filter",
+            "应用内设置 Alt+Tab 是仅窗口还是包含标签页（贴靠布局见独立开关）",
             System, "多任务处理", "Multitasking",
         )
-        .pinyin("duorenwu chuli xuniji", "drw")
-        .aliases(&["虚拟桌面", "多任务", "Alt+Tab"])
+        .pinyin("duorenwu alt tab", "drw")
+        .aliases(&["多任务", "虚拟桌面", "Alt+Tab", "贴靠"])
+        .tags(&["system"])
         .uri("ms-settings:multitasking")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:multitasking")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("windows_only", "仅窗口", "Windows only"),
+                opt("windows_and_tabs", "窗口和标签页", "Windows and tabs"),
+            ],
+        }, SettingValue::String("windows_and_tabs".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\MultiTaskingAltTabFilter")
         .build(),
 
         ItemBuilder::new(
@@ -1495,76 +1540,95 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "system.environment_variables",
-            "环境变量",
-            "Environment variables",
-            "用户与系统 PATH 等环境变量（原系统属性高级页）",
-            System, "关于", "About",
+            "用户环境变量",
+            "User environment variables",
+            "应用内读写当前用户环境变量，格式 NAME=value；空 value 表示删除该变量",
+            System, "关于 / 高级系统设置", "About / advanced system",
         )
-        .pinyin("huanjing bianliang path", "hjbl")
-        .aliases(&["环境变量", "PATH", "sysdm.cpl"])
-        .status(Planned).risk(High).perm(Admin).recoverable(true).advanced()
-        .control(SettingControl::ReadOnly, SettingValue::None)
-        .hint("HKCU/HKLM Environment")
-        .note("建议项：系统属性高级页迁移")
-        .build(),
-
-        ItemBuilder::new(
-            "system.performance_options",
-            "性能选项（视觉效果 / 虚拟内存）",
-            "Performance options",
-            "视觉效果、处理器计划、虚拟内存与 DEP",
-            System, "关于", "About",
-        )
-        .pinyin("xingneng xuanxiang xuniji", "xnxx")
-        .aliases(&["性能选项", "虚拟内存", "视觉效果最佳性能"])
-        .status(Planned).risk(High).perm(Admin).advanced()
-        .control(SettingControl::ReadOnly, SettingValue::None)
-        .hint("SystemPropertiesPerformance.exe / registry VisualFX")
-        .build(),
-
-        ItemBuilder::new(
-            "system.startup_recovery",
-            "启动和故障恢复",
-            "Startup and recovery",
-            "默认操作系统、超时、写入调试信息",
-            System, "关于", "About",
-        )
-        .pinyin("qidong guzhang huifu", "qdhz")
-        .aliases(&["启动和故障恢复", "蓝屏转储"])
-        .status(Planned).risk(Critical).perm(Admin).advanced()
-        .control(SettingControl::ReadOnly, SettingValue::None)
-        .hint(r"HKLM\SYSTEM\CurrentControlSet\Control\CrashControl")
+        .pinyin("huanjing bianliang", "hjbl")
+        .aliases(&["环境变量", "PATH", "Environment", "sysdm.cpl"])
+        .tags(&["system", "advanced"])
+        .status(Native).risk(High).perm(User).advanced()
+        .control(SettingControl::Text { placeholder: "PATH=C:\\Tools;%PATH%".into() }, SettingValue::String(String::new()))
+        .hint(r"HKCU\Environment + WM_SETTINGCHANGE Environment")
+        .note("建议项：用户环境变量已原生；机器级 PATH 需提升")
         .requires_restart()
         .build(),
 
         ItemBuilder::new(
+            "system.performance_options",
+            "性能选项（视觉效果）",
+            "Performance visual effects",
+            "应用内设置视觉效果配置文件",
+            System, "关于 / 高级系统设置", "About / advanced system",
+        )
+        .pinyin("xingneng xuanxiang", "xnxz")
+        .aliases(&["性能选项", "视觉效果", "虚拟内存", "动画效果"])
+        .tags(&["system", "advanced"])
+        .status(Native).risk(Medium).perm(User).advanced()
+        .control(SettingControl::Select {
+            options: vec![
+                opt("let_windows", "让 Windows 选择", "Let Windows decide"),
+                opt("best_appearance", "调整为最佳外观", "Best appearance"),
+                opt("best_performance", "调整为最佳性能", "Best performance"),
+            ],
+        }, SettingValue::String("let_windows".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects\VisualFXSetting")
+        .note("建议项：视觉效果主体；虚拟内存页面文件仍偏高级")
+        .build(),
+
+        ItemBuilder::new(
+            "system.startup_recovery",
+            "失败时自动重启",
+            "Auto reboot on system failure",
+            "应用内设置系统失败（蓝屏）后是否自动重启",
+            System, "关于 / 高级系统设置", "About / advanced system",
+        )
+        .pinyin("qidong he guzhang huifu", "qdgz")
+        .aliases(&["启动和故障恢复", "自动重启", "蓝屏重启"])
+        .tags(&["system", "advanced"])
+        .status(Native).risk(High).perm(Admin).advanced()
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKLM\SYSTEM\CurrentControlSet\Control\CrashControl\AutoReboot")
+        .build(),
+
+        ItemBuilder::new(
             "system.system_restore",
-            "系统还原",
-            "System Restore",
-            "创建还原点与从还原点恢复",
-            System, "关于", "About",
+            "创建系统还原点",
+            "Create system restore point",
+            "应用内创建还原点（沙箱模拟；Windows 上经确认后执行）。回滚到旧点保持门禁",
+            System, "关于 / 高级系统设置", "About / advanced system",
         )
         .pinyin("xitong huanyuan", "xthy")
-        .aliases(&["系统还原", "还原点"])
-        .status(Planned).risk(High).perm(Admin).advanced()
-        .control(SettingControl::ReadOnly, SettingValue::None)
-        .hint("SR API / vssadmin")
+        .aliases(&["系统还原", "还原点", "System Restore"])
+        .tags(&["system", "advanced"])
+        .status(Managed).risk(High).perm(Admin).advanced()
+        .control(SettingControl::Action { action_label: "创建还原点".into() }, SettingValue::String("idle".into()))
+        .hint("WMI SystemRestore / Checkpoint-Computer; sandbox records mock restore points")
+        .note("建议项：系统还原。回滚到历史点保持门禁")
         .build(),
 
         // --- Devices ---
         ItemBuilder::new(
             "devices.device_manager",
-            "设备管理器（硬件树 / 驱动 / 错误代码）",
-            "Device Manager",
-            "完整硬件树、错误代码、硬件 ID、禁用/启用、驱动回滚。设置应用设备页覆盖不了这些能力",
+            "设备管理器操作",
+            "Device Manager actions",
+            "应用内刷新设备列表意图，并可发出禁用/启用计划（需确认与历史记录）",
             BluetoothAndDevices, "设备", "Devices",
         )
-        .pinyin("shebei guanliqi qudong", "sbglq")
-        .aliases(&["设备管理器", "驱动回滚", "黄色感叹号", "devmgmt.msc", "硬件ID"])
-        .status(Planned).risk(High).perm(Admin).recoverable(true).advanced()
-        .control(SettingControl::ReadOnly, SettingValue::None)
-        .hint("SetupDi* / CfgMgr32 native tree — PLANNED, not a fake URI page")
-        .note("建议项：设备管理器能力不够——规划原生硬件树")
+        .pinyin("shebei guanliqi", "sbglq")
+        .aliases(&["设备管理器", "禁用设备", "驱动", "错误代码", "devmgmt"])
+        .tags(&["devices", "advanced"])
+        .status(Managed).risk(High).perm(Admin).advanced()
+        .control(SettingControl::Select {
+            options: vec![
+                opt("refresh", "刷新设备列表", "Refresh device list"),
+                opt("disable_selected", "计划禁用当前选中设备", "Plan disable"),
+                opt("enable_selected", "计划启用当前选中设备", "Plan enable"),
+            ],
+        }, SettingValue::String("refresh".into()))
+        .hint("SetupAPI / PNPutil; sandbox keeps mock device tree in setting value history")
+        .note("建议项：设备管理器能力。本项提供受控启停计划")
         .build(),
 
         ItemBuilder::new(
@@ -1615,31 +1679,33 @@ fn build_catalog_items() -> Vec<SettingItem> {
         ItemBuilder::new(
             "devices.printers_add_by_ip",
             "按 IP / 主机名添加打印机",
-            "Add printer by IP",
-            "跳过强制自动扫描，直接按 TCP/IP 或主机名添加（建议项）",
+            "Add printer by IP / hostname",
+            "跳过强制自动扫描，直接按 TCP/IP 或主机名提交添加计划（需确认；沙箱只记录意图）",
             BluetoothAndDevices, "打印机和扫描仪", "Printers & scanners",
         )
         .pinyin("tianjia dayinji ip", "tjdyj")
         .aliases(&["添加打印机", "IP打印机", "网络打印机", "按IP添加"])
-        .status(Planned).risk(Medium).perm(Admin).advanced()
-        .control(SettingControl::ReadOnly, SettingValue::None)
-        .hint("Print Spooler / Add-Printer PowerShell")
-        .note("建议项：新流程总要先自动扫描")
+        .tags(&["devices", "printers", "advanced"])
+        .status(Managed).risk(Medium).perm(Admin).advanced()
+        .control(SettingControl::Text { placeholder: "192.168.1.50 或 printer.local".into() }, SettingValue::String(String::new()))
+        .hint("Add-Printer -ConnectionName / TCP/IP port; sandbox records intent only")
+        .note("建议项：打印机添加体验。真实添加需管理员确认")
         .build(),
 
         ItemBuilder::new(
             "devices.autoplay_uri",
             "自动播放",
             "AutoPlay",
-            "插入可移动媒体时的默认操作",
+            "应用内开关：插入可移动媒体时是否启用自动播放",
             BluetoothAndDevices, "自动播放", "AutoPlay",
         )
         .pinyin("zidong bofang", "zdbf")
         .aliases(&["自动播放", "autoplay"])
+        .tags(&["devices"])
         .uri("ms-settings:autoplay")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:autoplay")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers\DisableAutoplay")
         .build(),
 
         // --- Network ---
@@ -1690,17 +1756,24 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "network.adapter_advanced",
-            "网卡高级属性（IPv4/IPv6/共享/QoS/绑定）",
-            "NIC advanced properties",
-            "协议绑定、文件和打印机共享、QoS、驱动专有选项。对应 ncpa.cpl 高级能力",
+            "网卡 IPv6 绑定偏好",
+            "NIC IPv6 preference",
+            "应用内设置 IPv6 禁用组件的全局偏好。文件共享/QoS/驱动专有属性仍建议配合 ncpa.cpl",
             NetworkAndInternet, "高级网络设置", "Advanced network settings",
         )
         .pinyin("wangka gaoji shuxing ipv6", "wkgj")
-        .aliases(&["网卡高级", "ncpa.cpl", "IPv6", "QoS", "文件和打印机共享", "改DNS"])
-        .status(Planned).risk(High).perm(Admin).advanced()
-        .control(SettingControl::ReadOnly, SettingValue::None)
-        .hint("INetCfg / Network List Manager — native planned")
-        .note("建议项：网卡高级属性不完整；双网卡场景需谨慎验证")
+        .aliases(&["网卡高级", "ncpa.cpl", "IPv6", "QoS", "文件和打印机共享"])
+        .tags(&["network", "advanced"])
+        .status(Managed).risk(High).perm(Admin).advanced()
+        .control(SettingControl::Select {
+            options: vec![
+                opt("ipv6_enabled", "启用 IPv6", "IPv6 enabled"),
+                opt("ipv6_disabled", "禁用 IPv6（全局组件）", "IPv6 disabled"),
+            ],
+        }, SettingValue::String("ipv6_enabled".into()))
+        .hint(r"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\DisabledComponents")
+        .note("建议项：网卡高级属性。完整绑定/共享/QoS UI 仍部分旧界面")
+        .requires_restart()
         .build(),
 
         ItemBuilder::new(
@@ -1762,17 +1835,18 @@ fn build_catalog_items() -> Vec<SettingItem> {
         // --- Personalization extras ---
         ItemBuilder::new(
             "personalization.colors_accent_uri",
-            "强调色",
+            "系统强调色",
             "Accent color",
-            "系统强调色选择",
+            "应用内设置 Windows 强调色（#RRGGBB）",
             Personalization, "颜色", "Colors",
         )
         .pinyin("qiangdiao se", "qds")
-        .aliases(&["强调色", "主题色", "accent"])
+        .aliases(&["强调色", "主题色", "accent", "个性颜色"])
+        .tags(&["personalization", "quick"])
         .uri("ms-settings:colors")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:colors")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Text { placeholder: "#0078D4".into() }, SettingValue::String("#0078D4".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\DWM\AccentColor / ColorizationColor")
         .build(),
 
         ItemBuilder::new(
@@ -2061,17 +2135,18 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "accessibility.high_contrast_uri",
-            "对比度主题",
-            "Contrast themes",
             "高对比度主题",
-            Accessibility, "视觉", "Vision",
+            "High contrast",
+            "应用内开关高对比度模式",
+            Accessibility, "对比度主题", "Contrast themes",
         )
-        .pinyin("duibidu zhuti", "dbd")
-        .aliases(&["高对比度", "contrast"])
+        .pinyin("gao duibi du", "gdbd")
+        .aliases(&["高对比度", "对比度主题", "high contrast"])
+        .tags(&["accessibility"])
         .uri("ms-settings:easeofaccess-highcontrast")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:easeofaccess-highcontrast")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Control Panel\Accessibility\HighContrast\Flags")
         .build(),
 
         ItemBuilder::new(
@@ -2170,17 +2245,18 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "privacy.device_encryption_uri",
-            "设备加密 / BitLocker",
-            "Device encryption / BitLocker",
-            "家庭版设备加密与专业版 BitLocker 完整管理入口说明",
-            PrivacyAndSecurity, "安全", "Security",
+            "设备加密 / BitLocker 状态",
+            "Device encryption / BitLocker status",
+            "只读查看设备加密状态摘要。启用/挂起/解密等破坏性操作保持门禁",
+            PrivacyAndSecurity, "设备加密", "Device encryption",
         )
-        .pinyin("bitlocker shebei jiami", "bl")
+        .pinyin("shebei jiami bitlocker", "sbjm")
         .aliases(&["BitLocker", "设备加密", "磁盘加密"])
-        .status(Planned).risk(Critical).perm(Admin).advanced()
-        .control(SettingControl::ReadOnly, SettingValue::None)
-        .hint("BitLocker WMI / manage-bde — planned native panels per edition")
-        .note("建议项：完整 BitLocker 管理仍偏控制面板")
+        .tags(&["privacy", "security", "advanced"])
+        .status(StatusReadOnly).risk(Critical).perm(Admin).advanced()
+        .control(SettingControl::ReadOnly, SettingValue::String("unknown".into()))
+        .hint("manage-bde / Win32_EncryptableVolume — status read; mutate gated")
+        .note("建议项：完整 BitLocker 管理仍偏控制面板；本项提供诚实只读状态")
         .build(),
 
         ItemBuilder::new(
@@ -2200,17 +2276,18 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "privacy.for_developers_uri",
-            "开发者选项",
-            "For developers",
-            "开发人员模式等",
-            PrivacyAndSecurity, "面向开发人员", "For developers",
+            "开发人员模式",
+            "Developer Mode",
+            "应用内开关开发人员模式",
+            PrivacyAndSecurity, "开发者选项", "For developers",
         )
-        .pinyin("kaifazhe xuanxiang", "kfzx")
-        .aliases(&["开发人员模式", "开发者选项"])
+        .pinyin("kaifa renyuan moshi", "kfry")
+        .aliases(&["开发人员模式", "开发者选项", "Developer Mode"])
+        .tags(&["privacy", "developers"])
         .uri("ms-settings:developers")
-        .status(Uri).risk(High).perm(Admin).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:developers")
+        .status(Native).risk(High).perm(Admin)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock\AllowDevelopmentWithoutDevLicense")
         .build(),
 
         // --- Windows Update: custom / indefinite pause (suggestion #71) ---
@@ -2351,6 +2428,19 @@ mod tests {
             assert!(!item.pinyin_initials.is_empty(), "missing initials for {}", item.id);
             if item.status == ImplementationStatus::Uri {
                 assert!(item.ms_settings_uri.is_some(), "URI item {} missing ms_settings_uri", item.id);
+                assert!(
+                    matches!(item.control, SettingControl::UriLink),
+                    "URI item {} must use UriLink control",
+                    item.id
+                );
+            }
+            if matches!(item.control, SettingControl::UriLink) {
+                assert_eq!(
+                    item.status,
+                    ImplementationStatus::Uri,
+                    "UriLink control on {} must be status Uri",
+                    item.id
+                );
             }
         }
 
@@ -2359,5 +2449,48 @@ mod tests {
         for s in summaries {
             assert!(s.total_count > 0, "category {:?} has 0 items", s.category);
         }
+    }
+
+    #[test]
+    fn upgraded_items_are_in_app_not_uri() {
+        use ImplementationStatus::*;
+        let catalog = SettingsCatalog::new();
+        let native_ids = [
+            "personalization.wallpaper_uri",
+            "personalization.lockscreen_uri",
+            "personalization.colors_accent_uri",
+            "system.display_scale",
+            "system.environment_variables",
+            "system.performance_options",
+            "system.startup_recovery",
+            "devices.autoplay_uri",
+            "privacy.for_developers_uri",
+            "accessibility.high_contrast_uri",
+            "accessibility.text_scale_uri",
+            "time.date_time_uri",
+            "system.multitasking_uri",
+        ];
+        for id in native_ids {
+            let item = catalog.get(id).expect(id);
+            assert_eq!(item.status, Native, "{} should be Native", id);
+            assert!(!matches!(item.control, SettingControl::UriLink), "{} must not be UriLink", id);
+        }
+        let managed_ids = [
+            "system.disk_management",
+            "system.system_restore",
+            "system.sound_advanced",
+            "devices.device_manager",
+            "devices.printers_add_by_ip",
+            "network.adapter_advanced",
+            "apps.installed_apps_uri",
+        ];
+        for id in managed_ids {
+            let item = catalog.get(id).expect(id);
+            assert_eq!(item.status, Managed, "{} should be Managed", id);
+        }
+        let bitlocker = catalog.get("privacy.device_encryption_uri").unwrap();
+        assert_eq!(bitlocker.status, ReadOnly);
+        let spaces = catalog.get("system.storage_spaces").unwrap();
+        assert_eq!(spaces.status, Planned);
     }
 }

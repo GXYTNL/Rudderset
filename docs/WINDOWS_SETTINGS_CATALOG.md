@@ -21,3 +21,19 @@
 4. 每次变更写入独立操作历史，支持按项恢复。
 
 运行时可通过 `SettingsCatalog::category_summaries()` 查看各状态计数。
+
+## 本轮升级摘要（Rudderset upgrade pass 2）
+
+已将一批高频/建议项从 URI/PLANNED 提升为应用内 NATIVE 或 MANAGED（含沙箱读写与操作历史）：
+
+- 个性化：桌面壁纸路径、锁屏路径、强调色
+- 系统：显示缩放、Alt+Tab、环境变量、视觉效果、蓝屏自动重启、通信音量闪避、磁盘预览门禁、系统还原点创建意图
+- 设备：自动播放、设备管理器受控计划、按 IP 添加打印机意图
+- 网络：网卡 IPv6 绑定偏好
+- 隐私/辅助功能/时间：开发人员模式、高对比度、文本大小、自动设置时间；BitLocker 改为诚实只读状态
+
+仍为 URI 的典型项（诚实保留）：分辨率/刷新率/HDR、完整声音设备拓扑、蓝牙配对 UI、Wi-Fi/VPN 连接向导、默认应用关联（UserChoice）、Windows Hello 登录选项等。这些依赖完整系统 UI / 受保护哈希 / 生物识别 API，本构建不伪装为原生页。
+
+仍为 PLANNED：存储空间（Storage Spaces）完整管理。
+
+磁盘分区/格式化：仅 list/preview；blocked_execute 与真实盘 format: 一律拒绝。

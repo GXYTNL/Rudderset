@@ -13,7 +13,8 @@ use std::ptr;
 use sysinfo::{Disks, Networks, System};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, SW_SHOWNORMAL, WM_SETTINGCHANGE,
+    SendMessageTimeoutW, SystemParametersInfoW, HWND_BROADCAST, SMTO_ABORTIFHUNG, SW_SHOWNORMAL,
+    WM_SETTINGCHANGE,
 };
 use winreg::enums::*;
 use winreg::RegKey;
@@ -60,7 +61,7 @@ impl WindowsNativeProvider {
             .create_subkey(path)
             .map_err(|e| DomainError::ProviderError(format!("HKCU open {}: {}", path, e)))?;
         key.set_value(name, &value)
-            .map_err(|e| DomainError::ProviderError(format!("HKCU write {}\\{}: {}", path, name, e)))?;
+            .map_err(|e| DomainError::ProviderError(format!("HKCU write {}\{}: {}", path, name, e)))?;
         Ok(())
     }
 
@@ -77,7 +78,7 @@ impl WindowsNativeProvider {
             .create_subkey(path)
             .map_err(|e| DomainError::ProviderError(format!("HKCU open {}: {}", path, e)))?;
         key.set_value(name, &value)
-            .map_err(|e| DomainError::ProviderError(format!("HKCU write {}\\{}: {}", path, name, e)))?;
+            .map_err(|e| DomainError::ProviderError(format!("HKCU write {}\{}: {}", path, name, e)))?;
         Ok(())
     }
 
@@ -94,9 +95,73 @@ impl WindowsNativeProvider {
             .create_subkey(path)
             .map_err(|e| DomainError::ProviderError(format!("HKLM requires Admin ({}): {}", path, e)))?;
         key.set_value(name, &value)
-            .map_err(|e| DomainError::ProviderError(format!("HKLM write {}\\{}: {}", path, name, e)))?;
+            .map_err(|e| DomainError::ProviderError(format!("HKLM write {}\{}: {}", path, name, e)))?;
         Ok(())
     }
+
+    fn read_hklm_string(path: &str, name: &str, default: &str) -> String {
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+        hklm.open_subkey(path)
+            .and_then(|k| k.get_value::<String, _>(name))
+            .unwrap_or_else(|_| default.to_string())
+    }
+
+    fn write_hklm_string(path: &str, name: &str, value: &str) -> Result<(), DomainError> {
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+        let (key, _) = hklm
+            .create_subkey(path)
+            .map_err(|e| DomainError::ProviderError(format!("HKLM requires Admin ({}): {}", path, e)))?;
+        key.set_value(name, &value)
+            .map_err(|e| DomainError::ProviderError(format!("HKLM write {}\{}: {}", path, name, e)))?;
+        Ok(())
+    }
+
+    fn parse_hex_color(s: &str) -> Result<u32, DomainError> {
+        let t = s.trim().trim_start_matches('#');
+        if t.len() != 6 {
+            return Err(DomainError::ValidationFailed("强调色须为 #RRGGBB".into()));
+        }
+        let r = u32::from_str_radix(&t[0..2], 16).map_err(|_| DomainError::ValidationFailed("无效颜色".into()))?;
+        let g = u32::from_str_radix(&t[2..4], 16).map_err(|_| DomainError::ValidationFailed("无效颜色".into()))?;
+        let b = u32::from_str_radix(&t[4..6], 16).map_err(|_| DomainError::ValidationFailed("无效颜色".into()))?;
+        Ok((b << 16) | (g << 8) | r)
+    }
+
+    fn color_to_hex(colorref: u32) -> String {
+        let r = colorref & 0xFF;
+        let g = (colorref >> 8) & 0xFF;
+        let b = (colorref >> 16) & 0xFF;
+        format!("#{:02X}{:02X}{:02X}", r, g, b)
+    }
+
+    fn set_desktop_wallpaper(path: &str) -> Result<(), DomainError> {
+        Self::write_hkcu_string(r"Control Panel\Desktop", "Wallpaper", path)?;
+        Self::write_hkcu_string(r"Control Panel\Desktop", "WallpaperStyle", "10")?;
+        Self::write_hkcu_string(r"Control Panel\Desktop", "TileWallpaper", "0")?;
+        let mut wide = Self::wide(path);
+        let ok = unsafe {
+            SystemParametersInfoW(0x0014, 0, wide.as_mut_ptr() as *mut _, 0x01 | 0x02)
+        };
+        if ok == 0 {
+            return Err(DomainError::ProviderError("SystemParametersInfoW(SPI_SETDESKWALLPAPER) 失败".into()));
+        }
+        Ok(())
+    }
+
+    fn scale_to_log_pixels(scale: &str) -> u32 {
+        match scale { "125" => 120, "150" => 144, "175" => 168, "200" => 192, _ => 96 }
+    }
+
+    fn log_pixels_to_scale(px: u32) -> String {
+        let pct = ((px as f32) * 100.0 / 96.0).round() as i32;
+        let snapped = [100, 125, 150, 175, 200]
+            .iter()
+            .min_by_key(|v| (*v - pct).abs())
+            .copied()
+            .unwrap_or(100);
+        snapped.to_string()
+    }
+
 }
 
 impl SystemProvider for WindowsNativeProvider {
@@ -189,6 +254,115 @@ impl SystemProvider for WindowsNativeProvider {
             "integration.start_menu_pin" => {
                 SettingValue::Bool(Self::read_hkcu_dword(r"Software\NewSettings", "ShortcutsCreated", 0) != 0)
             }
+
+            "personalization.wallpaper_uri" => {
+                SettingValue::String(Self::read_hkcu_string(r"Control Panel\Desktop", "Wallpaper", ""))
+            }
+            "personalization.lockscreen_uri" => {
+                SettingValue::String(Self::read_hklm_string(
+                    r"SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP",
+                    "LockScreenImagePath",
+                    "",
+                ))
+            }
+            "personalization.colors_accent_uri" => {
+                let c = Self::read_hkcu_dword(r"Software\Microsoft\Windows\DWM", "AccentColor", 0x00D47800);
+                SettingValue::String(Self::color_to_hex(c))
+            }
+            "system.display_scale" => {
+                let px = Self::read_hkcu_dword(r"Control Panel\Desktop", "LogPixels", 96);
+                SettingValue::String(Self::log_pixels_to_scale(px))
+            }
+            "system.multitasking_uri" => {
+                let v = Self::read_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+                    "MultiTaskingAltTabFilter",
+                    0,
+                );
+                SettingValue::String(if v == 1 { "windows_only" } else { "windows_and_tabs" }.to_string())
+            }
+            "system.sound_advanced" => {
+                let v = Self::read_hkcu_dword(
+                    r"Software\Microsoft\Multimedia\Audio",
+                    "UserDuckingPreference",
+                    1,
+                );
+                SettingValue::String(match v { 0 => "mute", 2 => "reduce_50", 3 => "do_nothing", _ => "reduce_80" }.to_string())
+            }
+            "system.disk_management" => SettingValue::String("list".into()),
+            "system.environment_variables" => {
+                SettingValue::String(format!("PATH={}", Self::read_hkcu_string(r"Environment", "Path", "")))
+            }
+            "system.performance_options" => {
+                let v = Self::read_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects",
+                    "VisualFXSetting",
+                    0,
+                );
+                SettingValue::String(match v { 1 => "best_appearance", 2 => "best_performance", _ => "let_windows" }.to_string())
+            }
+            "system.startup_recovery" => {
+                SettingValue::Bool(Self::read_hklm_dword(r"SYSTEM\CurrentControlSet\Control\CrashControl", "AutoReboot", 1) != 0)
+            }
+            "system.system_restore" => SettingValue::String("idle".into()),
+            "devices.autoplay_uri" => {
+                SettingValue::Bool(Self::read_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers",
+                    "DisableAutoplay", 0) == 0)
+            }
+            "devices.device_manager" => SettingValue::String("refresh".into()),
+            "devices.printers_add_by_ip" => SettingValue::String(String::new()),
+            "network.adapter_advanced" => {
+                let v = Self::read_hklm_dword(r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters", "DisabledComponents", 0);
+                SettingValue::String(if v == 0 { "ipv6_enabled" } else { "ipv6_disabled" }.to_string())
+            }
+            "network.ipv6_enabled" => {
+                let v = Self::read_hklm_dword(r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters", "DisabledComponents", 0);
+                SettingValue::Bool(v == 0)
+            }
+            "privacy.for_developers_uri" => {
+                SettingValue::Bool(Self::read_hklm_dword(
+                    r"SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock",
+                    "AllowDevelopmentWithoutDevLicense", 0) != 0)
+            }
+            "privacy.device_encryption_uri" => SettingValue::String("status_unavailable_use_manage_bde".into()),
+            "accessibility.high_contrast_uri" => {
+                let flags = Self::read_hkcu_string(r"Control Panel\Accessibility\HighContrast", "Flags", "122");
+                SettingValue::Bool(flags.ends_with('1') || flags == "127")
+            }
+            "accessibility.text_scale_uri" => {
+                let v = Self::read_hkcu_dword(r"Software\Microsoft\Accessibility", "TextScaleFactor", 100);
+                SettingValue::String(v.to_string())
+            }
+            "time.date_time_uri" => {
+                let t = Self::read_hklm_string(r"SYSTEM\CurrentControlSet\Services\W32Time\Parameters", "Type", "NTP");
+                SettingValue::Bool(t.eq_ignore_ascii_case("NTP") || t.eq_ignore_ascii_case("AllSync"))
+            }
+            "apps.installed_apps_uri" => SettingValue::String("idle".into()),
+            "advanced.uac_prompt_policy" => {
+                let v = Self::read_hklm_dword(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "ConsentPromptBehaviorAdmin", 5);
+                SettingValue::String(v.to_string())
+            }
+            "update.pause_updates" => {
+                let end = Self::read_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseFeatureUpdatesEndTime", "");
+                SettingValue::String(if end.is_empty() { "off".into() } else { "paused".into() })
+            }
+            "personalization.start_show_recommendations" => {
+                SettingValue::Bool(Self::read_hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_IrisRecommendations", 1) != 0)
+            }
+            "privacy.settings_suggestions" => {
+                SettingValue::Bool(Self::read_hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SubscribedContent-338393Enabled", 1) != 0)
+            }
+            "accessibility.color_filters" => {
+                SettingValue::Bool(Self::read_hkcu_dword(r"Software\Microsoft\ColorFiltering", "Active", 0) != 0)
+            }
+            "system.nearby_sharing" => {
+                SettingValue::Bool(Self::read_hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\CDP", "NearShareChannelUserAuthzPolicy", 0) != 0)
+            }
+            "system.clipboard_sync" => {
+                SettingValue::Bool(Self::read_hkcu_dword(r"Software\Microsoft\Clipboard", "EnableCloudClipboard", 0) != 0)
+            }
+
             _ => SettingValue::None,
         };
         Ok(val)
@@ -331,6 +505,168 @@ impl SystemProvider for WindowsNativeProvider {
             ("integration.start_menu_pin", SettingValue::Bool(enable)) => {
                 Self::write_hkcu_dword(r"Software\NewSettings", "ShortcutsCreated", if *enable { 1 } else { 0 })?;
             }
+
+            ("personalization.wallpaper_uri", SettingValue::String(path)) => {
+                if path.trim().is_empty() {
+                    return Err(DomainError::ValidationFailed("壁纸路径不能为空".into()));
+                }
+                Self::set_desktop_wallpaper(path)?;
+            }
+            ("personalization.lockscreen_uri", SettingValue::String(path)) => {
+                if path.trim().is_empty() {
+                    return Err(DomainError::ValidationFailed("锁屏路径不能为空".into()));
+                }
+                Self::write_hklm_string(r"SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP", "LockScreenImagePath", path)?;
+                Self::write_hklm_string(r"SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP", "LockScreenImageUrl", path)?;
+                Self::write_hklm_dword(r"SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP", "LockScreenImageStatus", 1)?;
+            }
+            ("personalization.colors_accent_uri", SettingValue::String(hex)) => {
+                let color = Self::parse_hex_color(hex)?;
+                Self::write_hkcu_dword(r"Software\Microsoft\Windows\DWM", "AccentColor", color)?;
+                Self::write_hkcu_dword(r"Software\\Microsoft\\Windows\\DWM", "ColorizationColor", color)?;
+                Self::write_hkcu_dword(r"Software\\Microsoft\\Windows\\DWM", "ColorPrevalence", 1)?;
+                Self::broadcast_setting_change("ImmersiveColorSet");
+            }
+            ("system.display_scale", SettingValue::String(scale)) => {
+                let px = Self::scale_to_log_pixels(scale);
+                Self::write_hkcu_dword(r"Control Panel\Desktop", "LogPixels", px)?;
+                Self::write_hkcu_dword(r"Control Panel\Desktop", "Win8DpiScaling", 1)?;
+            }
+            ("system.multitasking_uri", SettingValue::String(mode)) => {
+                let v = if mode == "windows_only" { 1 } else { 0 };
+                Self::write_hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "MultiTaskingAltTabFilter", v)?;
+            }
+            ("system.sound_advanced", SettingValue::String(mode)) => {
+                let v = match mode.as_str() { "mute" => 0, "reduce_50" => 2, "do_nothing" => 3, _ => 1 };
+                Self::write_hkcu_dword(r"Software\Microsoft\Multimedia\Audio", "UserDuckingPreference", v)?;
+            }
+            ("system.disk_management", SettingValue::String(op)) => {
+                match op.as_str() {
+                    "list" | "preview_shrink" | "preview_format" => {
+                        Self::write_hkcu_string(r"Software\Rudderset\DiskPreview", "LastOp", op)?;
+                    }
+                    "blocked_execute" => {
+                        return Err(DomainError::OperationNotPermitted(
+                            "system.disk_management".into(),
+                            "本构建拒绝在真实磁盘上执行分区/格式化；仅允许预览".into(),
+                        ));
+                    }
+                    other => return Err(DomainError::ValidationFailed(format!("未知磁盘操作: {}", other))),
+                }
+            }
+            ("system.environment_variables", SettingValue::String(pair)) => {
+                let pair = pair.trim();
+                let (name, value) = match pair.split_once('=') {
+                    Some((n, v)) => (n.trim(), v),
+                    None => return Err(DomainError::ValidationFailed("环境变量格式须为 NAME=value".into())),
+                };
+                if name.is_empty() {
+                    return Err(DomainError::ValidationFailed("变量名不能为空".into()));
+                }
+                let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+                let (key, _) = hkcu.create_subkey(r"Environment").map_err(|e| DomainError::ProviderError(e.to_string()))?;
+                if value.is_empty() {
+                    let _ = key.delete_value(name);
+                } else {
+                    key.set_value(name, &value).map_err(|e| DomainError::ProviderError(e.to_string()))?;
+                }
+                Self::broadcast_setting_change("Environment");
+            }
+            ("system.performance_options", SettingValue::String(mode)) => {
+                let v = match mode.as_str() { "best_appearance" => 1, "best_performance" => 2, _ => 0 };
+                Self::write_hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects", "VisualFXSetting", v)?;
+            }
+            ("system.startup_recovery", SettingValue::Bool(on)) => {
+                Self::write_hklm_dword(r"SYSTEM\CurrentControlSet\Control\CrashControl", "AutoReboot", if *on { 1 } else { 0 })?;
+            }
+            ("system.system_restore", SettingValue::String(cmd)) => {
+                Self::write_hkcu_string(r"Software\Rudderset\SystemRestore", "LastCommand", cmd)?;
+                if cmd.starts_with("restore_to:") {
+                    return Err(DomainError::OperationNotPermitted(
+                        "system.system_restore".into(),
+                        "回滚到历史还原点保持门禁，本构建不自动执行".into(),
+                    ));
+                }
+            }
+            ("devices.autoplay_uri", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers", "DisableAutoplay", if *on { 0 } else { 1 })?;
+            }
+            ("devices.device_manager", SettingValue::String(op)) => {
+                Self::write_hkcu_string(r"Software\\Rudderset\\DeviceManager", "LastOp", op)?;
+            }
+            ("devices.printers_add_by_ip", SettingValue::String(target)) => {
+                if target.trim().is_empty() {
+                    return Err(DomainError::ValidationFailed("请输入打印机 IP 或主机名".into()));
+                }
+                Self::write_hkcu_string(r"Software\Rudderset\Printers", "PendingAddByIp", target)?;
+            }
+            ("network.adapter_advanced", SettingValue::String(mode)) => {
+                let v = if mode == "ipv6_disabled" { 0xFFu32 } else { 0 };
+                Self::write_hklm_dword(r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters", "DisabledComponents", v)?;
+            }
+            ("network.ipv6_enabled", SettingValue::Bool(on)) => {
+                Self::write_hklm_dword(r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters", "DisabledComponents", if *on { 0 } else { 0xFF })?;
+            }
+            ("privacy.for_developers_uri", SettingValue::Bool(on)) => {
+                Self::write_hklm_dword(r"SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock", "AllowDevelopmentWithoutDevLicense", if *on { 1 } else { 0 })?;
+            }
+            ("accessibility.high_contrast_uri", SettingValue::Bool(on)) => {
+                Self::write_hkcu_string(r"Control Panel\Accessibility\HighContrast", "Flags", if *on { "127" } else { "122" })?;
+                Self::broadcast_setting_change("ImmersiveColorSet");
+            }
+            ("accessibility.text_scale_uri", SettingValue::String(scale)) => {
+                let v: u32 = scale.parse().unwrap_or(100);
+                Self::write_hkcu_dword(r"Software\Microsoft\Accessibility", "TextScaleFactor", v)?;
+            }
+            ("time.date_time_uri", SettingValue::Bool(on)) => {
+                Self::write_hklm_string(r"SYSTEM\CurrentControlSet\Services\W32Time\Parameters", "Type", if *on { "NTP" } else { "NoSync" })?;
+            }
+            ("apps.installed_apps_uri", SettingValue::String(_)) => {
+                Self::write_hkcu_string(r"Software\Rudderset\Apps", "LastRefresh", &chrono::Utc::now().to_rfc3339())?;
+            }
+            ("advanced.uac_prompt_policy", SettingValue::String(level)) => {
+                let v: u32 = level.parse().unwrap_or(5);
+                Self::write_hklm_dword(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "ConsentPromptBehaviorAdmin", v)?;
+            }
+            ("update.pause_updates", SettingValue::String(mode)) => {
+                if mode == "off" {
+                    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+                    if let Ok(key) = hklm.open_subkey_with_flags(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", KEY_ALL_ACCESS) {
+                        let _ = key.delete_value("PauseFeatureUpdatesEndTime");
+                        let _ = key.delete_value("PauseQualityUpdatesEndTime");
+                        let _ = key.delete_value("PauseUpdatesExpiryTime");
+                    }
+                } else {
+                    let end = "2099-12-31T00:00:00Z";
+                    Self::write_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseFeatureUpdatesEndTime", end)?;
+                    Self::write_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseQualityUpdatesEndTime", end)?;
+                    Self::write_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseUpdatesExpiryTime", end)?;
+                }
+            }
+            ("update.pause_restore", SettingValue::String(_)) => {
+                let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+                if let Ok(key) = hklm.open_subkey_with_flags(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", KEY_ALL_ACCESS) {
+                    let _ = key.delete_value("PauseFeatureUpdatesEndTime");
+                    let _ = key.delete_value("PauseQualityUpdatesEndTime");
+                    let _ = key.delete_value("PauseUpdatesExpiryTime");
+                }
+            }
+            ("personalization.start_show_recommendations", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_IrisRecommendations", if *on { 1 } else { 0 })?;
+            }
+            ("privacy.settings_suggestions", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SubscribedContent-338393Enabled", if *on { 1 } else { 0 })?;
+            }
+            ("accessibility.color_filters", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(r"Software\Microsoft\ColorFiltering", "Active", if *on { 1 } else { 0 })?;
+            }
+            ("system.clipboard_sync", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(r"Software\Microsoft\Clipboard", "EnableCloudClipboard", if *on { 1 } else { 0 })?;
+            }
+            ("system.nearby_sharing", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\CDP", "NearShareChannelUserAuthzPolicy", if *on { 1 } else { 0 })?;
+            }
+
             _ => {
                 return Err(DomainError::ProviderError(format!(
                     "Windows 原生写入器暂未绑定设置项 {}",
