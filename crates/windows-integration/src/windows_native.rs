@@ -2454,7 +2454,7 @@ impl WindowsNativeProvider {
     }
 
     fn tzutil_set(zone_arg: &str) -> Result<(), DomainError> {
-        let output = std::process::Command::new("tzutil")
+        let output = crate::hidden_command("tzutil")
             .args(["/s", zone_arg])
             .output()
             .map_err(|e| DomainError::ProviderError(format!("启动 tzutil 失败（可能需要管理员）: {e}")))?;
@@ -2818,7 +2818,7 @@ impl WindowsNativeProvider {
 
     #[allow(dead_code)]
     fn list_local_users_summary() -> String {
-        let output = std::process::Command::new("net")
+        let output = crate::hidden_command("net")
             .arg("user")
             .output();
         match output {
@@ -3008,12 +3008,142 @@ impl WindowsNativeProvider {
 
 }
 
+/// Settings whose live read spawns an external process (PowerShell, powercfg,
+/// netsh, dism, manage-bde, dsregcmd, net, tasklist) or heavy COM/WMI probing.
+/// Bulk startup & search skip uncached slow probes so the app opens in < 50ms;
+/// opening a category or refreshing hydrates them on a background thread and
+/// caches results for 60 seconds (invalidated immediately on write).
+fn is_slow_probe(setting_id: &str) -> bool {
+    matches!(
+        setting_id,
+        "system.user_profiles"
+            | "personalization.fonts_installed"
+            | "advanced.cleanmgr"
+            | "system.system_restore"
+            | "devices.device_manager"
+            | "devices.printers_add_by_ip"
+            | "devices.printers_uri"
+            | "network.adapter_advanced"
+            | "privacy.device_encryption_uri"
+            | "accounts.signin_options_uri"
+            | "accounts.windows_backup_uri"
+            | "accessibility.voice_uri"
+            | "accessibility.eye_control"
+            | "system.phone_link"
+            | "network.data_usage"
+            | "network.metered_connection"
+            | "system.battery_saver"
+            | "personalization.taskbar_corner_overflow"
+            | "devices.connected_devices"
+            | "time.language_features"
+            | "apps.installed_apps_uri"
+            | "system.display_uri"
+            | "system.display_topology"
+            | "system.sound_output_device"
+            | "system.sound_input_device"
+            | "system.volume_mixer"
+            | "devices.bluetooth_uri"
+            | "apps.default_apps_uri"
+            | "network.wifi_uri"
+            | "network.vpn_uri"
+            | "accounts.your_info_uri"
+            | "network.dialup_uri"
+            | "network.ethernet_uri"
+            | "network.dns_profile"
+            | "network.dns_custom"
+            | "time.additional_clocks"
+            | "system.computer_name"
+            | "accounts.passkeys"
+            | "apps.app_execution_aliases"
+            | "accounts.linked_devices"
+            | "system.presence_sensing"
+            | "network.mobile_hotspot"
+            | "network.mobile_hotspot_uri"
+            | "apps.video_playback"
+            | "apps.apps_for_websites_uri"
+            | "accounts.work_school_uri"
+            | "update.history_uri"
+            | "accounts.other_users"
+            | "network.advanced_sharing"
+            | "privacy.search_windows"
+            | "update.optional_updates"
+            | "accounts.family_uri"
+            | "accounts.email_accounts"
+            | "system.adaptive_brightness"
+            | "system.cabc_brightness"
+            | "system.power_plan"
+            | "system.power_screen_timeout"
+            | "system.power_screen_timeout_battery"
+            | "system.power_sleep_timeout"
+            | "system.power_sleep_timeout_battery"
+            | "system.power_hibernate_timeout"
+            | "system.power_hibernate_timeout_battery"
+            | "system.power_disk_timeout"
+            | "system.power_disk_timeout_battery"
+            | "system.power_lid_action"
+            | "system.power_button_action"
+            | "system.power_button_action_battery"
+            | "system.sleep_button_action"
+            | "system.sleep_button_action_battery"
+            | "system.fast_startup"
+            | "network.airplane_mode"
+            | "apps.windows_features"
+            | "apps.startup_impact"
+            | "accounts.local_account_emphasis"
+    )
+}
+
+const SLOW_PROBE_TTL: std::time::Duration = std::time::Duration::from_secs(60);
+
+fn slow_probe_cache(
+) -> &'static std::sync::Mutex<std::collections::HashMap<String, (std::time::Instant, SettingValue)>>
+{
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<String, (std::time::Instant, SettingValue)>>,
+    > = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn slow_probe_cache_get(setting_id: &str) -> Option<SettingValue> {
+    let guard = slow_probe_cache().lock().ok()?;
+    let (at, val) = guard.get(setting_id)?;
+    if at.elapsed() < SLOW_PROBE_TTL {
+        Some(val.clone())
+    } else {
+        None
+    }
+}
+
+fn slow_probe_cache_put(setting_id: &str, val: &SettingValue) {
+    if let Ok(mut guard) = slow_probe_cache().lock() {
+        guard.insert(setting_id.to_string(), (std::time::Instant::now(), val.clone()));
+    }
+}
+
+fn slow_probe_cache_invalidate(setting_id: &str) {
+    if let Ok(mut guard) = slow_probe_cache().lock() {
+        guard.remove(setting_id);
+    }
+}
+
 impl SystemProvider for WindowsNativeProvider {
     fn mode(&self) -> ProviderMode {
         ProviderMode::WindowsNative
     }
 
+    fn read_setting_fast(&self, setting_id: &str) -> Result<Option<SettingValue>, DomainError> {
+        if is_slow_probe(setting_id) {
+            return Ok(slow_probe_cache_get(setting_id));
+        }
+        self.read_setting(setting_id).map(Some)
+    }
+
     fn read_setting(&self, setting_id: &str) -> Result<SettingValue, DomainError> {
+        if is_slow_probe(setting_id) {
+            if let Some(cached) = slow_probe_cache_get(setting_id) {
+                return Ok(cached);
+            }
+        }
         const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
         const EXPLORER_ADV: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
         const INET: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
@@ -4278,10 +4408,14 @@ impl SystemProvider for WindowsNativeProvider {
             ) == 0),
             _ => SettingValue::None,
         };
+        if is_slow_probe(setting_id) {
+            slow_probe_cache_put(setting_id, &val);
+        }
         Ok(val)
     }
 
     fn write_setting(&self, setting_id: &str, value: &SettingValue) -> Result<(), DomainError> {
+        slow_probe_cache_invalidate(setting_id);
         const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
         const EXPLORER_ADV: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
         const INET: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
@@ -5410,7 +5544,7 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("update.windows_update_uri", SettingValue::String(_)) => {
                 // Trigger interactive scan; ignore failure if UsoClient missing
-                let _ = std::process::Command::new("UsoClient").arg("StartInteractiveScan").spawn();
+                let _ = crate::hidden_command("UsoClient").arg("StartInteractiveScan").spawn();
             }
             ("system.projecting_uri", SettingValue::String(mode)) => {
                 let v = match mode.as_str() {
@@ -5549,21 +5683,21 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("accessibility.narrator_uri", SettingValue::Bool(on)) => {
                 if *on {
-                    std::process::Command::new("narrator.exe").spawn().map_err(|e| {
+                    crate::hidden_command("narrator.exe").spawn().map_err(|e| {
                         DomainError::ProviderError(format!("无法启动讲述人: {}", e))
                     })?;
                 } else {
-                    let _ = std::process::Command::new("taskkill").args(["/IM", "Narrator.exe", "/F"]).spawn();
+                    let _ = crate::hidden_command("taskkill").args(["/IM", "Narrator.exe", "/F"]).spawn();
                 }
                 Self::write_hkcu_dword(r"Software\Microsoft\Narrator", "Running", if *on { 1 } else { 0 })?;
             }
             ("accessibility.magnifier_uri", SettingValue::Bool(on)) => {
                 if *on {
-                    std::process::Command::new("magnify.exe").spawn().map_err(|e| {
+                    crate::hidden_command("magnify.exe").spawn().map_err(|e| {
                         DomainError::ProviderError(format!("无法启动放大镜: {}", e))
                     })?;
                 } else {
-                    let _ = std::process::Command::new("taskkill").args(["/IM", "Magnify.exe", "/F"]).spawn();
+                    let _ = crate::hidden_command("taskkill").args(["/IM", "Magnify.exe", "/F"]).spawn();
                 }
                 Self::write_hkcu_dword(
                     r"Software\Microsoft\ScreenMagnifier",
@@ -5629,7 +5763,7 @@ impl SystemProvider for WindowsNativeProvider {
                     "external" => "/external",
                     _ => "/extend",
                 };
-                std::process::Command::new("DisplaySwitch.exe")
+                crate::hidden_command("DisplaySwitch.exe")
                     .arg(arg)
                     .spawn()
                     .map_err(|e| DomainError::ProviderError(format!("DisplaySwitch 失败: {e}")))?;
@@ -5650,7 +5784,7 @@ impl SystemProvider for WindowsNativeProvider {
                     }
                 };
                 if let Some(diag) = id {
-                    std::process::Command::new("msdt.exe")
+                    crate::hidden_command("msdt.exe")
                         .args(["/id", diag])
                         .spawn()
                         .map_err(|e| DomainError::ProviderError(format!("msdt 启动失败: {e}")))?;
@@ -5659,7 +5793,7 @@ impl SystemProvider for WindowsNativeProvider {
             ("system.recovery_advanced_startup", SettingValue::String(cmd)) => {
                 let c = cmd.trim();
                 if c.eq_ignore_ascii_case("confirm_reboot_winre") || c.eq_ignore_ascii_case("run") {
-                    std::process::Command::new("shutdown")
+                    crate::hidden_command("shutdown")
                         .args(["/r", "/o", "/t", "120", "/c", "Rudderset: advanced startup scheduled"])
                         .spawn()
                         .map_err(|e| DomainError::ProviderError(format!("shutdown 失败: {e}")))?;
@@ -5743,7 +5877,7 @@ impl SystemProvider for WindowsNativeProvider {
                 Self::broadcast_setting_change("WindowMetrics");
             }
             ("personalization.fonts_folder", SettingValue::String(_)) => {
-                std::process::Command::new("explorer.exe")
+                crate::hidden_command("explorer.exe")
                     .arg("shell:Fonts")
                     .spawn()
                     .map_err(|e| DomainError::ProviderError(format!("打开 Fonts 失败: {e}")))?;
@@ -6327,7 +6461,7 @@ impl SystemProvider for WindowsNativeProvider {
         let mut map = BTreeMap::new();
         for item in catalog.all() {
             if item.recoverable {
-                if let Ok(v) = self.read_setting(&item.id) {
+                if let Ok(Some(v)) = self.read_setting_fast(&item.id) {
                     if v != SettingValue::None {
                         map.insert(item.id.clone(), v);
                     }
@@ -6385,8 +6519,11 @@ impl SystemProvider for WindowsNativeProvider {
         snapshot_count: usize,
         last_snapshot_at: Option<DateTime<Utc>>,
     ) -> SystemOverview {
-        let mut sys = System::new_all();
-        sys.refresh_all();
+        let sys = System::new_with_specifics(
+            sysinfo::RefreshKind::nothing()
+                .with_cpu(sysinfo::CpuRefreshKind::everything())
+                .with_memory(sysinfo::MemoryRefreshKind::everything()),
+        );
         let total_mem_mb = sys.total_memory() / (1024 * 1024);
         let used_mem_mb = sys.used_memory() / (1024 * 1024);
         let mem_pct = if total_mem_mb > 0 { (used_mem_mb as f32 / total_mem_mb as f32) * 100.0 } else { 0.0 };

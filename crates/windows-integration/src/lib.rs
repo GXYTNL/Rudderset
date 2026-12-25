@@ -19,6 +19,7 @@ mod windows_radio_com;
 mod windows_night_light;
 mod directx_user_global_settings;
 mod proxy_override_format;
+pub mod powercfg_cache;
 mod windows_tethering;
 #[cfg(windows)]
 mod windows_endpoints;
@@ -39,6 +40,11 @@ use std::path::Path;
 pub trait SystemProvider: Send + Sync {
     fn mode(&self) -> ProviderMode;
     fn read_setting(&self, setting_id: &str) -> Result<SettingValue, DomainError>;
+    /// Fast non-blocking read used for bulk startup & search. Returns `Ok(None)`
+    /// for uncached slow external-process probes instead of spawning subprocesses.
+    fn read_setting_fast(&self, setting_id: &str) -> Result<Option<SettingValue>, DomainError> {
+        self.read_setting(setting_id).map(Some)
+    }
     fn write_setting(&self, setting_id: &str, value: &SettingValue) -> Result<(), DomainError>;
     fn read_all_recoverable(
         &self,
@@ -124,4 +130,18 @@ pub fn is_command_setting(setting_id: &str) -> bool {
 /// The old UI placeholder "executed_<timestamp>" is never a valid command.
 pub fn is_placeholder_executed_value(value: &SettingValue) -> bool {
     matches!(value, SettingValue::String(s) if s.trim().starts_with("executed_"))
+}
+
+/// Create a `std::process::Command` with `CREATE_NO_WINDOW` on Windows so
+/// background CLI tools never flash a CMD / PowerShell console window.
+pub fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut cmd = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
 }

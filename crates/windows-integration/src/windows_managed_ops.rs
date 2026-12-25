@@ -18,7 +18,7 @@ fn from_wide(buf: &[u16]) -> String {
 }
 
 fn run_powershell(script: &str) -> Result<String, DomainError> {
-    let output = std::process::Command::new("powershell.exe")
+    let output = crate::hidden_command("powershell.exe")
         .args([
             "-NoProfile",
             "-NonInteractive",
@@ -649,7 +649,7 @@ fn launch_accessibility_tool(
 ) -> Result<String, DomainError> {
     for path in candidates {
         if std::path::Path::new(path).is_file() {
-            std::process::Command::new(path)
+            crate::hidden_command(path)
                 .spawn()
                 .map_err(|e| DomainError::ProviderError(format!("启动 {label} 失败: {e}")))?;
             return Ok(format!("started {label} via {path}"));
@@ -678,7 +678,7 @@ fn launch_accessibility_tool(
                             && appx_needles.iter().any(|n| fname.contains(n))
                         {
                             let p = f.path();
-                            std::process::Command::new(&p).spawn().map_err(|e| {
+                            crate::hidden_command(&p).spawn().map_err(|e| {
                                 DomainError::ProviderError(format!(
                                     "启动 {label} 失败: {e}"
                                 ))
@@ -757,7 +757,7 @@ pub fn flush_dns_cache(cmd: &str) -> Result<String, DomainError> {
 }
 
 fn explorer_running() -> bool {
-    let output = std::process::Command::new("tasklist")
+    let output = crate::hidden_command("tasklist")
         .args(["/FI", "IMAGENAME eq explorer.exe", "/FO", "CSV", "/NH"])
         .output();
     match output {
@@ -770,7 +770,7 @@ fn explorer_running() -> bool {
 }
 
 fn taskkill_explorer(force: bool) -> Result<(), DomainError> {
-    let mut cmd = std::process::Command::new("taskkill");
+    let mut cmd = crate::hidden_command("taskkill");
     cmd.args(["/IM", "explorer.exe"]);
     if let Ok(user) = std::env::var("USERNAME") {
         if !user.trim().is_empty() {
@@ -826,7 +826,7 @@ pub fn restart_explorer(cmd: &str) -> Result<String, DomainError> {
         }
     }
     if !explorer_running() {
-        std::process::Command::new("explorer.exe")
+        crate::hidden_command("explorer.exe")
             .spawn()
             .map_err(|e| DomainError::ProviderError(format!("启动 explorer.exe 失败: {e}")))?;
     }
@@ -1052,7 +1052,7 @@ pub fn advanced_sharing_apply(cmd: &str) -> Result<String, DomainError> {
         return Ok(advanced_sharing_summary());
     }
     if lower == "open" || lower == "launch" {
-        let _ = std::process::Command::new("control.exe")
+        let _ = crate::hidden_command("control.exe")
             .args([
                 "/name",
                 "Microsoft.NetworkAndSharingCenter",
@@ -1291,7 +1291,7 @@ pub fn search_indexing_apply(cmd: &str) -> Result<String, DomainError> {
         return Ok(search_indexing_summary());
     }
     if lower == "open" || lower == "launch" {
-        let _ = std::process::Command::new("control.exe")
+        let _ = crate::hidden_command("control.exe")
             .arg("srchadmin.dll")
             .spawn();
         return Ok(format!(
@@ -1542,7 +1542,7 @@ pub fn disk_cleanup_apply(cmd: &str) -> Result<String, DomainError> {
                 exe.display()
             )));
         }
-        std::process::Command::new(&exe)
+        crate::hidden_command(&exe)
             .spawn()
             .map_err(|e| DomainError::ProviderError(format!("启动磁盘清理失败: {e}")))?;
         return Ok(format!(
@@ -1564,7 +1564,7 @@ pub fn disk_cleanup_apply(cmd: &str) -> Result<String, DomainError> {
 pub fn family_options_summary() -> String {
     #[cfg(windows)]
     {
-        let output = std::process::Command::new("net")
+        let output = crate::hidden_command("net")
             .args(["user"])
             .output();
         let users = match output {
@@ -1624,7 +1624,7 @@ pub fn email_accounts_summary() -> String {
                 clues.push(format!("office:{name}"));
             }
         }
-        let who = std::process::Command::new("whoami")
+        let who = crate::hidden_command("whoami")
             .output()
             .ok()
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
@@ -1926,7 +1926,7 @@ pub fn optional_updates_scan(cmd: &str) -> Result<String, DomainError> {
     if c == "scan" || c == "startscan" || c == "list" {
         #[cfg(windows)]
         {
-            let _ = std::process::Command::new("UsoClient.exe")
+            let _ = crate::hidden_command("UsoClient.exe")
                 .arg("StartInteractiveScan")
                 .status();
         }
@@ -1941,7 +1941,7 @@ pub fn optional_updates_scan(cmd: &str) -> Result<String, DomainError> {
     if c == "open" {
         #[cfg(windows)]
         {
-            let _ = std::process::Command::new("cmd")
+            let _ = crate::hidden_command("cmd")
                 .args([
                     "/C",
                     "start",
@@ -1970,7 +1970,7 @@ pub fn recovery_reset_open(cmd: &str) -> Result<String, DomainError> {
         #[cfg(windows)]
         {
             // Never execute systemreset / factory reset here.
-            let _ = std::process::Command::new("cmd")
+            let _ = crate::hidden_command("cmd")
                 .args(["/C", "start", "", "ms-settings:recovery"])
                 .status()
                 .map_err(|e| DomainError::ProviderError(format!("打开恢复页失败: {e}")))?;
@@ -2230,7 +2230,7 @@ pub fn apps_for_websites_summary() -> String {
 pub fn work_school_summary() -> String {
     #[cfg(windows)]
     {
-        let output = std::process::Command::new("dsregcmd").arg("/status").output();
+        let output = crate::hidden_command("dsregcmd").arg("/status").output();
         match output {
             Ok(o) => {
                 let text = String::from_utf8_lossy(&o.stdout);
@@ -2284,7 +2284,7 @@ pub fn work_school_summary() -> String {
 pub fn device_encryption_summary() -> String {
     #[cfg(windows)]
     {
-        let output = std::process::Command::new("manage-bde")
+        let output = crate::hidden_command("manage-bde")
             .args(["-status"])
             .output();
         match output {
@@ -2352,7 +2352,7 @@ pub fn device_encryption_summary() -> String {
 pub fn other_users_summary() -> String {
     #[cfg(windows)]
     {
-        let list = std::process::Command::new("net").arg("user").output();
+        let list = crate::hidden_command("net").arg("user").output();
         let names: Vec<String> = match list {
             Ok(o) if o.status.success() => {
                 let text = String::from_utf8_lossy(&o.stdout);
@@ -2381,7 +2381,7 @@ pub fn other_users_summary() -> String {
         }
         let mut rows = Vec::new();
         for name in names.into_iter().take(24) {
-            let detail = std::process::Command::new("net")
+            let detail = crate::hidden_command("net")
                 .args(["user", &name])
                 .output();
             let active = match detail {
@@ -2445,7 +2445,7 @@ pub fn other_users_apply(cmd: &str) -> Result<String, DomainError> {
     #[cfg(windows)]
     {
         let flag = if enable { "/active:yes" } else { "/active:no" };
-        let out = std::process::Command::new("net")
+        let out = crate::hidden_command("net")
             .args(["user", user, flag])
             .output()
             .map_err(|e| DomainError::ProviderError(format!("net user 失败: {e}")))?;
@@ -2559,7 +2559,7 @@ pub fn metered_connection_apply(cmd: &str) -> Result<String, DomainError> {
 pub fn battery_saver_summary() -> String {
     #[cfg(windows)]
     {
-        let out = std::process::Command::new("powercfg")
+        let out = crate::hidden_command("powercfg")
             .args(["/query", "SCHEME_CURRENT", "SUB_ENERGYSAVER"])
             .output();
         match out {
@@ -2624,7 +2624,7 @@ pub fn battery_saver_apply(cmd: &str) -> Result<String, DomainError> {
         }
         #[cfg(windows)]
         {
-            let status = std::process::Command::new("powercfg")
+            let status = crate::hidden_command("powercfg")
                 .args([
                     "/setdcvalueindex",
                     "SCHEME_CURRENT",
@@ -2639,7 +2639,7 @@ pub fn battery_saver_apply(cmd: &str) -> Result<String, DomainError> {
                     "powercfg setdcvalueindex ESBATTTHRESHOLD 失败".into(),
                 ));
             }
-            let _ = std::process::Command::new("powercfg")
+            let _ = crate::hidden_command("powercfg")
                 .args(["/setactive", "SCHEME_CURRENT"])
                 .status();
             return Ok(format!("ok; threshold={pct}; {}", battery_saver_summary()));
@@ -2657,7 +2657,7 @@ pub fn battery_saver_apply(cmd: &str) -> Result<String, DomainError> {
 // -------------------- Language capabilities (DISM) --------------------
 
 fn run_dism(args: &[&str]) -> Result<String, DomainError> {
-    let output = std::process::Command::new("dism.exe")
+    let output = crate::hidden_command("dism.exe")
         .args(args)
         .output()
         .map_err(|e| DomainError::ProviderError(format!("启动 DISM 失败: {e}")))?;
@@ -3373,14 +3373,10 @@ fn power_scheme_from_output(text: &str) -> String {
 }
 
 pub fn power_plan_summary() -> String {
-    match std::process::Command::new("powercfg")
-        .args(["/getactivescheme"])
-        .output()
-    {
-        Ok(o) => {
-            let text = String::from_utf8_lossy(&o.stdout);
-            let id = power_scheme_from_output(&text);
-            let line = text.lines().next().unwrap_or("").trim();
+    match crate::powercfg_cache::get_powercfg_snapshot() {
+        Ok(snap) => {
+            let line = snap.scheme_header.trim();
+            let id = power_scheme_from_output(line);
             format!("power_plan: active={id} ; raw={line}")
         }
         Err(e) => format!("power_plan: unavailable ({e})"),
@@ -3393,7 +3389,7 @@ pub fn power_plan_apply(plan: &str) -> Result<String, DomainError> {
             "未知电源计划 '{plan}'（支持: power_saver / balanced / high_performance）"
         ))
     })?;
-    let status = std::process::Command::new("powercfg")
+    let status = crate::hidden_command("powercfg")
         .args(["/setactive", alias])
         .output()
         .map_err(|e| DomainError::ProviderError(format!("启动 powercfg 失败: {e}")))?;
@@ -3405,6 +3401,7 @@ pub fn power_plan_apply(plan: &str) -> Result<String, DomainError> {
             "powercfg /setactive {alias} 失败: {detail}"
         )));
     }
+    crate::powercfg_cache::invalidate_powercfg_cache();
     let after = power_plan_summary();
     let expect = power_scheme_alias(plan).unwrap();
     let got = power_scheme_from_output(&after);
@@ -3419,6 +3416,7 @@ pub fn power_plan_apply(plan: &str) -> Result<String, DomainError> {
     Ok(format!("ok; {after}"))
 }
 
+#[allow(dead_code)]
 fn parse_powercfg_ac_minutes(output: &str) -> Option<u32> {
     // Look for AC power setting index lines like "0x0000000a" after Current AC Power Setting Index
     let mut saw_ac = false;
@@ -3453,6 +3451,7 @@ fn parse_powercfg_ac_minutes(output: &str) -> Option<u32> {
 }
 
 
+#[allow(dead_code)]
 fn parse_powercfg_dc_minutes(output: &str) -> Option<u32> {
     let mut saw_dc = false;
     for line in output.lines() {
@@ -3485,26 +3484,18 @@ fn parse_powercfg_dc_minutes(output: &str) -> Option<u32> {
 }
 
 pub fn power_timeout_summary_dc(kind: &str) -> String {
-    let (subgroup, setting) = match kind {
-        "monitor" | "screen" => ("SUB_VIDEO", "VIDEOIDLE"),
-        "sleep" | "standby" => ("SUB_SLEEP", "STANDBYIDLE"),
-        "hibernate" => ("SUB_SLEEP", "HIBERNATEIDLE"),
-        "disk" | "harddisk" => ("SUB_DISK", "DISKIDLE"),
+    let guid = match kind {
+        "monitor" | "screen" => crate::powercfg_cache::GUID_VIDEOIDLE,
+        "sleep" | "standby" => crate::powercfg_cache::GUID_STANDBYIDLE,
+        "hibernate" => crate::powercfg_cache::GUID_HIBERNATEIDLE,
+        "disk" | "harddisk" => crate::powercfg_cache::GUID_DISKIDLE,
         _ => return format!("power_timeout_dc: unknown_kind={kind}"),
     };
-    match std::process::Command::new("powercfg")
-        .args(["/query", "SCHEME_CURRENT", subgroup, setting])
-        .output()
-    {
-        Ok(o) => {
-            let text = String::from_utf8_lossy(&o.stdout);
-            let mins = parse_powercfg_dc_minutes(&text).unwrap_or(u32::MAX);
-            if mins == u32::MAX {
-                format!("power_timeout: kind={kind} dc_minutes=(unparsed)")
-            } else {
-                format!("power_timeout: kind={kind} dc_minutes={mins}")
-            }
-        }
+    match crate::powercfg_cache::get_powercfg_snapshot() {
+        Ok(snap) => match snap.settings.get(guid).and_then(|v| v.dc) {
+            Some(secs) => format!("power_timeout: kind={kind} dc_minutes={}", secs / 60),
+            None => format!("power_timeout: kind={kind} dc_minutes=(unparsed)"),
+        },
         Err(e) => format!("power_timeout: kind={kind} dc unavailable ({e})"),
     }
 }
@@ -3524,7 +3515,7 @@ pub fn power_timeout_apply_dc(kind: &str, minutes: &str) -> Result<String, Domai
             )));
         }
     };
-    let status = std::process::Command::new("powercfg")
+    let status = crate::hidden_command("powercfg")
         .args(["/change", change_key, &mins.to_string()])
         .output()
         .map_err(|e| DomainError::ProviderError(format!("启动 powercfg 失败: {e}")))?;
@@ -3534,32 +3525,25 @@ pub fn power_timeout_apply_dc(kind: &str, minutes: &str) -> Result<String, Domai
             "powercfg /change {change_key} 失败: {err}"
         )));
     }
+    crate::powercfg_cache::invalidate_powercfg_cache();
     Ok(format!(
         "ok; set {change_key}={mins}; {}",
         power_timeout_summary_dc(kind)
     ))
 }
 pub fn power_timeout_summary(kind: &str) -> String {
-    let (subgroup, setting) = match kind {
-        "monitor" | "screen" => ("SUB_VIDEO", "VIDEOIDLE"),
-        "sleep" | "standby" => ("SUB_SLEEP", "STANDBYIDLE"),
-        "hibernate" => ("SUB_SLEEP", "HIBERNATEIDLE"),
-        "disk" | "harddisk" => ("SUB_DISK", "DISKIDLE"),
+    let guid = match kind {
+        "monitor" | "screen" => crate::powercfg_cache::GUID_VIDEOIDLE,
+        "sleep" | "standby" => crate::powercfg_cache::GUID_STANDBYIDLE,
+        "hibernate" => crate::powercfg_cache::GUID_HIBERNATEIDLE,
+        "disk" | "harddisk" => crate::powercfg_cache::GUID_DISKIDLE,
         _ => return format!("power_timeout: unknown_kind={kind}"),
     };
-    match std::process::Command::new("powercfg")
-        .args(["/query", "SCHEME_CURRENT", subgroup, setting])
-        .output()
-    {
-        Ok(o) => {
-            let text = String::from_utf8_lossy(&o.stdout);
-            let mins = parse_powercfg_ac_minutes(&text).unwrap_or(u32::MAX);
-            if mins == u32::MAX {
-                format!("power_timeout: kind={kind} ac_minutes=(unparsed)")
-            } else {
-                format!("power_timeout: kind={kind} ac_minutes={mins}")
-            }
-        }
+    match crate::powercfg_cache::get_powercfg_snapshot() {
+        Ok(snap) => match snap.settings.get(guid).and_then(|v| v.ac) {
+            Some(secs) => format!("power_timeout: kind={kind} ac_minutes={}", secs / 60),
+            None => format!("power_timeout: kind={kind} ac_minutes=(unparsed)"),
+        },
         Err(e) => format!("power_timeout: kind={kind} unavailable ({e})"),
     }
 }
@@ -3579,7 +3563,7 @@ pub fn power_timeout_apply(kind: &str, minutes: &str) -> Result<String, DomainEr
             )));
         }
     };
-    let status = std::process::Command::new("powercfg")
+    let status = crate::hidden_command("powercfg")
         .args(["/change", change_key, &mins.to_string()])
         .output()
         .map_err(|e| DomainError::ProviderError(format!("启动 powercfg 失败: {e}")))?;
@@ -3589,6 +3573,7 @@ pub fn power_timeout_apply(kind: &str, minutes: &str) -> Result<String, DomainEr
             "powercfg /change {change_key} 失败: {err}"
         )));
     }
+    crate::powercfg_cache::invalidate_powercfg_cache();
     Ok(format!(
         "ok; set {change_key}={mins}; {}",
         power_timeout_summary(kind)
@@ -3616,36 +3601,13 @@ fn lid_action_name(code: u32) -> &'static str {
 }
 
 pub fn lid_action_summary() -> String {
-    match std::process::Command::new("powercfg")
-        .args(["/query", "SCHEME_CURRENT", "SUB_BUTTONS", "LIDACTION"])
-        .output()
-    {
-        Ok(o) => {
-            let text = String::from_utf8_lossy(&o.stdout);
-            // AC index is seconds? For LIDACTION it's the action code directly in 0x
-            let mut code = 1u32;
-            let mut saw_ac = false;
-            for line in text.lines() {
-                let lower = line.to_ascii_lowercase();
-                if lower.contains("current ac power setting index")
-                    || lower.contains("当前交流电源设置索引")
-                {
-                    saw_ac = true;
-                    continue;
-                }
-                if saw_ac {
-                    if let Some(idx) = lower.find("0x") {
-                        let hex = lower[idx + 2..]
-                            .chars()
-                            .take_while(|c| c.is_ascii_hexdigit())
-                            .collect::<String>();
-                        if let Ok(v) = u32::from_str_radix(&hex, 16) {
-                            code = v;
-                            break;
-                        }
-                    }
-                }
-            }
+    match crate::powercfg_cache::get_powercfg_snapshot() {
+        Ok(snap) => {
+            let code = snap
+                .settings
+                .get(crate::powercfg_cache::GUID_LIDACTION)
+                .and_then(|v| v.ac)
+                .unwrap_or(1);
             format!("lid_action: ac={} ({})", lid_action_name(code), code)
         }
         Err(e) => format!("lid_action: unavailable ({e})"),
@@ -3660,7 +3622,7 @@ pub fn lid_action_apply(action: &str) -> Result<String, DomainError> {
     })?;
     let hex = format!("0x{code:x}");
     for (acdc, args_extra) in [("ac", "setacvalueindex"), ("dc", "setdcvalueindex")] {
-        let status = std::process::Command::new("powercfg")
+        let status = crate::hidden_command("powercfg")
             .args([
                 &format!("/{args_extra}"),
                 "SCHEME_CURRENT",
@@ -3677,7 +3639,7 @@ pub fn lid_action_apply(action: &str) -> Result<String, DomainError> {
             )));
         }
     }
-    let status = std::process::Command::new("powercfg")
+    let status = crate::hidden_command("powercfg")
         .args(["/setactive", "SCHEME_CURRENT"])
         .output()
         .map_err(|e| DomainError::ProviderError(format!("powercfg setactive 失败: {e}")))?;
@@ -3687,51 +3649,28 @@ pub fn lid_action_apply(action: &str) -> Result<String, DomainError> {
             "应用合盖动作后 setactive 失败: {err}"
         )));
     }
+    crate::powercfg_cache::invalidate_powercfg_cache();
     Ok(format!("ok; {}", lid_action_summary()))
 }
 
 pub fn button_action_read(setting_alias: &str, ac: bool) -> String {
-    let out = match std::process::Command::new("powercfg")
-        .args(["/query", "SCHEME_CURRENT", "SUB_BUTTONS", setting_alias])
-        .output()
-    {
-        Ok(o) => o,
-        Err(_) => return "sleep".to_string(),
+    let guid = match setting_alias {
+        "PBUTTONACTION" => crate::powercfg_cache::GUID_PBUTTONACTION,
+        "SBUTTONACTION" => crate::powercfg_cache::GUID_SBUTTONACTION,
+        "LIDACTION" => crate::powercfg_cache::GUID_LIDACTION,
+        _ => return "sleep".to_string(),
     };
-    let text = String::from_utf8_lossy(&out.stdout);
-    let mut saw_target = false;
-    for line in text.lines() {
-        let lower = line.to_ascii_lowercase();
-        let is_ac = lower.contains("current ac power setting index")
-            || lower.contains("当前交流电源设置索引");
-        let is_dc = lower.contains("current dc power setting index")
-            || lower.contains("当前直流电源设置索引");
-        if (ac && is_ac) || (!ac && is_dc) {
-            if let Some(idx) = lower.find("0x") {
-                let hex: String = lower[idx + 2..]
-                    .chars()
-                    .take_while(|c| c.is_ascii_hexdigit())
-                    .collect();
-                if let Ok(v) = u32::from_str_radix(&hex, 16) {
-                    return lid_action_name(v).to_string();
-                }
-            }
-            saw_target = true;
-            continue;
+    match crate::powercfg_cache::get_powercfg_snapshot() {
+        Ok(snap) => {
+            let code = snap
+                .settings
+                .get(guid)
+                .and_then(|v| if ac { v.ac } else { v.dc })
+                .unwrap_or(1);
+            lid_action_name(code).to_string()
         }
-        if saw_target {
-            if let Some(idx) = lower.find("0x") {
-                let hex: String = lower[idx + 2..]
-                    .chars()
-                    .take_while(|c| c.is_ascii_hexdigit())
-                    .collect();
-                if let Ok(v) = u32::from_str_radix(&hex, 16) {
-                    return lid_action_name(v).to_string();
-                }
-            }
-        }
+        Err(_) => "sleep".to_string(),
     }
-    "sleep".to_string()
 }
 
 pub fn button_action_set(setting_alias: &str, ac: bool, action: &str) -> Result<(), DomainError> {
@@ -3742,7 +3681,7 @@ pub fn button_action_set(setting_alias: &str, ac: bool, action: &str) -> Result<
     })?;
     let hex = format!("0x{code:x}");
     let cmd_flag = if ac { "/setacvalueindex" } else { "/setdcvalueindex" };
-    let status = std::process::Command::new("powercfg")
+    let status = crate::hidden_command("powercfg")
         .args([cmd_flag, "SCHEME_CURRENT", "SUB_BUTTONS", setting_alias, &hex])
         .output()
         .map_err(|e| DomainError::ProviderError(format!("启动 powercfg 失败: {e}")))?;
@@ -3752,7 +3691,7 @@ pub fn button_action_set(setting_alias: &str, ac: bool, action: &str) -> Result<
             "powercfg {cmd_flag} {setting_alias} 失败: {err}"
         )));
     }
-    let act = std::process::Command::new("powercfg")
+    let act = crate::hidden_command("powercfg")
         .args(["/setactive", "SCHEME_CURRENT"])
         .output()
         .map_err(|e| DomainError::ProviderError(format!("powercfg setactive 失败: {e}")))?;
@@ -3762,6 +3701,7 @@ pub fn button_action_set(setting_alias: &str, ac: bool, action: &str) -> Result<
             "powercfg setactive 失败: {err}"
         )));
     }
+    crate::powercfg_cache::invalidate_powercfg_cache();
     let got = button_action_read(setting_alias, ac);
     if got != action {
         return Err(DomainError::ProviderError(format!(
@@ -3988,7 +3928,7 @@ pub fn user_profiles_apply(cmd: &str) -> Result<String, DomainError> {
         return Ok(user_profiles_summary());
     }
     if c == "open" {
-        let _ = std::process::Command::new("rundll32.exe")
+        let _ = crate::hidden_command("rundll32.exe")
             .args(["sysdm.cpl,EditUserProfiles"])
             .spawn()
             .map_err(|e| DomainError::ProviderError(format!("打开用户配置文件失败: {e}")))?;
@@ -4036,7 +3976,7 @@ pub fn fonts_installed_apply(cmd: &str) -> Result<String, DomainError> {
         return Ok(fonts_installed_summary());
     }
     if c == "open" {
-        std::process::Command::new("explorer.exe")
+        crate::hidden_command("explorer.exe")
             .arg("shell:Fonts")
             .spawn()
             .map_err(|e| DomainError::ProviderError(format!("打开 Fonts 失败: {e}")))?;

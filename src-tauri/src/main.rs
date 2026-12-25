@@ -2,150 +2,225 @@
 
 use new_settings_app_core::{AppCore, AppStateSnapshot};
 use new_settings_domain::{
-    AdvancedSnapshot, AppMode, AuditEntry, OperationHistoryEntry, OperationPlan, OperationResult, SettingCategory,
-    SettingDetail, SettingValue, SnapshotDiff, SnapshotSummary, SystemOverview,
+    AdvancedSnapshot, AppMode, AuditEntry, OperationHistoryEntry, OperationPlan, OperationResult,
+    SettingCategory, SettingDetail, SettingValue, SnapshotDiff, SnapshotSummary, SystemOverview,
 };
 use new_settings_search_engine::{SearchQuery, SearchResponse};
 use std::path::PathBuf;
+use std::sync::Arc;
 use tauri::{Manager, State};
 
-struct ManagedCore(AppCore);
+struct ManagedCore(Arc<AppCore>);
 
-#[tauri::command]
-fn get_app_state(core: State<'_, ManagedCore>) -> Result<AppStateSnapshot, String> {
-    core.0.get_app_state().map_err(|e| e.to_string())
+async fn run_blocking<T, F>(core: &State<'_, ManagedCore>, f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce(&AppCore) -> Result<T, String> + Send + 'static,
+{
+    let core = Arc::clone(&core.0);
+    tauri::async_runtime::spawn_blocking(move || f(&core))
+        .await
+        .map_err(|e| format!("后台任务执行失败: {e}"))?
 }
 
 #[tauri::command]
-fn search_settings(core: State<'_, ManagedCore>, query: SearchQuery) -> Result<SearchResponse, String> {
-    core.0.search_settings(query).map_err(|e| e.to_string())
+async fn get_app_state(core: State<'_, ManagedCore>) -> Result<AppStateSnapshot, String> {
+    run_blocking(&core, |c| c.get_app_state().map_err(|e| e.to_string())).await
 }
 
 #[tauri::command]
-fn list_settings_by_category(
+async fn search_settings(
+    core: State<'_, ManagedCore>,
+    query: SearchQuery,
+) -> Result<SearchResponse, String> {
+    run_blocking(&core, move |c| {
+        c.search_settings(query).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn list_settings_by_category(
     core: State<'_, ManagedCore>,
     category: Option<SettingCategory>,
 ) -> Result<Vec<SettingDetail>, String> {
-    core.0.list_settings_by_category(category).map_err(|e| e.to_string())
+    run_blocking(&core, move |c| {
+        c.list_settings_by_category(category)
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-fn get_setting_detail(core: State<'_, ManagedCore>, setting_id: String) -> Result<SettingDetail, String> {
-    core.0.get_setting_detail(&setting_id).map_err(|e| e.to_string())
+async fn get_setting_detail(
+    core: State<'_, ManagedCore>,
+    setting_id: String,
+) -> Result<SettingDetail, String> {
+    run_blocking(&core, move |c| {
+        c.get_setting_detail(&setting_id).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-fn toggle_favorite(core: State<'_, ManagedCore>, setting_id: String) -> Result<bool, String> {
-    core.0.toggle_favorite(&setting_id).map_err(|e| e.to_string())
+async fn toggle_favorite(
+    core: State<'_, ManagedCore>,
+    setting_id: String,
+) -> Result<bool, String> {
+    run_blocking(&core, move |c| {
+        c.toggle_favorite(&setting_id).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-fn set_app_mode(core: State<'_, ManagedCore>, mode: AppMode) -> Result<AppMode, String> {
-    core.0.set_app_mode(mode).map_err(|e| e.to_string())
+async fn set_app_mode(core: State<'_, ManagedCore>, mode: AppMode) -> Result<AppMode, String> {
+    run_blocking(&core, move |c| {
+        c.set_app_mode(mode).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-fn create_operation_plan(
+async fn create_operation_plan(
     core: State<'_, ManagedCore>,
     setting_id: String,
     target_value: SettingValue,
     simulate_failure: bool,
 ) -> Result<OperationPlan, String> {
-    core.0
-        .create_operation_plan(&setting_id, target_value, simulate_failure)
-        .map_err(|e| e.to_string())
+    run_blocking(&core, move |c| {
+        c.create_operation_plan(&setting_id, target_value, simulate_failure)
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-fn create_one_click_integration_plan(
+async fn create_one_click_integration_plan(
     core: State<'_, ManagedCore>,
     enable_all: bool,
 ) -> Result<OperationPlan, String> {
-    core.0
-        .create_one_click_integration_plan(enable_all)
-        .map_err(|e| e.to_string())
+    run_blocking(&core, move |c| {
+        c.create_one_click_integration_plan(enable_all)
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-fn confirm_and_execute_plan(
+async fn confirm_and_execute_plan(
     core: State<'_, ManagedCore>,
     plan_id: String,
     user_confirmed: bool,
     double_confirm_input: Option<String>,
 ) -> Result<OperationResult, String> {
-    core.0
-        .confirm_and_execute_plan(&plan_id, user_confirmed, double_confirm_input.as_deref())
-        .map_err(|e| e.to_string())
+    run_blocking(&core, move |c| {
+        c.confirm_and_execute_plan(&plan_id, user_confirmed, double_confirm_input.as_deref())
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-fn list_snapshots(core: State<'_, ManagedCore>) -> Result<Vec<SnapshotSummary>, String> {
-    core.0.list_snapshots().map_err(|e| e.to_string())
+async fn list_snapshots(core: State<'_, ManagedCore>) -> Result<Vec<SnapshotSummary>, String> {
+    run_blocking(&core, |c| c.list_snapshots().map_err(|e| e.to_string())).await
 }
 
 #[tauri::command]
-fn create_manual_snapshot(
+async fn create_manual_snapshot(
     core: State<'_, ManagedCore>,
     name: String,
     description: String,
 ) -> Result<SnapshotSummary, String> {
-    core.0.create_manual_snapshot(name, description).map_err(|e| e.to_string())
+    run_blocking(&core, move |c| {
+        c.create_manual_snapshot(name, description)
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-fn diff_snapshot(core: State<'_, ManagedCore>, snapshot_id: String) -> Result<SnapshotDiff, String> {
-    core.0.diff_snapshot(&snapshot_id).map_err(|e| e.to_string())
+async fn diff_snapshot(
+    core: State<'_, ManagedCore>,
+    snapshot_id: String,
+) -> Result<SnapshotDiff, String> {
+    run_blocking(&core, move |c| {
+        c.diff_snapshot(&snapshot_id).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-fn plan_snapshot_restore(
+async fn plan_snapshot_restore(
     core: State<'_, ManagedCore>,
     snapshot_id: String,
     selected_ids: Option<Vec<String>>,
 ) -> Result<OperationPlan, String> {
-    core.0
-        .plan_snapshot_restore(&snapshot_id, selected_ids)
-        .map_err(|e| e.to_string())
+    run_blocking(&core, move |c| {
+        c.plan_snapshot_restore(&snapshot_id, selected_ids)
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-fn list_audit_logs(core: State<'_, ManagedCore>, limit: Option<usize>) -> Result<Vec<AuditEntry>, String> {
-    core.0.list_audit_logs(limit.unwrap_or(100)).map_err(|e| e.to_string())
+async fn list_audit_logs(
+    core: State<'_, ManagedCore>,
+    limit: Option<usize>,
+) -> Result<Vec<AuditEntry>, String> {
+    run_blocking(&core, move |c| {
+        c.list_audit_logs(limit.unwrap_or(100))
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-fn list_operation_history(
+async fn list_operation_history(
     core: State<'_, ManagedCore>,
     limit: Option<usize>,
 ) -> Result<Vec<OperationHistoryEntry>, String> {
-    core.0
-        .list_operation_history(limit.unwrap_or(200))
-        .map_err(|e| e.to_string())
+    run_blocking(&core, move |c| {
+        c.list_operation_history(limit.unwrap_or(200))
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-fn plan_restore_from_history(
+async fn plan_restore_from_history(
     core: State<'_, ManagedCore>,
     history_id: String,
 ) -> Result<OperationPlan, String> {
-    core.0
-        .plan_restore_from_history(&history_id)
-        .map_err(|e| e.to_string())
+    run_blocking(&core, move |c| {
+        c.plan_restore_from_history(&history_id)
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-fn get_system_overview(core: State<'_, ManagedCore>) -> Result<SystemOverview, String> {
-    core.0.get_system_overview().map_err(|e| e.to_string())
+async fn get_system_overview(core: State<'_, ManagedCore>) -> Result<SystemOverview, String> {
+    run_blocking(&core, |c| {
+        c.get_system_overview().map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-fn get_advanced_snapshot(core: State<'_, ManagedCore>) -> AdvancedSnapshot {
-    core.0.get_advanced_snapshot()
+async fn get_advanced_snapshot(core: State<'_, ManagedCore>) -> Result<AdvancedSnapshot, String> {
+    run_blocking(&core, |c| Ok(c.get_advanced_snapshot())).await
 }
 
 #[tauri::command]
-fn open_settings_uri(core: State<'_, ManagedCore>, uri: String) -> Result<String, String> {
-    core.0.open_settings_uri(&uri).map_err(|e| e.to_string())
+async fn open_settings_uri(
+    core: State<'_, ManagedCore>,
+    uri: String,
+) -> Result<String, String> {
+    run_blocking(&core, move |c| {
+        c.open_settings_uri(&uri).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 fn main() {
@@ -156,7 +231,7 @@ fn main() {
                 .app_data_dir()
                 .unwrap_or_else(|_| PathBuf::from(".new-settings-data"));
             let core = AppCore::new(data_dir).expect("failed to initialize AppCore");
-            app.manage(ManagedCore(core));
+            app.manage(ManagedCore(Arc::new(core)));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

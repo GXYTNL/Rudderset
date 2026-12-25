@@ -86,14 +86,13 @@ export const App: React.FC = () => {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [st, ov, settings, snaps, logs, hist, adv] = await Promise.all([
+      const [st, ov, settings, snaps, logs, hist] = await Promise.all([
         api.getAppState(),
         api.getSystemOverview(),
         api.listSettings(),
         api.listSnapshots(),
         api.listAuditLogs(100),
         api.listOperationHistory(200),
-        api.getAdvancedSnapshot(),
       ]);
       setAppState(st);
       setOverview(ov);
@@ -101,12 +100,44 @@ export const App: React.FC = () => {
       setSnapshots(snaps);
       setAuditLogs(logs);
       setOperationHistory(hist);
-      setAdvanced(adv);
       setLoadError(null);
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : String(e));
     }
   }, []);
+
+  // Lazily hydrate live category values (cached on backend for 60s) when opening a category.
+  useEffect(() => {
+    if (!activeView.startsWith("cat:")) return;
+    const cat = activeView.slice(4) as SettingCategory;
+    let cancelled = false;
+    api
+      .listSettings(cat)
+      .then((live) => {
+        if (cancelled) return;
+        const map = new Map(live.map((d) => [d.item.id, d]));
+        setAllSettings((prev) => prev.map((row) => map.get(row.item.id) ?? row));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeView]);
+
+  // Lazily fetch heavy process/startup snapshot only when opening Advanced view.
+  useEffect(() => {
+    if (activeView !== "advanced") return;
+    let cancelled = false;
+    api
+      .getAdvancedSnapshot()
+      .then((adv) => {
+        if (!cancelled) setAdvanced(adv);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeView]);
 
   /** After a setting change: refresh overview/history and only the touched settings — avoid re-reading all catalog values. */
   const refreshAfterChange = useCallback(async (settingIds: string[] = []) => {

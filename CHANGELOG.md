@@ -1,3 +1,16 @@
+## Unreleased — real-Windows fix (Zero CMD popups + Instant non-blocking startup + Modern HiDPI Installer, 2026-12-26 Asia/Shanghai)
+
+- **Zero CMD/PowerShell console popups**:
+  - Added `hidden_command()` (`CREATE_NO_WINDOW = 0x0800_0000` on Windows) in `crates/windows-integration/src/lib.rs`.
+  - Replaced all 50 `std::process::Command::new` calls across `windows_native.rs` (11), `windows_managed_ops.rs` (37), and `windows_endpoints.rs` (2) so background CLI invocations never flash console windows.
+- **Eliminated startup freeze ("打开后未响应")**:
+  - Converted all 19 Tauri commands in `src-tauri/src/main.rs` from synchronous main-thread handlers to `async fn` + `tauri::async_runtime::spawn_blocking` backed by `Arc<AppCore>`.
+  - Added `powercfg_cache.rs` (with unit tests): coalesces all 14 `powercfg.exe` reads (`power_plan`, `VIDEOIDLE`, `STANDBYIDLE`, `HIBERNATEIDLE`, `DISKIDLE`, `LIDACTION`, `PBUTTONACTION`, `SBUTTONACTION`) into ONE cached `powercfg /query SCHEME_CURRENT` call (60s TTL, invalidated immediately on write).
+  - Added `read_setting_fast()` + 60s TTL slow-probe cache on `WindowsNativeProvider`: bulk startup (`list_settings_by_category(None)`), first-launch baseline snapshot (`read_all_recoverable`), and search (`search_settings`) spawn **0** external subprocesses (microsecond Registry/SPI reads only).
+  - `system_overview()` now refreshes only CPU + Memory instead of enumerating all processes twice; `App.tsx` lazily loads category live probes on tab switch and `getAdvancedSnapshot()` only when opening Advanced view.
+- **Modern HiDPI Simplified Chinese Installer (`portable-win/rudderset.nsi`)**:
+  - Upgraded to Modern UI 2 (`MUI2.nsh`), `Unicode True`, `ManifestDPIAware true`, `SimpChinese`, custom Rudderset `icon.ico`, localized Welcome / Directory / InstFiles / Finish (with checked-by-default "立即启动 Rudderset") + clean Uninstaller & Uninstall registry metadata.
+
 ## Unreleased — local upgrade (+8 Native settings -> Native 312 / Total 400 + Cross-Compile Hygiene, 2026-12-25 Asia/Shanghai)
 
 - **+8 Native Windows 11 settings** (catalog **400** total: **312 Native**, 64 Managed, 19 ReadOnly, 3 Uri, 1 AppPreference, 1 Unsupported; chunked in `push_catalog_chunk_17`):

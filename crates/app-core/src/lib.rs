@@ -174,7 +174,7 @@ impl AppCore {
         }
         let mut response = SearchEngine::search(&self.catalog, &query);
         for hit in &mut response.hits {
-            hit.current_value = self.provider.read_setting(&hit.item.id).ok();
+            hit.current_value = self.provider.read_setting_fast(&hit.item.id).ok().flatten();
             hit.value_source_hint_zh = hit.item.value_source_hint_zh.clone();
             hit.requires_restart = hit.item.requires_restart;
         }
@@ -192,14 +192,22 @@ impl AppCore {
         };
 
         let mut details = Vec::new();
+        let fast_bulk = category.is_none();
         for item in items {
             if prefs.mode == AppMode::Standard && item.advanced_only {
                 continue;
             }
-            let current_value = self
-                .provider
-                .read_setting(&item.id)
-                .unwrap_or_else(|_| item.default_value.clone());
+            let current_value = if fast_bulk {
+                self.provider
+                    .read_setting_fast(&item.id)
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| item.default_value.clone())
+            } else {
+                self.provider
+                    .read_setting(&item.id)
+                    .unwrap_or_else(|_| item.default_value.clone())
+            };
             details.push(SettingDetail {
                 item: item.clone(),
                 current_value,

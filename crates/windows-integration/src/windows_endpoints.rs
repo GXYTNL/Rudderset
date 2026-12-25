@@ -1512,7 +1512,7 @@ pub fn apply_bluetooth_command(cmd: &str) -> Result<(), DomainError> {
         let rest = rest.trim();
         if rest.eq_ignore_ascii_case("open") {
             // Fallback only: opens the system Bluetooth page. Prefer discover + pair:<name>.
-            let _ = std::process::Command::new("cmd")
+            let _ = crate::hidden_command("cmd")
                 .args(["/C", "start", "", "ms-settings:bluetooth"])
                 .status();
             return Ok(());
@@ -1977,7 +1977,7 @@ pub fn apply_volume_mixer_command(cmd: &str) -> Result<(), DomainError> {
 // -------------------- Ethernet (netsh IPv4) --------------------
 
 fn run_netsh(args: &[&str]) -> Result<String, DomainError> {
-    let output = std::process::Command::new("netsh")
+    let output = crate::hidden_command("netsh")
         .args(args)
         .output()
         .map_err(|e| DomainError::ProviderError(format!("启动 netsh 失败: {e}")))?;
