@@ -9,10 +9,7 @@
 面向 Windows 11 的开源设置与高级管理工具。<br>
 用更清爽的液态玻璃界面集中管理系统设置，每一项都标明它是在应用内直接修改，还是跳转到系统页面。
 
-[![Release](https://img.shields.io/github/v/release/GXYTNL/Rudderset?label=release&color=2f7cf6)](https://github.com/GXYTNL/Rudderset/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0078d4)](#系统要求)
-[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-3da639)](#许可证)
-[![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust%20%2B%20React-24c8db)](#从源码构建)
+[![Release](https://img.shields.io/github/v/release/GXYTNL/Rudderset?label=release&color=2f7cf6)](https://github.com/GXYTNL/Rudderset/releases/latest) [![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0078d4)](#系统要求) [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-3da639)](#许可证) [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust%20%2B%20React-24c8db)](#从源码构建)
 
 [下载](#下载) · [功能](#功能概览) · [界面截图](#界面截图) · [安装与使用](#安装与使用) · [从源码构建](#从源码构建) · [更新记录](CHANGELOG.md)
 
