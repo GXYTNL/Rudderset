@@ -1,3 +1,19 @@
+## Unreleased — local upgrade (Win11 IA fill + honesty, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +6 Native** (total **218**): Native **130** / Managed 64 / ReadOnly 19 / Uri **3** / AppPreference 1 / Unsupported 1.
+  - `personalization.explorer_launch_to` — File Explorer `LaunchTo` (Home / This PC / OneDrive)
+  - `personalization.touch_keyboard_auto` — TabletTip `EnableDesktopModeAutoInvocation` (个性化 → 触摸键盘)
+  - `privacy.search_web_results` — `BingSearchEnabled`
+  - `privacy.search_cloud_msa` / `privacy.search_cloud_aad` — SearchSettings cloud content toggles
+  - `update.restart_notifications` — `RestartNotificationsAllowed2`
+- **Honesty**: `update.advanced_options_uri` retitled to **尽快获取最新更新** (only `IsExpedited`); ON writes 1. No longer pretends to be the whole Advanced options page.
+- **ReadOnly**: `system.about_info` probes hostname / ProductName / DisplayVersion / build / CPU / RAM / uptime (still ReadOnly).
+- Focus assist / focus sessions / Xbox networking remain honest **URI**.
+- Kept informational ReadOnly (Hello, passkeys, BitLocker, activation, Insider, family/work wizards, UserChoice, etc.) — no fake protected writes.
+- Tests: `cargo test --workspace --offline` **62 passed**; desktop vitest **13 passed**.
+- Artifacts rebuilt: `portable-win/Rudderset.exe`, WebView2Loader.dll, rudderset-server.exe, NSIS `Rudderset-Setup-0.1.0.exe`.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (display arrangement + endpoint honesty)
 
 - Display topology (`system.display_topology`): in-app **relative arrangement** (`place:left_of|right_of|above|below`), **orientation** (`orient:0|90|180|270`), absolute `move:`, and atomic `layout:` restore. Summary now includes `pos=x,y ori=deg`. Win32 path stages with `CDS_NORESET` then commit, with position/orientation/primary **readback**. Explicitly **not** a drag-canvas editor; primary stays at (0,0).
@@ -134,8 +150,7 @@
 - Artifacts: rebuilt `portable-win/Rudderset.exe` (+ WebView2Loader.dll); NSIS `Rudderset-Setup-0.1.0.exe` via makensis (cargo-tauri CLI not installed, so not Tauri/WiX MSI).
 - Not pushed. Not run on real Windows. Focus assist / focus sessions / Xbox networking remain URI.
 
-## Unreleased
-- Brightness honesty: `system.display_brightness_adaptive` is sensor/lighting adaptive (Native, AdaptiveBrightness\Enabled). New `system.display_brightness_content` is ReadOnly CABC/OEM probe; tests prevent labeling content-CABC as Native just because sensor adaptive was written.
+## Unreleased- Brightness honesty: `system.display_brightness_adaptive` is sensor/lighting adaptive (Native, AdaptiveBrightness\Enabled). New `system.display_brightness_content` is ReadOnly CABC/OEM probe; tests prevent labeling content-CABC as Native just because sensor adaptive was written.
 - Voice access + eye control became Managed (refresh/start local binaries when present).
 - Xbox networking stays honest URI (no local verifiable NAT API).
 - Desktop GUI artifact: `portable-win/Rudderset.exe` (Tauri 2 / rustc 1.101, windows-gnu). Simple NSIS setup also under `portable-win/`.

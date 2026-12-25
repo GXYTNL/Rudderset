@@ -446,6 +446,29 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .build(),
 
         ItemBuilder::new(
+            "personalization.explorer_launch_to",
+            "文件资源管理器打开位置",
+            "File Explorer launch folder",
+            "设置打开文件资源管理器时默认进入主页、此电脑或 OneDrive/手机",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("wenjian ziyuan guanliqi dakai weizhi", "wjzyg")
+        .aliases(&["资源管理器打开", "此电脑", "主页", "LaunchTo", "open file explorer to", "快速访问"])
+        .tags(&["explorer"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("home", "主页", "Home"),
+                opt("this_pc", "此电脑", "This PC"),
+                opt("onedrive", "OneDrive / 手机", "OneDrive / Mobile"),
+            ],
+        }, SettingValue::String("home".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\LaunchTo (1=This PC, 2=Home, 3=OneDrive/Mobile)")
+        .note("Native：写入 LaunchTo 并回读；对应文件夹选项中的「打开文件资源管理器时打开」")
+        .source_hint("HKCU Explorer\\Advanced\\LaunchTo")
+        .build(),
+
+        ItemBuilder::new(
             "personalization.window_animations",
             "窗口动画效果",
             "Window Animation Effects",
@@ -655,8 +678,9 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .aliases(&["关于本机", "电脑配置", "系统版本", "about", "specs"])
         .uri("ms-settings:about")
         .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
-        .control(SettingControl::ReadOnly, SettingValue::String("Windows 11 / Host Telemetry".to_string()))
-        .hint("sysinfo::System + RtlGetVersion")
+        .control(SettingControl::ReadOnly, SettingValue::String("about: probing".into()))
+        .hint("sysinfo::System + HKLM CurrentVersion (ProductName/DisplayVersion/CurrentBuild)")
+        .note("ReadOnly：应用内只读主机名、版本、CPU、内存与运行时间；重命名见「设备名称」")
         .build(),
 
         // ======================== 3. BLUETOOTH & DEVICES ========================
@@ -2638,18 +2662,35 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "update.advanced_options_uri",
-            "Windows 更新高级选项",
-            "Windows Update advanced options",
-            "可选更新、更新通知等",
+            "尽快获取最新更新",
+            "Get the latest updates as soon as available",
+            "开启后优先获取最新质量和功能更新（对应 WindowsUpdate UX IsExpedited；不是整页高级选项）",
             WindowsUpdate, "其他选项", "More options",
         )
-        .pinyin("gengxin gaoji xuanxiang", "gxgj")
-        .aliases(&["更新高级选项"])
+        .pinyin("jinkuai huoqu zuixin gengxin", "jkhq")
+        .aliases(&["尽快更新", "最新更新", "IsExpedited", "get the latest updates"])
         .uri("ms-settings:windowsupdate-options")
-        .status(Native).risk(Low).perm(User)
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings\IsExpedited")
+        .note("Native：仅 IsExpedited 开关并回读。可选更新见 update.optional_updates；重启通知见 update.restart_notifications。不把整页高级选项伪装成本项。")
+        .source_hint("WindowsUpdate UX Settings\\IsExpedited")
+        .build(),
+
+        ItemBuilder::new(
+            "update.restart_notifications",
+            "更新重启通知",
+            "Update restart notifications",
+            "设备需要重启以完成更新时是否显示通知（Windows Update 高级选项中的重启通知）",
+            WindowsUpdate, "其他选项", "More options",
+        )
+        .pinyin("gengxin chongqi tongzhi", "gxcq")
+        .aliases(&["重启通知", "更新后重启提醒", "restart notifications"])
+        .uri("ms-settings:windowsupdate-options")
+        .status(Native).risk(Low).perm(User).recoverable(true)
         .control(SettingControl::Toggle, SettingValue::Bool(true))
-        .hint(r"HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings\IsExpedited / Restart notifications related")
-        .note("应用内部分高级更新选项；完整选项页仍可用系统入口")
+        .hint(r"HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings\RestartNotificationsAllowed2")
+        .note("Native：写入 RestartNotificationsAllowed2 并回读")
         .source_hint("WindowsUpdate UX Settings")
         .build(),
 
@@ -2998,7 +3039,24 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .note("建议 #64：设置内不要放广告和订阅推荐")
         .build(),
 
-        // Accounts: Other users
+        ItemBuilder::new(
+            "personalization.touch_keyboard_auto",
+            "触摸键盘在桌面模式自动显示",
+            "Touch keyboard auto-invoke on desktop",
+            "在桌面模式下点击文本框时是否自动显示触摸键盘（对应个性化 → 触摸键盘）",
+            Personalization, "触摸键盘", "Touch keyboard",
+        )
+        .pinyin("chumo jianpan zidong xianshi", "cmjp")
+        .aliases(&["触摸键盘", "软键盘", "TabTip", "touch keyboard", "屏幕键盘自动弹出"])
+        .tags(&["input", "keyboard", "tablet"])
+        .uri("ms-settings:typing")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\TabletTip\1.7\EnableDesktopModeAutoInvocation")
+        .note("Native：写入并回读 EnableDesktopModeAutoInvocation；TabTip 进程可能需重启后完全生效")
+        .source_hint("HKCU TabletTip\\1.7")
+        .build(),
+
         ItemBuilder::new(
             "accounts.other_users",
             "其他用户（本机账户列表）",
@@ -3706,7 +3764,61 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Native).risk(Low).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(true))
         .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\SearchSettings\IsDeviceSearchHistoryEnabled")
-        .note("Native：设备搜索历史；云搜索等其余权限项仍可回落系统页")
+        .note("Native：设备搜索历史（IsDeviceSearchHistoryEnabled）。网页结果/云内容见 privacy.search_web_results 与 search_cloud_*。")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.search_web_results",
+            "在 Windows 搜索中显示网页结果",
+            "Show web results in Windows Search",
+            "关闭后任务栏/开始搜索不再提供 Bing 网页建议（对应搜索权限中的网页结果）",
+            PrivacyAndSecurity, "搜索权限", "Search permissions",
+        )
+        .pinyin("sousuo wangye jieguo bing", "sswy")
+        .aliases(&["网页结果", "Bing 搜索", "web search", "BingSearchEnabled", "搜索网页"])
+        .tags(&["privacy", "search"])
+        .uri("ms-settings:search")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Search\BingSearchEnabled")
+        .note("Native：写入 BingSearchEnabled 并回读。策略键 ConnectedSearchUseWeb 若被 MDM/GPO 锁定则以策略为准。")
+        .source_hint("HKCU Search\\BingSearchEnabled")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.search_cloud_msa",
+            "搜索 Microsoft 账户云内容",
+            "Search Microsoft account cloud content",
+            "是否在 Windows 搜索中包含 Microsoft 账户云内容",
+            PrivacyAndSecurity, "搜索权限", "Search permissions",
+        )
+        .pinyin("sousuo microsoft zhanghu yun neirong", "ssmsa")
+        .aliases(&["云内容", "MSA 云搜索", "IsMSACloudSearchEnabled"])
+        .tags(&["privacy", "search"])
+        .uri("ms-settings:search")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\SearchSettings\IsMSACloudSearchEnabled")
+        .note("Native：写入并回读 IsMSACloudSearchEnabled")
+        .source_hint("HKCU SearchSettings")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.search_cloud_aad",
+            "搜索工作或学校账户云内容",
+            "Search work or school account cloud content",
+            "是否在 Windows 搜索中包含工作或学校（AAD）账户云内容",
+            PrivacyAndSecurity, "搜索权限", "Search permissions",
+        )
+        .pinyin("sousuo gongzuo xuexiao yun neirong aad", "ssaad")
+        .aliases(&["AAD 云搜索", "工作账户搜索", "IsAADCloudSearchEnabled"])
+        .tags(&["privacy", "search"])
+        .uri("ms-settings:search")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\SearchSettings\IsAADCloudSearchEnabled")
+        .note("Native：写入并回读 IsAADCloudSearchEnabled")
+        .source_hint("HKCU SearchSettings")
         .build(),
 
         ItemBuilder::new(
@@ -4316,11 +4428,19 @@ mod tests {
             "system.graphics_settings",
             "system.notifications_settings",
             "privacy.search_permissions",
+            "privacy.search_web_results",
+            "privacy.search_cloud_msa",
+            "privacy.search_cloud_aad",
             "apps.advanced_app_settings",
             "privacy.presence_sensing",
+            "personalization.explorer_launch_to",
+            "personalization.touch_keyboard_auto",
+            "update.restart_notifications",
+            "update.advanced_options_uri",
         ] {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Native, "{} should be Native", id);
+            assert!(!matches!(item.control, SettingControl::UriLink), "{} must not be UriLink", id);
         }
 
         let default_apps = catalog.get("apps.default_apps_uri").unwrap();

@@ -50,6 +50,14 @@ function friendlyCurrent(detail: SettingDetail): string {
   const v = detail.current_value;
   if (v.type !== "string") return formatSettingValue(v);
   const s = v.value;
+  if (id === "system.about_info") {
+    const host = takeField(s, "host") ?? "";
+    const os = takeField(s, "os") ?? "";
+    const build = takeField(s, "build") ?? "";
+    const ram = takeField(s, "ram_gb");
+    const bits = [host && "主机 " + host, os, build && "内部版本 " + build, ram && "内存 " + ram + " GB"].filter(Boolean);
+    return bits.length ? bits.join(" · ") : s;
+  }
   if (id === "network.wifi_uri") {
     const state = takeField(s, "state") ?? "unknown";
     const ssids = parsePipeList(takeField(s, "ssids")).length;

@@ -18,6 +18,12 @@
 
 - `system.sound_volume_mixer`（Managed）：按应用音量混合器
 - `system.display_topology`（Managed）：已连接显示器列表 + 设主屏 + 相对位置/方向（非拖拽画布编辑器）
+- `personalization.explorer_launch_to`（Native）：资源管理器打开位置 LaunchTo
+- `personalization.touch_keyboard_auto`（Native）：触摸键盘桌面自动显示
+- `privacy.search_web_results` / `privacy.search_cloud_msa` / `privacy.search_cloud_aad`（Native）：搜索网页结果与云内容
+- `update.restart_notifications`（Native）：更新重启通知
+- `update.advanced_options_uri` 诚实改名为「尽快获取最新更新」（仅 IsExpedited）
+- `system.about_info` 只读探测改为真实规格摘要
 
 URI 仍仅为：**专注助手**、**专注时段**、**Xbox 网络**。
 

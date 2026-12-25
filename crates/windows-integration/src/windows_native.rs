@@ -58,6 +58,43 @@ impl WindowsNativeProvider {
         crate::windows_accessibility::keyboard_summary()
     }
 
+    fn about_info_summary() -> String {
+        let mut sys = System::new_all();
+        sys.refresh_memory();
+        sys.refresh_cpu_all();
+        let hostname = System::host_name().unwrap_or_else(|| "Windows-PC".into());
+        let product = Self::read_hklm_string(
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+            "ProductName",
+            &System::name().unwrap_or_else(|| "Windows".into()),
+        );
+        let display = Self::read_hklm_string(
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+            "DisplayVersion",
+            "",
+        );
+        let build = Self::read_hklm_string(
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+            "CurrentBuild",
+            "",
+        );
+        let ubr = Self::read_hklm_dword(
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+            "UBR",
+            0,
+        );
+        let cpu = sys
+            .cpus()
+            .first()
+            .map(|c| c.brand().trim().to_string())
+            .unwrap_or_else(|| "cpu=?".into());
+        let mem_gb = (sys.total_memory() as f64 / 1_073_741_824.0 * 10.0).round() / 10.0;
+        let uptime_h = System::uptime() / 3600;
+        format!(
+            "host={hostname} ; os={product} {display} ; build={build}.{ubr} ; cpu={cpu} ; ram_gb={mem_gb} ; uptime_h={uptime_h} ; note=readonly_specs"
+        )
+    }
+
     fn read_hkcu_dword(path: &str, name: &str, default: u32) -> u32 {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         hkcu.open_subkey(path)
@@ -1016,7 +1053,7 @@ impl SystemProvider for WindowsNativeProvider {
                 r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
                 "IsExpedited",
                 0,
-            ) == 0),
+            ) != 0),
             "update.history_uri" => SettingValue::String(crate::windows_managed_ops::update_history_summary()),
             "system.storage_spaces" => SettingValue::String("list".into()),
             // focus_assist / focus_session_duration / xbox_networking: honest URI in catalog
@@ -1281,6 +1318,41 @@ impl SystemProvider for WindowsNativeProvider {
                 SettingValue::String(crate::windows_managed_ops::local_account_emphasis_raw())
             }
 
+            "system.about_info" => SettingValue::String(Self::about_info_summary()),
+            "personalization.explorer_launch_to" => {
+                let v = Self::read_hkcu_dword(EXPLORER_ADV, "LaunchTo", 2);
+                let mode = match v {
+                    1 => "this_pc",
+                    3 => "onedrive",
+                    _ => "home",
+                };
+                SettingValue::String(mode.into())
+            }
+            "personalization.touch_keyboard_auto" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\TabletTip\1.7",
+                "EnableDesktopModeAutoInvocation",
+                0,
+            ) != 0),
+            "privacy.search_web_results" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\Search",
+                "BingSearchEnabled",
+                1,
+            ) != 0),
+            "privacy.search_cloud_msa" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\SearchSettings",
+                "IsMSACloudSearchEnabled",
+                1,
+            ) != 0),
+            "privacy.search_cloud_aad" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\SearchSettings",
+                "IsAADCloudSearchEnabled",
+                1,
+            ) != 0),
+            "update.restart_notifications" => SettingValue::Bool(Self::read_hklm_dword(
+                r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+                "RestartNotificationsAllowed2",
+                1,
+            ) != 0),
             _ => SettingValue::None,
         };
         Ok(val)
@@ -1357,6 +1429,21 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("personalization.show_hidden_files", SettingValue::Bool(show)) => {
                 Self::write_hkcu_dword(EXPLORER_ADV, "Hidden", if *show { 1 } else { 2 })?;
+            }
+            ("personalization.explorer_launch_to", SettingValue::String(mode)) => {
+                let v = match mode.as_str() {
+                    "this_pc" | "1" => 1u32,
+                    "onedrive" | "3" | "mobile" => 3u32,
+                    _ => 2u32, // home / quick access
+                };
+                Self::write_hkcu_dword(EXPLORER_ADV, "LaunchTo", v)?;
+            }
+            ("personalization.touch_keyboard_auto", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\TabletTip\1.7",
+                    "EnableDesktopModeAutoInvocation",
+                    if *on { 1 } else { 0 },
+                )?;
             }
             ("personalization.window_animations", SettingValue::Bool(on)) => {
                 Self::write_hkcu_string(r"Control Panel\Desktop\WindowMetrics", "MinAnimate", if *on { "1" } else { "0" })?;
@@ -1804,6 +1891,34 @@ impl SystemProvider for WindowsNativeProvider {
                     if *on { 1 } else { 0 },
                 )?;
             }
+            ("privacy.search_web_results", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\Search",
+                    "BingSearchEnabled",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("privacy.search_cloud_msa", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\SearchSettings",
+                    "IsMSACloudSearchEnabled",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("privacy.search_cloud_aad", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\SearchSettings",
+                    "IsAADCloudSearchEnabled",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("update.restart_notifications", SettingValue::Bool(on)) => {
+                Self::write_hklm_dword(
+                    r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+                    "RestartNotificationsAllowed2",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
             ("apps.advanced_app_settings", SettingValue::String(mode)) => {
                 let v = match mode.as_str() {
                     "StoreOnly" | "store_only" => "StoreOnly",
@@ -1980,11 +2095,10 @@ impl SystemProvider for WindowsNativeProvider {
                 }
             }
             ("update.advanced_options_uri", SettingValue::Bool(on)) => {
-                // Invert: toggle represents "normal notifications" vs expedited
                 Self::write_hklm_dword(
                     r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
                     "IsExpedited",
-                    if *on { 0 } else { 1 },
+                    if *on { 1 } else { 0 },
                 )?;
             }
             ("system.storage_spaces", SettingValue::String(op)) => {
