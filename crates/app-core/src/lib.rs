@@ -513,9 +513,61 @@ fn derive_snapshot_command_restore(
                 _ => None,
             }
         }
+        "system.sound_endpoints" => {
+            // Snapshot "out=Speakers*||..." → restore default_out:Speakers
+            let want_out = starred_name(snap, "out")?;
+            let now_out = starred_name(cur, "out");
+            if Some(want_out.as_str()) != now_out.as_deref() {
+                return Some(format!("default_out:{want_out}"));
+            }
+            let want_in = starred_name(snap, "in")?;
+            let now_in = starred_name(cur, "in");
+            if Some(want_in.as_str()) != now_in.as_deref() {
+                return Some(format!("default_in:{want_in}"));
+            }
+            None
+        }
+        "devices.printers_uri" => {
+            // "printers (N): Name*||Other" style if present; else None
+            let want = starred_printer(snap)?;
+            let now = starred_printer(cur);
+            if Some(want.as_str()) == now.as_deref() {
+                return None;
+            }
+            Some(format!("default:{want}"))
+        }
         "update.pause_restore" => None,
         _ => None,
     }
+}
+
+fn starred_name(blob: &str, key: &str) -> Option<String> {
+    let field = field_from_summary(blob, key)?;
+    for part in field.split("||") {
+        let part = part.trim();
+        if let Some(name) = part.strip_suffix('*') {
+            let name = name.trim();
+            if !name.is_empty() {
+                return Some(name.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn starred_printer(blob: &str) -> Option<String> {
+    let start = blob.find(':')?;
+    let list = blob[start + 1..].trim();
+    for part in list.split("||") {
+        let part = part.trim();
+        if let Some(name) = part.strip_suffix('*') {
+            let name = name.trim();
+            if !name.is_empty() {
+                return Some(name.to_string());
+            }
+        }
+    }
+    None
 }
 
 fn field_from_summary<'a>(blob: &'a str, key: &str) -> Option<&'a str> {
