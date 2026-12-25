@@ -16,7 +16,7 @@ import {
   type ThemePreference,
 } from "../uiPrefs";
 
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.1.1";
 export const REPO_URL = "https://github.com/GXYTNL/Rudderset";
 export const RELEASES_URL = "https://github.com/GXYTNL/Rudderset/releases";
 export const LATEST_RELEASE_API = "https://api.github.com/repos/GXYTNL/Rudderset/releases/latest";
