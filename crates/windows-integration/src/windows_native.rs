@@ -2032,6 +2032,78 @@ impl WindowsNativeProvider {
         Ok(())
     }
 
+    fn long_time_format() -> String {
+        Self::read_hkcu_string(r"Control Panel\International", "sTimeFormat", "HH:mm:ss")
+    }
+
+    fn set_long_time_format(fmt: &str) -> Result<(), DomainError> {
+        const ALLOWED: &[&str] = &["HH:mm:ss", "H:mm:ss", "h:mm:ss tt", "hh:mm:ss tt"];
+        if !ALLOWED.contains(&fmt) {
+            return Err(DomainError::ValidationFailed(format!(
+                "sTimeFormat preset not allowed: {fmt}"
+            )));
+        }
+        Self::write_hkcu_string(r"Control Panel\International", "sTimeFormat", fmt)?;
+        let got = Self::long_time_format();
+        if got != fmt {
+            return Err(DomainError::ProviderError(format!(
+                "sTimeFormat mismatch: want={fmt} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn long_date_format() -> String {
+        Self::read_hkcu_string(
+            r"Control Panel\International",
+            "sLongDate",
+            "yyyy'年'M'月'd'日'",
+        )
+    }
+
+    fn set_long_date_format(fmt: &str) -> Result<(), DomainError> {
+        const ALLOWED: &[&str] = &[
+            "yyyy'年'M'月'd'日'",
+            "yyyy'年'M'月'd'日', dddd",
+            "dddd, MMMM d, yyyy",
+            "MMMM d, yyyy",
+        ];
+        if !ALLOWED.contains(&fmt) {
+            return Err(DomainError::ValidationFailed(format!(
+                "sLongDate preset not allowed: {fmt}"
+            )));
+        }
+        Self::write_hkcu_string(r"Control Panel\International", "sLongDate", fmt)?;
+        let got = Self::long_date_format();
+        if got != fmt {
+            return Err(DomainError::ProviderError(format!(
+                "sLongDate mismatch: want={fmt} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn desktop_show_icons() -> bool {
+        // Explorer\Advanced\HideIcons: 0 = show desktop icons (ON), 1 = hide (OFF).
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+            "HideIcons",
+            0,
+        ) == 0
+    }
+
+    fn set_desktop_show_icons(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+        Self::write_hkcu_dword(path, "HideIcons", if on { 0 } else { 1 })?;
+        let got = Self::desktop_show_icons();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "HideIcons mismatch: want_show={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
     fn live_captions_profanity_filter() -> bool {
         Self::read_hkcu_dword(r"Software\Microsoft\LiveCaptions\UI", "ProfanityFilterOn", 0) != 0
     }
@@ -3531,6 +3603,33 @@ impl SystemProvider for WindowsNativeProvider {
             }
             "system.remote_assistance" => SettingValue::Bool(Self::remote_assistance()),
             "network.proxy_bypass_local" => SettingValue::Bool(Self::proxy_bypass_local()),
+            "system.power_button_action" => SettingValue::String(
+                crate::windows_managed_ops::button_action_read("PBUTTONACTION", true),
+            ),
+            "system.power_button_action_battery" => SettingValue::String(
+                crate::windows_managed_ops::button_action_read("PBUTTONACTION", false),
+            ),
+            "system.sleep_button_action" => SettingValue::String(
+                crate::windows_managed_ops::button_action_read("SBUTTONACTION", true),
+            ),
+            "system.sleep_button_action_battery" => SettingValue::String(
+                crate::windows_managed_ops::button_action_read("SBUTTONACTION", false),
+            ),
+            "time.long_time_format" => SettingValue::String(Self::long_time_format()),
+            "time.long_date_format" => SettingValue::String(Self::long_date_format()),
+            "accessibility.sticky_keys_lock_twice" => {
+                SettingValue::Bool(crate::windows_accessibility::sticky_keys_lock_twice_on())
+            }
+            "accessibility.sticky_keys_turn_off_two_keys" => {
+                SettingValue::Bool(crate::windows_accessibility::sticky_keys_two_keys_off_on())
+            }
+            "accessibility.mouse_keys_ctrl_shift" => {
+                SettingValue::Bool(crate::windows_accessibility::mouse_keys_ctrl_shift_on())
+            }
+            "accessibility.mouse_keys_numlock_mode" => {
+                SettingValue::Bool(crate::windows_accessibility::mouse_keys_numlock_mode_on())
+            }
+            "personalization.desktop_show_icons" => SettingValue::Bool(Self::desktop_show_icons()),
             "accessibility.captions" => SettingValue::Bool(Self::read_hkcu_dword(
                 r"Software\Microsoft\Windows\CurrentVersion\Accessibility",
                 "CaptionsOn",
@@ -5663,6 +5762,39 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("network.proxy_bypass_local", SettingValue::Bool(on)) => {
                 Self::set_proxy_bypass_local(*on)?;
+            }
+            ("system.power_button_action", SettingValue::String(action)) => {
+                crate::windows_managed_ops::button_action_set("PBUTTONACTION", true, action)?;
+            }
+            ("system.power_button_action_battery", SettingValue::String(action)) => {
+                crate::windows_managed_ops::button_action_set("PBUTTONACTION", false, action)?;
+            }
+            ("system.sleep_button_action", SettingValue::String(action)) => {
+                crate::windows_managed_ops::button_action_set("SBUTTONACTION", true, action)?;
+            }
+            ("system.sleep_button_action_battery", SettingValue::String(action)) => {
+                crate::windows_managed_ops::button_action_set("SBUTTONACTION", false, action)?;
+            }
+            ("time.long_time_format", SettingValue::String(fmt)) => {
+                Self::set_long_time_format(fmt)?;
+            }
+            ("time.long_date_format", SettingValue::String(fmt)) => {
+                Self::set_long_date_format(fmt)?;
+            }
+            ("accessibility.sticky_keys_lock_twice", SettingValue::Bool(on)) => {
+                crate::windows_accessibility::set_sticky_keys_lock_twice(*on)?;
+            }
+            ("accessibility.sticky_keys_turn_off_two_keys", SettingValue::Bool(on)) => {
+                crate::windows_accessibility::set_sticky_keys_two_keys_off(*on)?;
+            }
+            ("accessibility.mouse_keys_ctrl_shift", SettingValue::Bool(on)) => {
+                crate::windows_accessibility::set_mouse_keys_ctrl_shift(*on)?;
+            }
+            ("accessibility.mouse_keys_numlock_mode", SettingValue::Bool(on)) => {
+                crate::windows_accessibility::set_mouse_keys_numlock_mode(*on)?;
+            }
+            ("personalization.desktop_show_icons", SettingValue::Bool(on)) => {
+                Self::set_desktop_show_icons(*on)?;
             }
             ("accessibility.captions", SettingValue::Bool(on)) => {
                 let path = r"Software\Microsoft\Windows\CurrentVersion\Accessibility";

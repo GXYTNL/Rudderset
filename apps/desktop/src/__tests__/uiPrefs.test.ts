@@ -7,7 +7,9 @@ import {
   isEntryRestorable,
   loadDensityMode,
   pickDefaultSplitCategory,
+  needsAdminPermission,
   saveDensityMode,
+  statusBadgeMeta,
   type StorageLike,
 } from "../uiPrefs";
 import type { CategorySummary, OperationHistoryEntry, SettingDetail } from "../types";
@@ -188,5 +190,21 @@ describe("operation history filtering", () => {
         (e) => e.id
       )
     ).toEqual(["4"]);
+  });
+});
+
+describe("search badge helpers", () => {
+  it("maps implementation statuses to distinct badge classes", () => {
+    expect(statusBadgeMeta("NATIVE").cls).toBe("badge-native");
+    expect(statusBadgeMeta("MANAGED").cls).toBe("badge-managed");
+    expect(statusBadgeMeta("URI").cls).toBe("badge-uri");
+    expect(statusBadgeMeta("APP_PREFERENCE").cls).toBe("badge-apppref");
+    expect(statusBadgeMeta("READ_ONLY").cls).toBe("badge-readonly");
+  });
+
+  it("identifies ADMIN permission scope accurately", () => {
+    expect(needsAdminPermission("ADMIN")).toBe(true);
+    expect(needsAdminPermission("USER")).toBe(false);
+    expect(needsAdminPermission("READ_ONLY")).toBe(false);
   });
 });

@@ -317,7 +317,11 @@ const FKF_HOTKEYACTIVE: u32 = 0x0000_0004;
 const FKF_CLICKON: u32 = 0x0000_0040;
 const SKF_HOTKEYACTIVE: u32 = 0x0000_0004;
 const SKF_AUDIBLEFEEDBACK: u32 = 0x0000_0040;
+const SKF_TRISTATE: u32 = 0x0000_0080;
+const SKF_TWOKEYSOFF: u32 = 0x0000_0100;
 const TKF_HOTKEYACTIVE: u32 = 0x0000_0004;
+const MKF_MODIFIERS: u32 = 0x0000_0040;
+const MKF_REPLACENUMBERS: u32 = 0x0000_0080;
 
 fn get_filter_keys() -> Result<FilterKeys, DomainError> {
     let mut fk = FilterKeys {
@@ -758,4 +762,76 @@ mod tests {
         let msg = "未知键盘辅助命令";
         assert!(msg.contains("未知"));
     }
+}
+
+pub fn sticky_keys_lock_twice_on() -> bool {
+    get_sticky_keys()
+        .map(|sk| flag_on(sk.dw_flags, SKF_TRISTATE))
+        .unwrap_or(false)
+}
+
+pub fn set_sticky_keys_lock_twice(on: bool) -> Result<(), DomainError> {
+    let mut sk = get_sticky_keys()?;
+    sk.dw_flags = set_flag(sk.dw_flags, SKF_TRISTATE, on);
+    set_sticky_keys_struct(&sk)?;
+    if sticky_keys_lock_twice_on() != on {
+        return Err(DomainError::ProviderError(
+            "粘滞键双击锁定写入后回读不一致".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub fn sticky_keys_two_keys_off_on() -> bool {
+    get_sticky_keys()
+        .map(|sk| flag_on(sk.dw_flags, SKF_TWOKEYSOFF))
+        .unwrap_or(false)
+}
+
+pub fn set_sticky_keys_two_keys_off(on: bool) -> Result<(), DomainError> {
+    let mut sk = get_sticky_keys()?;
+    sk.dw_flags = set_flag(sk.dw_flags, SKF_TWOKEYSOFF, on);
+    set_sticky_keys_struct(&sk)?;
+    if sticky_keys_two_keys_off_on() != on {
+        return Err(DomainError::ProviderError(
+            "粘滞键同时按两键关闭写入后回读不一致".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub fn mouse_keys_ctrl_shift_on() -> bool {
+    get_mouse_keys()
+        .map(|mk| flag_on(mk.dw_flags, MKF_MODIFIERS))
+        .unwrap_or(false)
+}
+
+pub fn set_mouse_keys_ctrl_shift(on: bool) -> Result<(), DomainError> {
+    let mut mk = get_mouse_keys()?;
+    mk.dw_flags = set_flag(mk.dw_flags, MKF_MODIFIERS, on);
+    set_mouse_keys_struct(&mk)?;
+    if mouse_keys_ctrl_shift_on() != on {
+        return Err(DomainError::ProviderError(
+            "鼠标键 Ctrl/Shift 变速写入后回读不一致".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub fn mouse_keys_numlock_mode_on() -> bool {
+    get_mouse_keys()
+        .map(|mk| flag_on(mk.dw_flags, MKF_REPLACENUMBERS))
+        .unwrap_or(false)
+}
+
+pub fn set_mouse_keys_numlock_mode(on: bool) -> Result<(), DomainError> {
+    let mut mk = get_mouse_keys()?;
+    mk.dw_flags = set_flag(mk.dw_flags, MKF_REPLACENUMBERS, on);
+    set_mouse_keys_struct(&mk)?;
+    if mouse_keys_numlock_mode_on() != on {
+        return Err(DomainError::ProviderError(
+            "鼠标键仅 NumLock 开启时使用写入后回读不一致".into(),
+        ));
+    }
+    Ok(())
 }

@@ -1,3 +1,25 @@
+## Unreleased — local upgrade (Search/CommandPalette UX + 11 Native settings -> Native 304, 2026-12-25 Asia/Shanghai)
+
+- **Search & CommandPalette UX (suggestions #60 / #61)**:
+  - `GlobalSearchView.tsx` & `CommandPalette.tsx`: distinct color-coded implementation status badges (`statusBadgeMeta`), explicit `需管理员` permission badge (`needsAdminPermission`), live current value + source hint + restart indicator, and compact-density row styling.
+  - `CommandPalette.tsx`: added `ArrowUp` / `ArrowDown` / `Enter` keyboard navigation for instant direct jump to settings.
+  - Added 2 Vitest unit tests in `apps/desktop/src/__tests__/uiPrefs.test.ts` (22 total).
+- **Catalog +11 Native** (total **392**): Native **304** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1** (chunked into `push_catalog_chunk_16`).
+  - `system.power_button_action` / `system.power_button_action_battery` — `powercfg SUB_BUTTONS PBUTTONACTION` (AC/DC 0–3), readback
+  - `system.sleep_button_action` / `system.sleep_button_action_battery` — `powercfg SUB_BUTTONS SBUTTONACTION` (AC/DC 0–3), readback
+  - `time.long_time_format` — `Control Panel\International\sTimeFormat`, readback
+  - `time.long_date_format` — `Control Panel\International\sLongDate`, readback
+  - `accessibility.sticky_keys_lock_twice` — `SPI_GET/SETSTICKYKEYS` `SKF_TRISTATE` (`0x80`), readback
+  - `accessibility.sticky_keys_turn_off_two_keys` — `SPI_GET/SETSTICKYKEYS` `SKF_TWOKEYSOFF` (`0x100`), readback
+  - `accessibility.mouse_keys_ctrl_shift` — `SPI_GET/SETMOUSEKEYS` `MKF_MODIFIERS` (`0x40`), readback
+  - `accessibility.mouse_keys_numlock_mode` — `SPI_GET/SETMOUSEKEYS` `MKF_REPLACENUMBERS` (`0x80`), readback
+  - `personalization.desktop_show_icons` — `Explorer\Advanced\HideIcons` (inverted), readback
+- Skipped (honesty): `personalization.explorer_double_click_open` (`Explorer\ShellState` is an undocumented binary struct; not edited blindly).
+- Remaining honest URI: `system.focus_assist`, `system.focus_session_duration`, `gaming.xbox_networking`.
+- Tests: `cargo test --workspace --offline` **70 passed, 0 warnings**; desktop `vitest` **22 passed**; `tsc --noEmit && vite build` clean.
+- Artifacts rebuilt: `portable-win/Rudderset.exe`, `WebView2Loader.dll`, `rudderset-server.exe`, NSIS `Rudderset-Setup-0.1.0.exe` (23:05 Asia/Shanghai).
+- Not pushed. Not run on real Windows. Never touches `SystemSettings.exe` / user PC.
+
 ## Unreleased — local upgrade (+8 Native settings + HomeDashboard recent history/counts + compact dashboard, 2026-12-25 Asia/Shanghai)
 
 - **Catalog +8 Native** (total **381**): Native **293** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1** (chunked into `push_catalog_chunk_15`).

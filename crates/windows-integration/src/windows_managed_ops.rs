@@ -3690,6 +3690,87 @@ pub fn lid_action_apply(action: &str) -> Result<String, DomainError> {
     Ok(format!("ok; {}", lid_action_summary()))
 }
 
+pub fn button_action_read(setting_alias: &str, ac: bool) -> String {
+    let out = match std::process::Command::new("powercfg")
+        .args(["/query", "SCHEME_CURRENT", "SUB_BUTTONS", setting_alias])
+        .output()
+    {
+        Ok(o) => o,
+        Err(_) => return "sleep".to_string(),
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut saw_target = false;
+    for line in text.lines() {
+        let lower = line.to_ascii_lowercase();
+        let is_ac = lower.contains("current ac power setting index")
+            || lower.contains("当前交流电源设置索引");
+        let is_dc = lower.contains("current dc power setting index")
+            || lower.contains("当前直流电源设置索引");
+        if (ac && is_ac) || (!ac && is_dc) {
+            if let Some(idx) = lower.find("0x") {
+                let hex: String = lower[idx + 2..]
+                    .chars()
+                    .take_while(|c| c.is_ascii_hexdigit())
+                    .collect();
+                if let Ok(v) = u32::from_str_radix(&hex, 16) {
+                    return lid_action_name(v).to_string();
+                }
+            }
+            saw_target = true;
+            continue;
+        }
+        if saw_target {
+            if let Some(idx) = lower.find("0x") {
+                let hex: String = lower[idx + 2..]
+                    .chars()
+                    .take_while(|c| c.is_ascii_hexdigit())
+                    .collect();
+                if let Ok(v) = u32::from_str_radix(&hex, 16) {
+                    return lid_action_name(v).to_string();
+                }
+            }
+        }
+    }
+    "sleep".to_string()
+}
+
+pub fn button_action_set(setting_alias: &str, ac: bool, action: &str) -> Result<(), DomainError> {
+    let code = lid_action_code(action).ok_or_else(|| {
+        DomainError::ValidationFailed(format!(
+            "未知电源按钮动作 '{action}'（支持: do_nothing / sleep / hibernate / shutdown）"
+        ))
+    })?;
+    let hex = format!("0x{code:x}");
+    let cmd_flag = if ac { "/setacvalueindex" } else { "/setdcvalueindex" };
+    let status = std::process::Command::new("powercfg")
+        .args([cmd_flag, "SCHEME_CURRENT", "SUB_BUTTONS", setting_alias, &hex])
+        .output()
+        .map_err(|e| DomainError::ProviderError(format!("启动 powercfg 失败: {e}")))?;
+    if !status.status.success() {
+        let err = String::from_utf8_lossy(&status.stderr).trim().to_string();
+        return Err(DomainError::ProviderError(format!(
+            "powercfg {cmd_flag} {setting_alias} 失败: {err}"
+        )));
+    }
+    let act = std::process::Command::new("powercfg")
+        .args(["/setactive", "SCHEME_CURRENT"])
+        .output()
+        .map_err(|e| DomainError::ProviderError(format!("powercfg setactive 失败: {e}")))?;
+    if !act.status.success() {
+        let err = String::from_utf8_lossy(&act.stderr).trim().to_string();
+        return Err(DomainError::ProviderError(format!(
+            "powercfg setactive 失败: {err}"
+        )));
+    }
+    let got = button_action_read(setting_alias, ac);
+    if got != action {
+        return Err(DomainError::ProviderError(format!(
+            "powercfg {setting_alias} (ac={ac}) 回读不匹配: want={action} got={got}"
+        )));
+    }
+    Ok(())
+}
+
 pub fn fast_startup_summary() -> String {
     use winreg::enums::*;
     use winreg::RegKey;

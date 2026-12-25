@@ -1,5 +1,7 @@
 import type {
   CategorySummary,
+  ImplementationStatus,
+  PermissionScope,
   OperationHistoryEntry,
   SettingCategory,
   SettingDetail,
@@ -106,4 +108,25 @@ export function filterOperationHistory(
       .toLowerCase();
     return hay.includes(q);
   });
+}
+
+export function statusBadgeMeta(status: ImplementationStatus): { label: string; cls: string } {
+  switch (status) {
+    case "NATIVE":
+      return { label: "NATIVE 原生", cls: "badge-native" };
+    case "MANAGED":
+      return { label: "MANAGED 受控", cls: "badge-managed" };
+    case "URI":
+      return { label: "URI 跳转", cls: "badge-uri" };
+    case "APP_PREFERENCE":
+      return { label: "APP 偏好", cls: "badge-apppref" };
+    case "READ_ONLY":
+      return { label: "READ ONLY 只读", cls: "badge-readonly" };
+    default:
+      return { label: status, cls: "badge-readonly" };
+  }
+}
+
+export function needsAdminPermission(scope: PermissionScope | string | undefined): boolean {
+  return scope === "ADMIN";
 }

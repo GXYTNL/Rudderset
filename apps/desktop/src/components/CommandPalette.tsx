@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { formatSettingValue, type SearchHit, type SettingCategory } from "../types";
+import { needsAdminPermission, statusBadgeMeta } from "../uiPrefs";
 import { IconSearch } from "./Icons";
 
 interface Props {
@@ -19,6 +20,7 @@ export const CommandPalette: React.FC<Props> = ({
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [elapsedUs, setElapsedUs] = useState<number>(0);
+  const [selectedIdx, setSelectedIdx] = useState(0);
 
   useEffect(() => {
     if (!open) return;
@@ -29,6 +31,7 @@ export const CommandPalette: React.FC<Props> = ({
         if (!cancelled) {
           setHits(res.hits);
           setElapsedUs(res.elapsed_us);
+          setSelectedIdx(0);
         }
       })
       .catch(() => {});
@@ -39,6 +42,24 @@ export const CommandPalette: React.FC<Props> = ({
 
   if (!open) return null;
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (hits.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setSelectedIdx((i) => (i + 1) % hits.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setSelectedIdx((i) => (i - 1 + hits.length) % hits.length);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const chosen = hits[selectedIdx] ?? hits[0];
+      if (chosen) {
+        onSelectSetting(chosen.item.category, chosen.item.id);
+        onClose();
+      }
+    }
+  };
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-panel" style={{ maxWidth: 680 }} onClick={(e) => e.stopPropagation()}>
@@ -48,9 +69,10 @@ export const CommandPalette: React.FC<Props> = ({
             autoFocus
             className="fluent-input"
             style={{ flex: 1, border: "none", background: "transparent", fontSize: 15, padding: 4 }}
-            placeholder="搜索任何设置：支持中文、英文、全拼、首字母（如 rwldq / yyssms / 屏幕太亮）..."
+            placeholder="搜索任何设置：支持中文、英文、全拼、首字母（↑↓ 选择，Enter 直达）..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={handleKeyDown}
           />
           <span className="kbd-chip">{(elapsedUs / 1000).toFixed(2)} ms</span>
           <button className="btn btn-ghost" onClick={onClose}>Esc</button>
@@ -67,38 +89,48 @@ export const CommandPalette: React.FC<Props> = ({
         )}
 
         <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 420, overflowY: "auto" }}>
-          {hits.map((hit) => (
-            <button
-              key={hit.item.id}
-              className="setting-card"
-              style={{ textAlign: "left", padding: "11px 14px", cursor: "pointer" }}
-              onClick={() => {
-                onSelectSetting(hit.item.category, hit.item.id);
-                onClose();
-              }}
-            >
-              <div style={{ flex: 1 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span style={{ fontWeight: 600, fontSize: 14 }}>{hit.item.title_zh}</span>
-                  <span className="badge badge-managed" style={{ fontSize: 10.5 }}>{hit.item.status}</span>
-                  <span className={`badge risk-${hit.item.risk_level.toLowerCase()}`} style={{ fontSize: 10.5 }}>
-                    {hit.item.risk_level}
-                  </span>
+          {hits.map((hit, idx) => {
+            const badge = statusBadgeMeta(hit.item.status);
+            const isAdmin = needsAdminPermission(hit.item.permission_scope);
+            return (
+              <button
+                key={hit.item.id}
+                className={"setting-card " + (idx === selectedIdx ? "command-hit-selected" : "")}
+                style={{ textAlign: "left", padding: "11px 14px", cursor: "pointer" }}
+                onMouseEnter={() => setSelectedIdx(idx)}
+                onClick={() => {
+                  onSelectSetting(hit.item.category, hit.item.id);
+                  onClose();
+                }}
+              >
+                <div style={{ flex: 1 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <span style={{ fontWeight: 600, fontSize: 14 }}>{hit.item.title_zh}</span>
+                    <span className={"badge " + badge.cls} style={{ fontSize: 10.5 }}>{badge.label}</span>
+                    <span className={"badge risk-" + hit.item.risk_level.toLowerCase()} style={{ fontSize: 10.5 }}>
+                      {hit.item.risk_level}
+                    </span>
+                    {isAdmin && (
+                      <span className="badge badge-admin" style={{ fontSize: 10.5 }}>
+                        需管理员
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 3 }}>
+                    {hit.item.description_zh}
+                  </div>
+                  <div className="search-hit-live">
+                    当前：{hit.current_value ? formatSettingValue(hit.current_value) : "—"}
+                    {hit.requires_restart ? " · 可能需重启" : ""}
+                    {hit.value_source_hint_zh ? " · " + hit.value_source_hint_zh : ""}
+                  </div>
                 </div>
-                <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 3 }}>
-                  {hit.item.description_zh}
-                </div>
-                <div style={{ fontSize: 12, color: "var(--accent)", marginTop: 4, fontWeight: 600 }}>
-                  当前：{hit.current_value ? formatSettingValue(hit.current_value) : "—"}
-                  {hit.requires_restart ? " · 可能需重启" : ""}
-                  {hit.value_source_hint_zh ? ` · ${hit.value_source_hint_zh}` : ""}
-                </div>
-              </div>
-              <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-                {hit.item.subcategory_zh} →
-              </span>
-            </button>
-          ))}
+                <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+                  {hit.item.subcategory_zh} →
+                </span>
+              </button>
+            );
+          })}
           {hits.length === 0 && (
             <div style={{ textAlign: "center", padding: 28, color: "var(--text-muted)", fontSize: 13 }}>
               未找到匹配设置项，可尝试切换至「高级模式」或使用中文/拼音首字母搜索。

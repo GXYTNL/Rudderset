@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api/client";
-import { formatSettingValue, type ImplementationStatus,
+import {
+  formatSettingValue,
+  type ImplementationStatus,
   RiskLevel,
   SearchHit,
-  SettingCategory, } from "../types";
+  SettingCategory,
+} from "../types";
+import { needsAdminPermission, statusBadgeMeta } from "../uiPrefs";
 
 interface Props {
   searchHistory: string[];
@@ -78,7 +82,17 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateSet
         </div>
 
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
-          {["深色模式", "一键替代", "合盖不休眠", "改 DNS", "永久暂停更新", "rwldq", "屏幕太亮了想护眼", "游戏模式", ...searchHistory]
+          {[
+            "深色模式",
+            "一键替代",
+            "合盖不休眠",
+            "改 DNS",
+            "永久暂停更新",
+            "rwldq",
+            "屏幕太亮了想护眼",
+            "游戏模式",
+            ...searchHistory,
+          ]
             .filter((v, i, arr) => arr.indexOf(v) === i)
             .slice(0, 8)
             .map((chip) => (
@@ -94,33 +108,42 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateSet
         </div>
       </div>
 
-      <div className="settings-list">
-        {hits.map((hit) => (
-          <div key={hit.item.id} className="setting-card">
-            <div className="setting-info">
-              <div className="setting-title-row">
-                <span className="setting-title">{hit.item.title_zh}</span>
-                <span className="badge badge-managed">{hit.item.status}</span>
-                <span className={`badge risk-${hit.item.risk_level.toLowerCase()}`}>{hit.item.risk_level}</span>
-                <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                  匹配：{hit.matched_by.join(", ")} (score {hit.score})
-                </span>
+      <div className="settings-list search-results-list">
+        {hits.map((hit) => {
+          const badge = statusBadgeMeta(hit.item.status);
+          const isAdmin = needsAdminPermission(hit.item.permission_scope);
+          return (
+            <div key={hit.item.id} className="setting-card search-hit-card">
+              <div className="setting-info">
+                <div className="setting-title-row">
+                  <span className="setting-title">{hit.item.title_zh}</span>
+                  <span className={"badge " + badge.cls}>{badge.label}</span>
+                  <span className={"badge risk-" + hit.item.risk_level.toLowerCase()}>
+                    {hit.item.risk_level}
+                  </span>
+                  {isAdmin && <span className="badge badge-admin">需管理员</span>}
+                  {hit.requires_restart && <span className="tag warn">可能需重启</span>}
+                  <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                    {hit.item.subcategory_zh} · 匹配：{hit.matched_by.join(", ")} (score {hit.score})
+                  </span>
+                </div>
+                <div className="setting-desc">
+                  {hit.item.description_zh}
+                  <div className="search-hit-live">
+                    当前：{hit.current_value ? formatSettingValue(hit.current_value) : "—"}
+                    {hit.value_source_hint_zh ? " · " + hit.value_source_hint_zh : ""}
+                  </div>
+                </div>
               </div>
-              <div className="setting-desc">{hit.item.description_zh}
-                  {hit.current_value ? (
-                    <div style={{ marginTop: 4, color: "var(--accent)", fontWeight: 600 }}>
-                      当前：{formatSettingValue(hit.current_value)}
-                    </div>
-                  ) : null}</div>
+              <button
+                className="btn btn-primary"
+                onClick={() => onNavigateSetting(hit.item.category, hit.item.id)}
+              >
+                前往配置 →
+              </button>
             </div>
-            <button
-              className="btn btn-primary"
-              onClick={() => onNavigateSetting(hit.item.category, hit.item.id)}
-            >
-              前往配置 →
-            </button>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

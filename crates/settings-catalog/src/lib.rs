@@ -221,6 +221,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
     push_catalog_chunk_13(&mut items);
     push_catalog_chunk_14(&mut items);
     push_catalog_chunk_15(&mut items);
+    push_catalog_chunk_16(&mut items);
     items
 }
 
@@ -7651,6 +7652,242 @@ fn push_catalog_chunk_15(items: &mut Vec<SettingItem>) {
     ]);
 }
 
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_16(items: &mut Vec<SettingItem>) {
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
+    use RiskLevel::*;
+    use SettingCategory::*;
+    let power_btn_opts = || {
+        vec![
+            opt("do_nothing", "不采取任何操作", "Do nothing"),
+            opt("sleep", "睡眠", "Sleep"),
+            opt("hibernate", "休眠", "Hibernate"),
+            opt("shutdown", "关机", "Shut down"),
+        ]
+    };
+    items.extend([
+        ItemBuilder::new(
+            "system.power_button_action",
+            "接通电源时按电源按钮的操作",
+            "Power button action (plugged in)",
+            "接通交流电源时按下机身电源键的动作（powercfg SUB_BUTTONS PBUTTONACTION AC）",
+            System, "电源和电池", "Power & battery",
+        )
+        .pinyin("jietong dianyuan an dianyuan anniu", "dyan")
+        .aliases(&["电源按钮", "PBUTTONACTION", "power button action", "电源键"])
+        .tags(&["system", "power"])
+        .uri("ms-settings:powersleep")
+        .status(Native).risk(Medium).perm(User).recoverable(true)
+        .control(SettingControl::Select { options: power_btn_opts() }, SettingValue::String("shutdown".into()))
+        .hint(r"powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION")
+        .note("Native：通过 powercfg 写入交流电源下 PBUTTONACTION（0/1/2/3）并激活当前方案后回读。")
+        .source_hint("powercfg PBUTTONACTION AC")
+        .build(),
+
+        ItemBuilder::new(
+            "system.power_button_action_battery",
+            "使用电池时按电源按钮的操作",
+            "Power button action (on battery)",
+            "使用电池时按下机身电源键的动作（powercfg SUB_BUTTONS PBUTTONACTION DC）",
+            System, "电源和电池", "Power & battery",
+        )
+        .pinyin("shiyong dianchi an dianyuan anniu", "dcdyan")
+        .aliases(&["电池电源按钮", "PBUTTONACTION DC", "power button battery"])
+        .tags(&["system", "power"])
+        .uri("ms-settings:powersleep")
+        .status(Native).risk(Medium).perm(User).recoverable(true)
+        .control(SettingControl::Select { options: power_btn_opts() }, SettingValue::String("sleep".into()))
+        .hint(r"powercfg /setdcvalueindex SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION")
+        .note("Native：通过 powercfg 写入电池模式下 PBUTTONACTION（0/1/2/3）并激活当前方案后回读。")
+        .source_hint("powercfg PBUTTONACTION DC")
+        .build(),
+
+        ItemBuilder::new(
+            "system.sleep_button_action",
+            "接通电源时按睡眠按钮的操作",
+            "Sleep button action (plugged in)",
+            "接通交流电源时按下睡眠键的动作（powercfg SUB_BUTTONS SBUTTONACTION AC）",
+            System, "电源和电池", "Power & battery",
+        )
+        .pinyin("jietong dianyuan an shuimian anniu", "sman")
+        .aliases(&["睡眠按钮", "SBUTTONACTION", "sleep button action"])
+        .tags(&["system", "power"])
+        .uri("ms-settings:powersleep")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select { options: power_btn_opts() }, SettingValue::String("sleep".into()))
+        .hint(r"powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS SBUTTONACTION")
+        .note("Native：通过 powercfg 写入交流电源下 SBUTTONACTION（0/1/2/3）并激活当前方案后回读。")
+        .source_hint("powercfg SBUTTONACTION AC")
+        .build(),
+
+        ItemBuilder::new(
+            "system.sleep_button_action_battery",
+            "使用电池时按睡眠按钮的操作",
+            "Sleep button action (on battery)",
+            "使用电池时按下睡眠键的动作（powercfg SUB_BUTTONS SBUTTONACTION DC）",
+            System, "电源和电池", "Power & battery",
+        )
+        .pinyin("shiyong dianchi an shuimian anniu", "dcsman")
+        .aliases(&["电池睡眠按钮", "SBUTTONACTION DC", "sleep button battery"])
+        .tags(&["system", "power"])
+        .uri("ms-settings:powersleep")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select { options: power_btn_opts() }, SettingValue::String("sleep".into()))
+        .hint(r"powercfg /setdcvalueindex SCHEME_CURRENT SUB_BUTTONS SBUTTONACTION")
+        .note("Native：通过 powercfg 写入电池模式下 SBUTTONACTION（0/1/2/3）并激活当前方案后回读。")
+        .source_hint("powercfg SBUTTONACTION DC")
+        .build(),
+
+        ItemBuilder::new(
+            "time.long_time_format",
+            "长时间格式",
+            "Long time format",
+            "设置含秒数的长时间格式（Control Panel\\International\\sTimeFormat）",
+            TimeAndLanguage, "语言和区域", "Language & region",
+        )
+        .pinyin("chang shijian geshi", "csjgs")
+        .aliases(&["长时间", "sTimeFormat", "long time format"])
+        .tags(&["time", "region"])
+        .uri("ms-settings:regionformatting")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("HH:mm:ss", "HH:mm:ss（24 小时补零）", "HH:mm:ss (24-hour)"),
+                    opt("H:mm:ss", "H:mm:ss（24 小时）", "H:mm:ss (24-hour)"),
+                    opt("h:mm:ss tt", "h:mm:ss tt（12 小时）", "h:mm:ss tt (12-hour)"),
+                    opt("hh:mm:ss tt", "hh:mm:ss tt（12 小时补零）", "hh:mm:ss tt (12-hour)"),
+                ],
+            },
+            SettingValue::String("HH:mm:ss".into()),
+        )
+        .hint(r"HKCU\Control Panel\International\sTimeFormat")
+        .note("Native：写入 sTimeFormat 并回读。")
+        .source_hint(r"International\sTimeFormat")
+        .build(),
+
+        ItemBuilder::new(
+            "time.long_date_format",
+            "长日期格式",
+            "Long date format",
+            "设置完整长日期显示格式（Control Panel\\International\\sLongDate）",
+            TimeAndLanguage, "语言和区域", "Language & region",
+        )
+        .pinyin("chang riqi geshi", "crqgs")
+        .aliases(&["长日期", "sLongDate", "long date format"])
+        .tags(&["time", "region"])
+        .uri("ms-settings:regionformatting")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("yyyy'年'M'月'd'日'", "yyyy年M月d日", "yyyy'年'M'月'd'日'"),
+                    opt("yyyy'年'M'月'd'日', dddd", "yyyy年M月d日, 星期", "yyyy'年'M'月'd'日', dddd"),
+                    opt("dddd, MMMM d, yyyy", "dddd, MMMM d, yyyy", "dddd, MMMM d, yyyy"),
+                    opt("MMMM d, yyyy", "MMMM d, yyyy", "MMMM d, yyyy"),
+                ],
+            },
+            SettingValue::String("yyyy'年'M'月'd'日'".into()),
+        )
+        .hint(r"HKCU\Control Panel\International\sLongDate")
+        .note("Native：写入 sLongDate 并回读。")
+        .source_hint(r"International\sLongDate")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.sticky_keys_lock_twice",
+            "按两次修改键以锁定（粘滞键）",
+            "Lock modifier keys when pressed twice in a row",
+            "连按两次 Ctrl/Alt/Shift/Win 锁定修改键（SPI_SETSTICKYKEYS SKF_TRISTATE）",
+            Accessibility, "键盘", "Keyboard",
+        )
+        .pinyin("zhanzhijian an liangci suoding", "zzjsd")
+        .aliases(&["粘滞键锁定", "SKF_TRISTATE", "sticky keys lock twice"])
+        .tags(&["accessibility", "keyboard"])
+        .uri("ms-settings:easeofaccess-keyboard")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint("SystemParametersInfoW(SPI_GET/SETSTICKYKEYS SKF_TRISTATE 0x80)")
+        .note("Native：通过 SPI_SETSTICKYKEYS 读写 SKF_TRISTATE 位并回读。")
+        .source_hint("SPI STICKYKEYS SKF_TRISTATE")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.sticky_keys_turn_off_two_keys",
+            "同时按两个键时关闭粘滞键",
+            "Turn off Sticky keys when two keys are pressed at once",
+            "同时按下修改键和另一键时自动关闭粘滞键（SPI_SETSTICKYKEYS SKF_TWOKEYSOFF）",
+            Accessibility, "键盘", "Keyboard",
+        )
+        .pinyin("tongshi an liangge jian guanbi zhanzhijian", "zzjgb")
+        .aliases(&["两键关闭粘滞键", "SKF_TWOKEYSOFF", "sticky keys two keys off"])
+        .tags(&["accessibility", "keyboard"])
+        .uri("ms-settings:easeofaccess-keyboard")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint("SystemParametersInfoW(SPI_GET/SETSTICKYKEYS SKF_TWOKEYSOFF 0x100)")
+        .note("Native：通过 SPI_SETSTICKYKEYS 读写 SKF_TWOKEYSOFF 位并回读。")
+        .source_hint("SPI STICKYKEYS SKF_TWOKEYSOFF")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.mouse_keys_ctrl_shift",
+            "按住 Ctrl 加速、Shift 减速（鼠标键）",
+            "Hold Ctrl to speed up and Shift to slow down (Mouse keys)",
+            "使用数字小键盘移动指针时支持 Ctrl 加速与 Shift 减速（SPI_SETMOUSEKEYS MKF_MODIFIERS）",
+            Accessibility, "鼠标", "Mouse",
+        )
+        .pinyin("shubiaojian ctrl jiasu shift jiansu", "sbjjs")
+        .aliases(&["鼠标键变速", "MKF_MODIFIERS", "mouse keys ctrl shift"])
+        .tags(&["accessibility", "mouse"])
+        .uri("ms-settings:easeofaccess-mouse")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint("SystemParametersInfoW(SPI_GET/SETMOUSEKEYS MKF_MODIFIERS 0x40)")
+        .note("Native：通过 SPI_SETMOUSEKEYS 读写 MKF_MODIFIERS 位并回读。")
+        .source_hint("SPI MOUSEKEYS MKF_MODIFIERS")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.mouse_keys_numlock_mode",
+            "仅在 Num Lock 打开时使用鼠标键",
+            "Only use Mouse keys when Num Lock is on",
+            "控制鼠标键是否仅在 Num Lock 开启时生效（SPI_SETMOUSEKEYS MKF_REPLACENUMBERS）",
+            Accessibility, "鼠标", "Mouse",
+        )
+        .pinyin("num lock dakai shiyong shubiaojian", "sbjnl")
+        .aliases(&["鼠标键 NumLock", "MKF_REPLACENUMBERS", "mouse keys numlock"])
+        .tags(&["accessibility", "mouse"])
+        .uri("ms-settings:easeofaccess-mouse")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint("SystemParametersInfoW(SPI_GET/SETMOUSEKEYS MKF_REPLACENUMBERS 0x80)")
+        .note("Native：通过 SPI_SETMOUSEKEYS 读写 MKF_REPLACENUMBERS 位并回读。")
+        .source_hint("SPI MOUSEKEYS MKF_REPLACENUMBERS")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.desktop_show_icons",
+            "显示桌面图标",
+            "Show desktop icons",
+            "显示或隐藏整个桌面上的图标（Explorer\\Advanced\\HideIcons，0=显示/1=隐藏）",
+            Personalization, "主题 / 桌面", "Themes / Desktop",
+        )
+        .pinyin("xianshi zhuomian tubiao yincang", "xszmtb")
+        .aliases(&["隐藏桌面图标", "HideIcons", "show desktop icons"])
+        .tags(&["personalization", "desktop"])
+        .uri("ms-settings:personalization")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\HideIcons")
+        .note("Native：写入 HideIcons（0=显示/1=隐藏）并回读为开关语义。即时刷新可能需重启资源管理器或右键刷新桌面。")
+        .source_hint(r"Explorer\Advanced\HideIcons")
+        .build(),
+    ]);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -8122,6 +8359,17 @@ mod tests {
             "accessibility.magnifier_increment",
             "system.remote_assistance",
             "network.proxy_bypass_local",
+            "system.power_button_action",
+            "system.power_button_action_battery",
+            "system.sleep_button_action",
+            "system.sleep_button_action_battery",
+            "time.long_time_format",
+            "time.long_date_format",
+            "accessibility.sticky_keys_lock_twice",
+            "accessibility.sticky_keys_turn_off_two_keys",
+            "accessibility.mouse_keys_ctrl_shift",
+            "accessibility.mouse_keys_numlock_mode",
+            "personalization.desktop_show_icons",
         ] {
 
             let item = catalog.get(id).expect(id);
