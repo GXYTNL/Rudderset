@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo, useState } from "react";
 import type { OperationHistoryEntry, SettingValue } from "../types";
 
 function fmtValue(v: SettingValue): string {
@@ -27,6 +27,21 @@ interface Props {
 }
 
 export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) => {
+  const [query, setQuery] = useState("");
+  const [onlyRestorable, setOnlyRestorable] = useState(false);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return entries.filter((e) => {
+      if (onlyRestorable && e.restore_available === false) return false;
+      if (!q) return true;
+      const hay = [e.title_zh, e.setting_id, e.details_zh, fmtValue(e.previous_value), fmtValue(e.new_value)]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [entries, query, onlyRestorable]);
+
   return (
     <div className="page-stack">
       <div className="page-header">
@@ -38,11 +53,34 @@ export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) =>
         </div>
       </div>
 
+      <div className="history-toolbar">
+        <input
+          className="fluent-input"
+          style={{ flex: "1 1 240px" }}
+          placeholder="按名称、设置 ID 或变更内容筛选…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <label className="history-filter-toggle">
+          <input
+            type="checkbox"
+            checked={onlyRestorable}
+            onChange={(e) => setOnlyRestorable(e.target.checked)}
+          />
+          仅显示可恢复
+        </label>
+        <span className="kbd-chip">
+          {filtered.length}/{entries.length}
+        </span>
+      </div>
+
       {entries.length === 0 ? (
         <div className="empty-state">还没有可恢复的操作记录。修改任意设置后会出现在这里。</div>
+      ) : filtered.length === 0 ? (
+        <div className="empty-state">没有符合筛选条件的记录。</div>
       ) : (
         <div className="history-list">
-          {entries.map((e) => (
+          {filtered.map((e) => (
             <div className="history-card" key={e.id}>
               <div className="history-card-main">
                 <div className="history-title">{e.title_zh}</div>

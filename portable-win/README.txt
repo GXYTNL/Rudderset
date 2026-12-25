@@ -16,3 +16,5 @@ Rudderset portable Windows builds (cross-compiled on Linux)
   Built with makensis on Linux; not the full Tauri/WiX MSI pipeline.
 
 Run Rudderset.exe on Windows 11 x64. WebView2 runtime is required (usually preinstalled on Win11).
+
+Rebuilt 2026-12-25 evening (local upgrade; not pushed).

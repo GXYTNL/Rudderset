@@ -91,6 +91,7 @@ pub fn is_command_setting(setting_id: &str) -> bool {
             | "accessibility.eye_control"
             | "system.computer_name"
             | "apps.app_execution_aliases"
+            | "apps.windows_features"
     )
 }
 

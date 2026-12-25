@@ -76,7 +76,7 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateCat
         </div>
 
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
-          {["深色模式", "一键替代", "rwldq", "屏幕太亮了想护眼", "clipbord", "游戏模式", ...searchHistory]
+          {["深色模式", "一键替代", "合盖不休眠", "改 DNS", "永久暂停更新", "rwldq", "屏幕太亮了想护眼", "游戏模式", ...searchHistory]
             .filter((v, i, arr) => arr.indexOf(v) === i)
             .slice(0, 8)
             .map((chip) => (

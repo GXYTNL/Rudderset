@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — local upgrade (2026-12-25 evening, continued)
+
+- Bound previously unbound Native/Managed items with verifiable APIs: power plan / custom plan (`powercfg`), screen & sleep AC timeouts, lid close action, fast startup (`HiberbootEnabled`), master volume alias (`system.sound_output_volume` via WinMM), Windows Update active hours, Windows optional features list/enable/disable (DISM/PowerShell).
+- Airplane mode: read `SystemRadioState`; write honestly refused until Radio Management COM (no fake success).
+- Night light: demoted Native → honest URI (CloudStore blob not verifiable across builds). Catalog now **203**: Native 120 / Managed 58 / ReadOnly 20 / Uri 4 / Unsupported 1.
+- Startup apps card + local-account emphasis preference wired (redirect / NewSettings preference, not MSA wizard).
+- History UI: search filter + "仅显示可恢复". Search chips: 合盖不休眠 / 改 DNS / 永久暂停更新.
+- Takeover check: Win+I / protocol / shortcuts still HKCU `Software\NewSettings` + `rudderset://` only; `system_settings_intact=true`; never touches SystemSettings.exe.
+- Artifacts rebuilt: `portable-win/Rudderset.exe`, `WebView2Loader.dll`, `rudderset-server.exe`, NSIS `Rudderset-Setup-0.1.0.exe`.
+- Not pushed. Not run on real Windows. Remaining URI: night light, focus assist, focus sessions, Xbox networking.
+
+
 ## Unreleased — local upgrade (2026-12-25 evening)
 
 - Catalog coverage: added app execution aliases (Managed list), linked devices (ReadOnly), presence sensing (Native Allow/Deny), accessibility keyboard page note (ReadOnly). Total **203** items.

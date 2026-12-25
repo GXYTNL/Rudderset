@@ -2632,3 +2632,473 @@ pub fn linked_devices_summary() -> String {
         phone
     )
 }
+
+
+/// Map Rudderset power plan ids to powercfg scheme aliases.
+fn power_scheme_alias(id: &str) -> Option<&'static str> {
+    match id.trim().to_ascii_lowercase().as_str() {
+        "power_saver" | "powersaver" | "saver" | "SCHEME_MIN" => Some("SCHEME_MIN"),
+        "balanced" | "SCHEME_BALANCED" => Some("SCHEME_BALANCED"),
+        "high_performance" | "high" | "performance" | "SCHEME_MAX" => Some("SCHEME_MAX"),
+        _ => None,
+    }
+}
+
+fn power_scheme_from_output(text: &str) -> String {
+    let lower = text.to_ascii_lowercase();
+    if lower.contains("power saver") || lower.contains("节能") || lower.contains("scheme_min") {
+        "power_saver".into()
+    } else if lower.contains("high performance")
+        || lower.contains("高性能")
+        || lower.contains("scheme_max")
+        || lower.contains("ultimate")
+    {
+        "high_performance".into()
+    } else {
+        "balanced".into()
+    }
+}
+
+pub fn power_plan_summary() -> String {
+    match std::process::Command::new("powercfg")
+        .args(["/getactivescheme"])
+        .output()
+    {
+        Ok(o) => {
+            let text = String::from_utf8_lossy(&o.stdout);
+            let id = power_scheme_from_output(&text);
+            let line = text.lines().next().unwrap_or("").trim();
+            format!("power_plan: active={id} ; raw={line}")
+        }
+        Err(e) => format!("power_plan: unavailable ({e})"),
+    }
+}
+
+pub fn power_plan_apply(plan: &str) -> Result<String, DomainError> {
+    let alias = power_scheme_alias(plan).ok_or_else(|| {
+        DomainError::ValidationFailed(format!(
+            "未知电源计划 '{plan}'（支持: power_saver / balanced / high_performance）"
+        ))
+    })?;
+    let status = std::process::Command::new("powercfg")
+        .args(["/setactive", alias])
+        .output()
+        .map_err(|e| DomainError::ProviderError(format!("启动 powercfg 失败: {e}")))?;
+    if !status.status.success() {
+        let err = String::from_utf8_lossy(&status.stderr).trim().to_string();
+        let out = String::from_utf8_lossy(&status.stdout).trim().to_string();
+        let detail = if !err.is_empty() { err } else { out };
+        return Err(DomainError::ProviderError(format!(
+            "powercfg /setactive {alias} 失败: {detail}"
+        )));
+    }
+    let after = power_plan_summary();
+    let expect = power_scheme_alias(plan).unwrap();
+    let got = power_scheme_from_output(&after);
+    // Alias names differ from our ids; verify via mapping.
+    let got_alias = power_scheme_alias(&got).unwrap_or("");
+    if got_alias != expect {
+        // Some OEM schemes won't map to the three aliases; still report truthfully.
+        return Ok(format!(
+            "ok; requested={plan}; note=active_scheme_may_be_oem; {after}"
+        ));
+    }
+    Ok(format!("ok; {after}"))
+}
+
+fn parse_powercfg_ac_minutes(output: &str) -> Option<u32> {
+    // Look for AC power setting index lines like "0x0000000a" after Current AC Power Setting Index
+    let mut saw_ac = false;
+    for line in output.lines() {
+        let l = line.trim();
+        let lower = l.to_ascii_lowercase();
+        if lower.contains("current ac power setting index")
+            || lower.contains("当前交流电源设置索引")
+        {
+            saw_ac = true;
+            continue;
+        }
+        if saw_ac {
+            if let Some(idx) = lower.find("0x") {
+                let hex = &lower[idx + 2..];
+                let hex = hex
+                    .chars()
+                    .take_while(|c| c.is_ascii_hexdigit())
+                    .collect::<String>();
+                if let Ok(v) = u32::from_str_radix(&hex, 16) {
+                    // powercfg VIDEOIDLE/STANDBYIDLE store seconds
+                    return Some(v / 60);
+                }
+            }
+            if lower.contains("current dc") || lower.contains("电源设置索引") && !lower.contains("ac")
+            {
+                break;
+            }
+        }
+    }
+    None
+}
+
+pub fn power_timeout_summary(kind: &str) -> String {
+    let (subgroup, setting) = match kind {
+        "monitor" | "screen" => ("SUB_VIDEO", "VIDEOIDLE"),
+        "sleep" | "standby" => ("SUB_SLEEP", "STANDBYIDLE"),
+        _ => return format!("power_timeout: unknown_kind={kind}"),
+    };
+    match std::process::Command::new("powercfg")
+        .args(["/query", "SCHEME_CURRENT", subgroup, setting])
+        .output()
+    {
+        Ok(o) => {
+            let text = String::from_utf8_lossy(&o.stdout);
+            let mins = parse_powercfg_ac_minutes(&text).unwrap_or(u32::MAX);
+            if mins == u32::MAX {
+                format!("power_timeout: kind={kind} ac_minutes=(unparsed)")
+            } else {
+                format!("power_timeout: kind={kind} ac_minutes={mins}")
+            }
+        }
+        Err(e) => format!("power_timeout: kind={kind} unavailable ({e})"),
+    }
+}
+
+pub fn power_timeout_apply(kind: &str, minutes: &str) -> Result<String, DomainError> {
+    let mins: u32 = minutes.trim().parse().map_err(|_| {
+        DomainError::ValidationFailed(format!("超时分钟数无效: '{minutes}'"))
+    })?;
+    let flag = match kind {
+        "monitor" | "screen" => "/change monitor-timeout-ac",
+        "sleep" | "standby" => "/change standby-timeout-ac",
+        _ => {
+            return Err(DomainError::ValidationFailed(format!(
+                "未知超时类型 '{kind}'"
+            )));
+        }
+    };
+    // powercfg /change takes two args after /change
+    let (change_key, _) = match kind {
+        "monitor" | "screen" => ("monitor-timeout-ac", "monitor"),
+        _ => ("standby-timeout-ac", "sleep"),
+    };
+    let status = std::process::Command::new("powercfg")
+        .args(["/change", change_key, &mins.to_string()])
+        .output()
+        .map_err(|e| DomainError::ProviderError(format!("启动 powercfg 失败: {e}")))?;
+    if !status.status.success() {
+        let err = String::from_utf8_lossy(&status.stderr).trim().to_string();
+        return Err(DomainError::ProviderError(format!(
+            "powercfg /change {change_key} 失败: {err}"
+        )));
+    }
+    let _ = flag; // silence
+    Ok(format!(
+        "ok; set {change_key}={mins}; {}",
+        power_timeout_summary(kind)
+    ))
+}
+
+fn lid_action_code(name: &str) -> Option<u32> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "do_nothing" | "none" | "0" => Some(0),
+        "sleep" | "1" => Some(1),
+        "hibernate" | "2" => Some(2),
+        "shutdown" | "3" => Some(3),
+        _ => None,
+    }
+}
+
+fn lid_action_name(code: u32) -> &'static str {
+    match code {
+        0 => "do_nothing",
+        1 => "sleep",
+        2 => "hibernate",
+        3 => "shutdown",
+        _ => "unknown",
+    }
+}
+
+pub fn lid_action_summary() -> String {
+    match std::process::Command::new("powercfg")
+        .args(["/query", "SCHEME_CURRENT", "SUB_BUTTONS", "LIDACTION"])
+        .output()
+    {
+        Ok(o) => {
+            let text = String::from_utf8_lossy(&o.stdout);
+            // AC index is seconds? For LIDACTION it's the action code directly in 0x
+            let mut code = 1u32;
+            let mut saw_ac = false;
+            for line in text.lines() {
+                let lower = line.to_ascii_lowercase();
+                if lower.contains("current ac power setting index")
+                    || lower.contains("当前交流电源设置索引")
+                {
+                    saw_ac = true;
+                    continue;
+                }
+                if saw_ac {
+                    if let Some(idx) = lower.find("0x") {
+                        let hex = lower[idx + 2..]
+                            .chars()
+                            .take_while(|c| c.is_ascii_hexdigit())
+                            .collect::<String>();
+                        if let Ok(v) = u32::from_str_radix(&hex, 16) {
+                            code = v;
+                            break;
+                        }
+                    }
+                }
+            }
+            format!("lid_action: ac={} ({})", lid_action_name(code), code)
+        }
+        Err(e) => format!("lid_action: unavailable ({e})"),
+    }
+}
+
+pub fn lid_action_apply(action: &str) -> Result<String, DomainError> {
+    let code = lid_action_code(action).ok_or_else(|| {
+        DomainError::ValidationFailed(format!(
+            "未知合盖动作 '{action}'（支持: sleep / hibernate / shutdown / do_nothing）"
+        ))
+    })?;
+    let hex = format!("0x{code:x}");
+    for (acdc, args_extra) in [("ac", "setacvalueindex"), ("dc", "setdcvalueindex")] {
+        let status = std::process::Command::new("powercfg")
+            .args([
+                &format!("/{args_extra}"),
+                "SCHEME_CURRENT",
+                "SUB_BUTTONS",
+                "LIDACTION",
+                &hex,
+            ])
+            .output()
+            .map_err(|e| DomainError::ProviderError(format!("启动 powercfg 失败: {e}")))?;
+        if !status.status.success() {
+            let err = String::from_utf8_lossy(&status.stderr).trim().to_string();
+            return Err(DomainError::ProviderError(format!(
+                "powercfg {args_extra} LIDACTION ({acdc}) 失败: {err}"
+            )));
+        }
+    }
+    let status = std::process::Command::new("powercfg")
+        .args(["/setactive", "SCHEME_CURRENT"])
+        .output()
+        .map_err(|e| DomainError::ProviderError(format!("powercfg setactive 失败: {e}")))?;
+    if !status.status.success() {
+        let err = String::from_utf8_lossy(&status.stderr).trim().to_string();
+        return Err(DomainError::ProviderError(format!(
+            "应用合盖动作后 setactive 失败: {err}"
+        )));
+    }
+    Ok(format!("ok; {}", lid_action_summary()))
+}
+
+pub fn fast_startup_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let path = r"SYSTEM\CurrentControlSet\Control\Session Manager\Power";
+    let v = hklm
+        .open_subkey(path)
+        .ok()
+        .and_then(|k| k.get_value::<u32, _>("HiberbootEnabled").ok());
+    match v {
+        Some(1) => "fast_startup: enabled=1".into(),
+        Some(0) => "fast_startup: enabled=0".into(),
+        Some(other) => format!("fast_startup: enabled={other}"),
+        None => "fast_startup: enabled=(absent)".into(),
+    }
+}
+
+pub fn fast_startup_apply(on: bool) -> Result<String, DomainError> {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let path = r"SYSTEM\CurrentControlSet\Control\Session Manager\Power";
+    let (key, _) = hklm
+        .create_subkey(path)
+        .map_err(|e| DomainError::ProviderError(format!("打开快速启动注册表失败: {e}")))?;
+    let v = if on { 1u32 } else { 0u32 };
+    key.set_value("HiberbootEnabled", &v)
+        .map_err(|e| DomainError::ProviderError(format!("写入 HiberbootEnabled 失败: {e}")))?;
+    let after = key.get_value::<u32, _>("HiberbootEnabled").unwrap_or(u32::MAX);
+    if after != v {
+        return Err(DomainError::ProviderError(
+            "已写入快速启动，但读回值不匹配（可能需要管理员权限）".into(),
+        ));
+    }
+    Ok(format!("ok; {}", fast_startup_summary()))
+}
+
+pub fn airplane_mode_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let path = r"SYSTEM\CurrentControlSet\Control\RadioManagement\SystemRadioState";
+    // Value itself is the key default? On Win10/11 SystemRadioState is a key with default dword, or a dword value.
+    // Common layout: key SystemRadioState default = 0/1, or value under RadioManagement.
+    let state = hklm
+        .open_subkey(r"SYSTEM\CurrentControlSet\Control\RadioManagement")
+        .ok()
+        .and_then(|k| k.get_value::<u32, _>("SystemRadioState").ok())
+        .or_else(|| {
+            hklm
+                .open_subkey(path)
+                .ok()
+                .and_then(|k| k.get_value::<u32, _>("").ok())
+        });
+    match state {
+        Some(1) => "airplane: on=1 source=SystemRadioState note=write_requires_radio_manager_com".into(),
+        Some(0) => "airplane: on=0 source=SystemRadioState note=write_requires_radio_manager_com".into(),
+        Some(v) => format!("airplane: on={v} source=SystemRadioState note=write_requires_radio_manager_com"),
+        None => "airplane: on=(unreadable) note=open_ms-settings:network-airplanemode".into(),
+    }
+}
+
+pub fn airplane_mode_apply(on: bool) -> Result<String, DomainError> {
+    let _ = on;
+    // Radio Management COM (IRadioManager) is required for a verified radio stack toggle.
+    // Writing SystemRadioState alone does not reliably disable radios — refuse fake success.
+    Err(DomainError::OperationNotPermitted(
+        "network.airplane_mode".into(),
+        format!(
+            "飞行模式写入需要 Radio Management COM；注册表单独写入不可验证。当前状态：{}。请用系统飞行模式页，或等待 COM 绑定。",
+            airplane_mode_summary()
+        ),
+    ))
+}
+
+pub fn windows_features_summary() -> String {
+    let script = r#"
+$ErrorActionPreference='Stop'
+try {
+  $feats = Get-WindowsOptionalFeature -Online -ErrorAction Stop |
+    Where-Object { $_.State -eq 'Enabled' -or $_.State -eq 'Disabled' } |
+    Select-Object -First 40 FeatureName, State
+  $parts = foreach ($f in $feats) { "{0}|{1}" -f $f.FeatureName, $f.State }
+  if (-not $parts) { "windows_features: count=0 items=(none)" }
+  else { "windows_features: count=$($parts.Count) items=$($parts -join '||')" }
+} catch {
+  "windows_features: error=$($_.Exception.Message)"
+}
+"#;
+    match run_powershell(script) {
+        Ok(s) => s,
+        Err(e) => format!("windows_features: unavailable ({e})"),
+    }
+}
+
+pub fn windows_features_apply(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim();
+    let lower = c.to_ascii_lowercase();
+    if lower.is_empty() || lower == "refresh" || lower == "list" || lower == "idle" {
+        return Ok(windows_features_summary());
+    }
+    if let Some(name) = c.strip_prefix("enable:") {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(DomainError::ValidationFailed("enable: 后需要功能名".into()));
+        }
+        let script = format!(
+            "$ErrorActionPreference='Stop'; Enable-WindowsOptionalFeature -Online -FeatureName '{name}' -NoRestart -All; 'enabled:{name}'"
+        );
+        let out = run_powershell(&script)?;
+        return Ok(format!("ok; {out}; {}", windows_features_summary()));
+    }
+    if let Some(name) = c.strip_prefix("disable:") {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(DomainError::ValidationFailed("disable: 后需要功能名".into()));
+        }
+        let script = format!(
+            "$ErrorActionPreference='Stop'; Disable-WindowsOptionalFeature -Online -FeatureName '{name}' -NoRestart; 'disabled:{name}'"
+        );
+        let out = run_powershell(&script)?;
+        return Ok(format!("ok; {out}; {}", windows_features_summary()));
+    }
+    Err(DomainError::ValidationFailed(
+        "未知 Windows 功能命令（支持: refresh / enable:<名> / disable:<名>）".into(),
+    ))
+}
+
+pub fn startup_impact_redirect_summary() -> String {
+    "startup: open_advanced_management ; note=在左侧「高级系统管理 → 启动项」中操作 HKCU/HKLM Run".into()
+}
+
+pub fn local_account_preference_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let pref = hkcu
+        .open_subkey(r"Software\NewSettings")
+        .ok()
+        .and_then(|k| k.get_value::<String, _>("LocalAccountEmphasis").ok())
+        .unwrap_or_else(|| "local_visible".into());
+    let info = your_info_summary();
+    format!("local_account_pref: {pref} ; {info} ; note=preference_only_not_msa_wizard")
+}
+
+pub fn local_account_preference_apply(mode: &str) -> Result<String, DomainError> {
+    let m = mode.trim().to_ascii_lowercase();
+    if m != "local_visible" && m != "microsoft_default" {
+        return Err(DomainError::ValidationFailed(
+            "仅支持 local_visible / microsoft_default（Rudderset 界面偏好，不强制微软账户）".into(),
+        ));
+    }
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let (key, _) = hkcu
+        .create_subkey(r"Software\NewSettings")
+        .map_err(|e| DomainError::ProviderError(format!("打开 NewSettings 失败: {e}")))?;
+    key.set_value("LocalAccountEmphasis", &m)
+        .map_err(|e| DomainError::ProviderError(format!("写入 LocalAccountEmphasis 失败: {e}")))?;
+    Ok(format!("ok; {}", local_account_preference_summary()))
+}
+
+#[cfg(test)]
+mod power_helper_tests {
+    use super::{lid_action_code, lid_action_name, power_scheme_alias, power_scheme_from_output, parse_powercfg_ac_minutes};
+
+    #[test]
+    fn scheme_aliases_roundtrip() {
+        assert_eq!(power_scheme_alias("balanced"), Some("SCHEME_BALANCED"));
+        assert_eq!(power_scheme_alias("power_saver"), Some("SCHEME_MIN"));
+        assert_eq!(power_scheme_alias("high_performance"), Some("SCHEME_MAX"));
+        assert!(power_scheme_alias("nope").is_none());
+    }
+
+    #[test]
+    fn scheme_from_powercfg_text() {
+        assert_eq!(
+            power_scheme_from_output("Power Scheme GUID: ... (Balanced)"),
+            "balanced"
+        );
+        assert_eq!(
+            power_scheme_from_output("Power Scheme GUID: ... (High performance)"),
+            "high_performance"
+        );
+        assert_eq!(
+            power_scheme_from_output("Power Scheme GUID: ... (Power saver)"),
+            "power_saver"
+        );
+    }
+
+    #[test]
+    fn lid_codes() {
+        assert_eq!(lid_action_code("do_nothing"), Some(0));
+        assert_eq!(lid_action_code("sleep"), Some(1));
+        assert_eq!(lid_action_name(3), "shutdown");
+    }
+
+    #[test]
+    fn parse_ac_minutes_from_query() {
+        let sample = r#"
+Subgroup GUID: ... (Display)
+Power Setting GUID: ... (Turn off display after)
+    Current AC Power Setting Index: 0x00000258
+    Current DC Power Setting Index: 0x0000012c
+"#;
+        // 0x258 = 600 seconds = 10 minutes
+        assert_eq!(parse_powercfg_ac_minutes(sample), Some(10));
+    }
+}

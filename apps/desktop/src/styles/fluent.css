@@ -1018,3 +1018,23 @@ html, body, #root {
   min-width: 160px;
   flex: 1;
 }
+
+
+.history-toolbar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.history-filter-toggle {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+  user-select: none;
+}
+.history-card {
+  padding: 12px 14px;
+}

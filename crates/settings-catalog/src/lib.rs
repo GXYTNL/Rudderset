@@ -1280,17 +1280,18 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "system.display_night_light",
             "夜间模式（护眼）",
             "Night light",
-            "降低蓝光，适合夜间使用；对应 Windows 11「系统 → 显示 → 夜间模式」",
+            "降低蓝光，适合夜间使用；对应 Windows 11 系统显示夜间模式",
             System, "显示", "Display",
         )
         .pinyin("yejian moshi huyan", "yjms")
         .aliases(&["夜间模式", "护眼", "蓝光", "night light", "太亮了"])
         .tags(&["display", "quick"])
         .uri("ms-settings:nightlight")
-        .status(Native).risk(Low).perm(User)
-        .control(SettingControl::Toggle, SettingValue::Bool(false))
-        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\CloudStore\... NightLight")
-        .source_hint("用户设置；组策略可禁用")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint(r"CloudStore bluelightreduction blob - no stable verifiable toggle")
+        .note("诚实 URI：夜间模式状态在 CloudStore 二进制中，无法可靠读写验证，故不标 Native")
+        .source_hint("系统夜间模式页")
         .build(),
 
         ItemBuilder::new(
@@ -1331,7 +1332,8 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:sound")
         .status(Managed).risk(Low).perm(User)
         .control(SettingControl::Range { min: 0, max: 100, step: 1, unit: "%".into() }, SettingValue::Int(50))
-        .hint("IAudioEndpointVolume / sandbox simulated")
+        .hint("waveOutGetVolume / waveOutSetVolume (same as system.sound_uri)")
+        .note("Managed: shares WinMM master volume with system.sound_uri")
         .source_hint("用户设置")
         .build(),
 
@@ -1829,7 +1831,8 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:network-airplanemode")
         .status(Managed).risk(Medium).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
-        .hint("Radio Management API / sandbox")
+        .hint("SystemRadioState read; write needs IRadioManager COM")
+        .note("Managed: can read SystemRadioState; toggle refuses fake success; use system page or wait for COM")
         .build(),
 
         ItemBuilder::new(
@@ -2041,7 +2044,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("windows gongneng hyperv wsl", "wgn")
         .aliases(&["Windows功能", "启用或关闭Windows功能", "Hyper-V", "optionalfeatures"])
         .status(Managed).risk(High).perm(Admin).advanced()
-        .control(SettingControl::ReadOnly, SettingValue::None)
+        .control(SettingControl::Action { action_label: "Refresh Windows features".into() }, SettingValue::String("refresh".into()))
         .hint("DISM / Enable-WindowsOptionalFeature — managed workflow, not a silent URI disguise")
         .note("建议项：设置里藏得很深且仍开旧窗口；此处单独高级入口并诚实标注")
         .requires_restart()
@@ -3974,6 +3977,7 @@ mod tests {
         let spaces = catalog.get("system.storage_spaces").unwrap();
         assert_eq!(spaces.status, Managed);
         let stay_uri = [
+            "system.display_night_light",
             "system.focus_assist",
             "system.focus_session_duration",
             "gaming.xbox_networking",
@@ -4107,7 +4111,7 @@ mod tests {
                 acc.5 + s.unsupported_count,
             )
         });
-        assert_eq!(totals.2, 3, "expected exactly 3 honest URI remainders (focus assist + focus sessions + xbox networking), got {}", totals.2);
+        assert_eq!(totals.2, 4, "expected exactly 4 honest URI remainders (night light + focus assist + focus sessions + xbox networking), got {}", totals.2);
         assert_eq!(totals.4, 0, "storage spaces should no longer be Planned");
     }
 }

@@ -1182,6 +1182,66 @@ impl SystemProvider for WindowsNativeProvider {
                 1,
             ) != 0),
 
+            "system.power_plan" | "system.power_plan_custom" => {
+                SettingValue::String(crate::windows_managed_ops::power_plan_summary())
+            }
+            "system.power_screen_timeout" => {
+                let s = crate::windows_managed_ops::power_timeout_summary("monitor");
+                let mins = s
+                    .split("ac_minutes=")
+                    .nth(1)
+                    .and_then(|x| x.split_whitespace().next())
+                    .unwrap_or("10");
+                SettingValue::String(mins.to_string())
+            }
+            "system.power_sleep_timeout" => {
+                let s = crate::windows_managed_ops::power_timeout_summary("sleep");
+                let mins = s
+                    .split("ac_minutes=")
+                    .nth(1)
+                    .and_then(|x| x.split_whitespace().next())
+                    .unwrap_or("30");
+                SettingValue::String(mins.to_string())
+            }
+            "system.power_lid_action" => {
+                let s = crate::windows_managed_ops::lid_action_summary();
+                let name = s
+                    .split("ac=")
+                    .nth(1)
+                    .and_then(|x| x.split_whitespace().next())
+                    .unwrap_or("sleep");
+                SettingValue::String(name.to_string())
+            }
+            "system.power_fast_startup" => {
+                SettingValue::Bool(crate::windows_managed_ops::fast_startup_summary().contains("enabled=1"))
+            }
+            "system.sound_output_volume" => SettingValue::Int(Self::master_volume_percent()),
+            "update.active_hours" => {
+                let start = Self::read_hklm_dword(
+                    r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+                    "ActiveHoursStart",
+                    8,
+                );
+                let end = Self::read_hklm_dword(
+                    r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+                    "ActiveHoursEnd",
+                    23,
+                );
+                SettingValue::String(format!("{start:02}:00-{end:02}:00"))
+            }
+            "network.airplane_mode" => {
+                SettingValue::Bool(crate::windows_managed_ops::airplane_mode_summary().contains("on=1"))
+            }
+            "apps.windows_features" => {
+                SettingValue::String(crate::windows_managed_ops::windows_features_summary())
+            }
+            "apps.startup_impact_view" => {
+                SettingValue::String(crate::windows_managed_ops::startup_impact_redirect_summary())
+            }
+            "accounts.local_account_path" => {
+                SettingValue::String(crate::windows_managed_ops::local_account_preference_summary())
+            }
+
             _ => SettingValue::None,
         };
         Ok(val)
@@ -2174,6 +2234,65 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("time.additional_clocks", SettingValue::String(spec)) => {
                 let _ = crate::windows_managed_ops::additional_clocks_apply(spec)?;
+            }
+
+            ("system.power_plan", SettingValue::String(plan))
+            | ("system.power_plan_custom", SettingValue::String(plan)) => {
+                let _ = crate::windows_managed_ops::power_plan_apply(plan)?;
+            }
+            ("system.power_screen_timeout", SettingValue::String(mins)) => {
+                let _ = crate::windows_managed_ops::power_timeout_apply("monitor", mins)?;
+            }
+            ("system.power_sleep_timeout", SettingValue::String(mins)) => {
+                let _ = crate::windows_managed_ops::power_timeout_apply("sleep", mins)?;
+            }
+            ("system.power_lid_action", SettingValue::String(action)) => {
+                let _ = crate::windows_managed_ops::lid_action_apply(action)?;
+            }
+            ("system.power_fast_startup", SettingValue::Bool(on)) => {
+                let _ = crate::windows_managed_ops::fast_startup_apply(*on)?;
+            }
+            ("system.sound_output_volume", SettingValue::Int(v)) => {
+                Self::set_master_volume_percent(*v)?;
+            }
+            ("update.active_hours", SettingValue::String(window)) => {
+                let parts: Vec<&str> = window.split('-').collect();
+                if parts.len() != 2 {
+                    return Err(DomainError::ValidationFailed(
+                        "活动时间格式须为 HH:00-HH:00".into(),
+                    ));
+                }
+                let parse_h = |s: &str| -> Result<u32, DomainError> {
+                    let h = s.trim().split(':').next().unwrap_or("");
+                    h.parse::<u32>().map_err(|_| {
+                        DomainError::ValidationFailed(format!("无效小时: {s}"))
+                    })
+                };
+                let start = parse_h(parts[0])?;
+                let end = parse_h(parts[1])?;
+                if start > 23 || end > 23 {
+                    return Err(DomainError::ValidationFailed("活动时间小时须为 0–23".into()));
+                }
+                Self::write_hklm_dword(
+                    r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+                    "ActiveHoursStart",
+                    start,
+                )?;
+                Self::write_hklm_dword(
+                    r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+                    "ActiveHoursEnd",
+                    end,
+                )?;
+            }
+            ("network.airplane_mode", SettingValue::Bool(on)) => {
+                let _ = crate::windows_managed_ops::airplane_mode_apply(*on)?;
+            }
+            ("apps.windows_features", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::windows_features_apply(cmd)?;
+            }
+            ("apps.startup_impact_view", SettingValue::String(_)) => {}
+            ("accounts.local_account_path", SettingValue::String(mode)) => {
+                let _ = crate::windows_managed_ops::local_account_preference_apply(mode)?;
             }
 
             _ => {
