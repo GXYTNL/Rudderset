@@ -78,6 +78,11 @@ pub fn is_command_setting(setting_id: &str) -> bool {
             | "advanced.cleanmgr"
             | "update.optional_updates"
             | "system.recovery_reset"
+            | "personalization.taskbar_corner_overflow"
+            | "apps.video_playback"
+            | "accounts.other_users"
+            | "network.metered_connection"
+            | "system.battery_saver"
     )
 }
 

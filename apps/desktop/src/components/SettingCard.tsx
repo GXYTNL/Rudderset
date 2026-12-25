@@ -5,7 +5,7 @@ import {
   type SettingValue,
 } from "../types";
 import { IconExternal, IconStar } from "./Icons";
-import { actionCommandFor, parseDeviceSummary } from "../actionCommands";
+import { actionCommandFor, parseDeviceSummary, parseTraySummary, parseOtherUsersSummary, parseVideoPlayback, parseMetered } from "../actionCommands";
 
 interface Props {
   detail: SettingDetail;
@@ -600,6 +600,147 @@ const EndpointPanel: React.FC<{
     );
   }
 
+
+  if (id === "personalization.taskbar_corner_overflow") {
+    const rows = parseTraySummary(raw);
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <span className="meta-chip">托盘图标 {rows.length}</span>
+          <button className="btn" onClick={() => send("refresh")}>刷新</button>
+          <button className="btn" onClick={() => send("promote_all")}>全部钉选</button>
+          <button className="btn" onClick={() => send("overflow_all")}>全部溢出</button>
+        </div>
+        {rows.length === 0 && <div className="endpoint-empty">暂无托盘图标（可先刷新）</div>}
+        {rows.map((r) => (
+          <div className="endpoint-row" key={r.key}>
+            <span>
+              {r.name}
+              <span className="meta-chip">{r.promoted ? "已钉选" : "溢出"}</span>
+            </span>
+            <div className="endpoint-actions">
+              {r.promoted ? (
+                <button className="btn" onClick={() => send("overflow:" + r.key)}>放入溢出</button>
+              ) : (
+                <button className="btn btn-primary" onClick={() => send("promote:" + r.key)}>钉选显示</button>
+              )}
+            </div>
+          </div>
+        ))}
+        <div className="endpoint-hint">写入 HKCU NotifyIconSettings IsPromoted；更改会记入操作历史并可恢复。</div>
+      </div>
+    );
+  }
+
+  if (id === "apps.video_playback") {
+    const v = parseVideoPlayback(raw);
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <button className="btn" onClick={() => send("refresh")}>刷新</button>
+        </div>
+        <div className="endpoint-row">
+          <span>自动增强视频</span>
+          <button className="btn btn-primary" onClick={() => send(v.enhance ? "enhance:off" : "enhance:on")}>
+            {v.enhance ? "关闭" : "开启"}
+          </button>
+        </div>
+        <div className="endpoint-row">
+          <span>HDR 流媒体播放</span>
+          <button className="btn btn-primary" onClick={() => send(v.hdr ? "hdr:off" : "hdr:on")}>
+            {v.hdr ? "关闭" : "开启"}
+          </button>
+        </div>
+        <div className="endpoint-row">
+          <span>允许低分辨率以节省带宽</span>
+          <button className="btn btn-primary" onClick={() => send(v.lowres ? "lowres:off" : "lowres:on")}>
+            {v.lowres ? "关闭" : "开启"}
+          </button>
+        </div>
+        <div className="endpoint-hint">写入 HKCU VideoSettings；编解码器商店等仍可回落系统页。</div>
+      </div>
+    );
+  }
+
+  if (id === "accounts.other_users") {
+    const rows = parseOtherUsersSummary(raw);
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <span className="meta-chip">本机用户 {rows.length}</span>
+          <button className="btn" onClick={() => send("refresh")}>刷新</button>
+          {detail.item.ms_settings_uri && (
+            <button className="btn" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>
+              系统其他用户页 <IconExternal size={14} />
+            </button>
+          )}
+        </div>
+        {rows.length === 0 && <div className="endpoint-empty">暂无用户列表</div>}
+        {rows.map((r) => (
+          <div className="endpoint-row" key={r.name}>
+            <span>
+              {r.name}
+              <span className="meta-chip">{r.enabled ? "已启用" : "已禁用"}</span>
+            </span>
+            <div className="endpoint-actions">
+              {r.enabled ? (
+                <button className="btn" onClick={() => send("disable:" + r.name)}>禁用</button>
+              ) : (
+                <button className="btn btn-primary" onClick={() => send("active:" + r.name)}>启用</button>
+              )}
+            </div>
+          </div>
+        ))}
+        <div className="endpoint-hint">仅本地账户启用/禁用（net user）；禁止禁用当前用户。创建微软账户仍走系统向导。</div>
+      </div>
+    );
+  }
+
+  if (id === "network.metered_connection") {
+    const m = parseMetered(raw);
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <button className="btn" onClick={() => send("refresh")}>刷新</button>
+        </div>
+        <div className="endpoint-row">
+          <span>以太网按流量计费</span>
+          <button className="btn btn-primary" onClick={() => send(m.ethernet ? "ethernet:unmetered" : "ethernet:metered")}>
+            {m.ethernet ? "改为不计费" : "设为计费"}
+          </button>
+        </div>
+        <div className="endpoint-row">
+          <span>WLAN 按流量计费（默认媒体成本）</span>
+          <button className="btn btn-primary" onClick={() => send(m.wifi ? "wifi:unmetered" : "wifi:metered")}>
+            {m.wifi ? "改为不计费" : "设为计费"}
+          </button>
+        </div>
+        <div className="endpoint-hint">写入 DefaultMediaCost（通常需管理员）。单个 WLAN 配置文件计费仍可回落系统页。</div>
+      </div>
+    );
+  }
+
+  if (id === "system.battery_saver") {
+    const m = raw.match(/dc_index=['"]?(0x[0-9a-fA-F]+|\d+)/);
+    const dc = m?.[1] ?? "?";
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <span className="meta-chip">DC 阈值索引 {dc}</span>
+          <button className="btn" onClick={() => send("refresh")}>刷新</button>
+        </div>
+        <div className="endpoint-actions" style={{ gap: 8, flexWrap: "wrap" }}>
+          {[20, 30, 40, 50, 60, 70].map((pct) => (
+            <button key={pct} className="btn" onClick={() => send("threshold:" + pct)}>
+              {pct}%
+            </button>
+          ))}
+        </div>
+        <div className="endpoint-hint">通过 powercfg 设置 ESBATTTHRESHOLD（电池低于该百分比时节能）。</div>
+      </div>
+    );
+  }
+
   if (id === "update.optional_updates") {
     const count = takeField(raw, "count") ?? "0";
     const itemsRaw = takeField(raw, "items") ?? "";
@@ -665,6 +806,11 @@ const ENDPOINT_IDS = new Set([
   "apps.default_apps_uri",
   "devices.device_manager",
   "update.optional_updates",
+  "personalization.taskbar_corner_overflow",
+  "apps.video_playback",
+  "accounts.other_users",
+  "network.metered_connection",
+  "system.battery_saver",
 ]);
 
 export const SettingCard: React.FC<Props> = ({

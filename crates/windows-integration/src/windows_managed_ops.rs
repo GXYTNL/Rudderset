@@ -471,11 +471,12 @@ pub fn taskbar_overflow_summary() -> String {
                 .get_value::<String, _>("ExecutablePath")
                 .unwrap_or_else(|_| key_name.clone());
             let short = std::path::Path::new(&exe).file_name().and_then(|s| s.to_str()).unwrap_or(&exe);
-            if samples.len() < 12 {
+            if samples.len() < 16 {
                 samples.push(format!(
-                    "{}:{}",
+                    "{}|{}|{}",
                     if is_promoted { "pin" } else { "overflow" },
-                    short
+                    short,
+                    key_name
                 ));
             }
         }
@@ -1160,5 +1161,668 @@ pub fn recovery_reset_open(cmd: &str) -> Result<String, DomainError> {
     }
     Err(DomainError::ValidationFailed(format!(
         "未知重置命令 '{cmd}'（仅支持 open）"
+    )))
+}
+
+/// Promote or hide a tray icon via NotifyIconSettings\*\IsPromoted.
+/// Commands: refresh|promote:<keyOrExe>|overflow:<keyOrExe>|promote_all|overflow_all
+pub fn taskbar_overflow_apply(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim();
+    let lower = c.to_ascii_lowercase();
+    if lower.is_empty()
+        || lower == "refresh"
+        || lower == "list"
+        || lower == "idle"
+        || lower == "ready"
+    {
+        return Ok(taskbar_overflow_summary());
+    }
+    #[cfg(windows)]
+    {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let root = hkcu
+            .open_subkey_with_flags(r"Control Panel\NotifyIconSettings", KEY_READ | KEY_WRITE)
+            .map_err(|e| DomainError::ProviderError(format!("打开 NotifyIconSettings 失败: {e}")))?;
+
+        let set_promoted = |key_name: &str, promoted: bool| -> Result<(), DomainError> {
+            let sub = root
+                .open_subkey_with_flags(key_name, KEY_READ | KEY_WRITE)
+                .map_err(|e| {
+                    DomainError::ProviderError(format!("打开托盘图标键失败 {key_name}: {e}"))
+                })?;
+            sub.set_value("IsPromoted", &(if promoted { 1u32 } else { 0u32 }))
+                .map_err(|e| DomainError::ProviderError(format!("写入 IsPromoted 失败: {e}")))?;
+            Ok(())
+        };
+
+        let match_key = |needle: &str| -> Result<Vec<String>, DomainError> {
+            let n = needle.trim().to_ascii_lowercase();
+            if n.is_empty() {
+                return Err(DomainError::ValidationFailed("托盘图标标识不能为空".into()));
+            }
+            let mut hits = Vec::new();
+            for key_name in root.enum_keys().flatten() {
+                let exe = root
+                    .open_subkey(&key_name)
+                    .ok()
+                    .and_then(|s| s.get_value::<String, _>("ExecutablePath").ok())
+                    .unwrap_or_default();
+                let short = std::path::Path::new(&exe)
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                if key_name.to_ascii_lowercase() == n
+                    || short == n
+                    || exe.to_ascii_lowercase().contains(&n)
+                    || short.contains(&n)
+                {
+                    hits.push(key_name);
+                }
+            }
+            if hits.is_empty() {
+                return Err(DomainError::ValidationFailed(format!(
+                    "未找到托盘图标 '{needle}'（先 refresh 查看列表）"
+                )));
+            }
+            Ok(hits)
+        };
+
+        if lower == "promote_all" || lower == "overflow_all" {
+            let promoted = lower == "promote_all";
+            let mut n = 0u32;
+            for key_name in root.enum_keys().flatten() {
+                set_promoted(&key_name, promoted)?;
+                n += 1;
+            }
+            return Ok(format!(
+                "ok; {}={n}; {}",
+                if promoted { "promoted" } else { "overflow" },
+                taskbar_overflow_summary()
+            ));
+        }
+        if let Some(rest) = c.strip_prefix("promote:") {
+            let keys = match_key(rest)?;
+            for k in &keys {
+                set_promoted(k, true)?;
+            }
+            return Ok(format!(
+                "ok; promoted={}; {}",
+                keys.join(","),
+                taskbar_overflow_summary()
+            ));
+        }
+        if let Some(rest) = c.strip_prefix("overflow:") {
+            let keys = match_key(rest)?;
+            for k in &keys {
+                set_promoted(k, false)?;
+            }
+            return Ok(format!(
+                "ok; overflow={}; {}",
+                keys.join(","),
+                taskbar_overflow_summary()
+            ));
+        }
+        return Err(DomainError::ValidationFailed(format!(
+            "未知托盘命令 '{cmd}'（支持 refresh|promote:<exe>|overflow:<exe>|promote_all|overflow_all）"
+        )));
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = c;
+        Ok(format!("tray_icons sandbox applied cmd={cmd}"))
+    }
+}
+
+/// Apply video playback registry toggles.
+/// Commands: refresh|enhance:on|enhance:off|hdr:on|hdr:off|lowres:on|lowres:off
+pub fn video_playback_summary() -> String {
+    #[cfg(windows)]
+    {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let key = hkcu
+            .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\VideoSettings")
+            .ok();
+        let enhance = key
+            .as_ref()
+            .and_then(|k| k.get_value::<u32, _>("EnableAutoEnhanceVideo").ok())
+            .unwrap_or(0);
+        let hdr = key
+            .as_ref()
+            .and_then(|k| k.get_value::<u32, _>("EnableHDRForMediaPlayback").ok())
+            .unwrap_or(0);
+        let lowres = key
+            .as_ref()
+            .and_then(|k| k.get_value::<u32, _>("AllowLowResolution").ok())
+            .unwrap_or(0);
+        format!("video_playback: enhance={enhance} hdr={hdr} lowres={lowres}")
+    }
+    #[cfg(not(windows))]
+    {
+        "video_playback: enhance=0 hdr=0 lowres=0 (sandbox)".into()
+    }
+}
+
+pub fn video_playback_apply(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim();
+    let lower = c.to_ascii_lowercase();
+    if lower.is_empty() || lower == "refresh" || lower == "idle" || lower == "ready" {
+        return Ok(video_playback_summary());
+    }
+    #[cfg(windows)]
+    {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let (key, _) = hkcu
+            .create_subkey(r"Software\Microsoft\Windows\CurrentVersion\VideoSettings")
+            .map_err(|e| DomainError::ProviderError(format!("打开 VideoSettings 失败: {e}")))?;
+        let set = |name: &str, on: bool| -> Result<(), DomainError> {
+            key.set_value(name, &(if on { 1u32 } else { 0u32 }))
+                .map_err(|e| DomainError::ProviderError(format!("写入 {name} 失败: {e}")))
+        };
+        match lower.as_str() {
+            "enhance:on" => set("EnableAutoEnhanceVideo", true)?,
+            "enhance:off" => set("EnableAutoEnhanceVideo", false)?,
+            "hdr:on" => set("EnableHDRForMediaPlayback", true)?,
+            "hdr:off" => set("EnableHDRForMediaPlayback", false)?,
+            "lowres:on" => set("AllowLowResolution", true)?,
+            "lowres:off" => set("AllowLowResolution", false)?,
+            _ => {
+                return Err(DomainError::ValidationFailed(format!(
+                    "未知视频播放命令 '{cmd}'（支持 enhance:on/off|hdr:on/off|lowres:on/off|refresh）"
+                )));
+            }
+        }
+        Ok(format!("ok; {}; {}", lower, video_playback_summary()))
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(format!("ok; {lower}; {}", video_playback_summary()))
+    }
+}
+
+/// Read-only apps-for-websites associations (no UserChoice mutation).
+pub fn apps_for_websites_summary() -> String {
+    #[cfg(windows)]
+    {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let mut hosts = Vec::new();
+        let base = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData";
+        if let Ok(root) = hkcu.open_subkey(base) {
+            for pkg in root.enum_keys().flatten().take(80) {
+                if let Ok(hosting) =
+                    root.open_subkey(format!("{pkg}\\AppUrlAssociationsHosting"))
+                {
+                    for host in hosting.enum_keys().flatten().take(20) {
+                        hosts.push(format!("{host}=>{pkg}"));
+                        if hosts.len() >= 24 {
+                            break;
+                        }
+                    }
+                }
+                if hosts.len() >= 24 {
+                    break;
+                }
+            }
+        }
+        if let Ok(url) =
+            hkcu.open_subkey(r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations")
+        {
+            for proto in url.enum_keys().flatten().take(12) {
+                if let Ok(uc) = url.open_subkey(format!("{proto}\\UserChoice")) {
+                    if let Ok(prog) = uc.get_value::<String, _>("ProgId") {
+                        hosts.push(format!("url:{proto}=>{prog}"));
+                    }
+                }
+            }
+        }
+        if hosts.is_empty() {
+            "apps_for_websites: (none found; associations may be empty)".into()
+        } else {
+            format!(
+                "apps_for_websites count={} | {}",
+                hosts.len(),
+                hosts.join(" || ")
+            )
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        "apps_for_websites count=1 | example.com=>Sandbox.App (sandbox)".into()
+    }
+}
+
+/// Workplace / Azure AD join status (read-only).
+pub fn work_school_summary() -> String {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("dsregcmd").arg("/status").output();
+        match output {
+            Ok(o) => {
+                let text = String::from_utf8_lossy(&o.stdout);
+                let mut azure = "unknown";
+                let mut domain = "unknown";
+                let mut workplace = "unknown";
+                let mut tenant = String::new();
+                for line in text.lines() {
+                    let t = line.trim();
+                    if let Some(rest) = t.strip_prefix("AzureAdJoined") {
+                        azure = if rest.contains("YES") { "yes" } else { "no" };
+                    } else if let Some(rest) = t.strip_prefix("DomainJoined") {
+                        domain = if rest.contains("YES") { "yes" } else { "no" };
+                    } else if let Some(rest) = t.strip_prefix("WorkplaceJoined") {
+                        workplace = if rest.contains("YES") { "yes" } else { "no" };
+                    } else if let Some(rest) = t.strip_prefix("TenantName") {
+                        tenant = rest.trim().trim_start_matches(':').trim().to_string();
+                    } else if tenant.is_empty() {
+                        if let Some(rest) = t.strip_prefix("TenantId") {
+                            tenant = rest.trim().trim_start_matches(':').trim().to_string();
+                        }
+                    }
+                }
+                format!(
+                    "work_school: azure={azure} domain={domain} workplace={workplace} tenant='{tenant}'"
+                )
+            }
+            Err(_) => {
+                use winreg::enums::*;
+                use winreg::RegKey;
+                let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+                let aad = hklm
+                    .open_subkey(r"SYSTEM\CurrentControlSet\Control\CloudDomainJoin\JoinInfo")
+                    .ok()
+                    .map(|k| k.enum_keys().flatten().next().is_some())
+                    .unwrap_or(false);
+                format!(
+                    "work_school: azure={} domain=unknown workplace=unknown tenant='' (dsregcmd unavailable)",
+                    if aad { "yes" } else { "no" }
+                )
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        "work_school: azure=no domain=no workplace=no tenant='' (sandbox)".into()
+    }
+}
+
+/// BitLocker / device encryption status via manage-bde (read-only; never mutates).
+pub fn device_encryption_summary() -> String {
+    #[cfg(windows)]
+    {
+        let output = std::process::Command::new("manage-bde")
+            .args(["-status"])
+            .output();
+        match output {
+            Ok(o) => {
+                let text = String::from_utf8_lossy(&o.stdout);
+                if text.trim().is_empty() {
+                    let err = String::from_utf8_lossy(&o.stderr);
+                    return format!(
+                        "device_encryption: manage-bde empty stdout; stderr={}",
+                        err.chars().take(160).collect::<String>()
+                    );
+                }
+                let mut parts = Vec::new();
+                let mut volume = String::new();
+                let mut conversion = String::new();
+                let mut pct = String::new();
+                let mut method = String::new();
+                for line in text.lines() {
+                    let t = line.trim();
+                    if t.starts_with("Volume ") || t.starts_with("卷") {
+                        if !volume.is_empty() {
+                            parts.push(format!(
+                                "{volume} conversion='{conversion}' pct='{pct}' method='{method}'"
+                            ));
+                        }
+                        volume = t.to_string();
+                        conversion.clear();
+                        pct.clear();
+                        method.clear();
+                    } else if t.contains("Conversion Status")
+                        || t.contains("转换状态")
+                        || t.contains("Conversion status")
+                    {
+                        conversion = t.split(':').nth(1).unwrap_or("").trim().to_string();
+                    } else if t.contains("Percentage") || t.contains("已加密百分比") {
+                        pct = t.split(':').nth(1).unwrap_or("").trim().to_string();
+                    } else if t.contains("Encryption Method") || t.contains("加密方法") {
+                        method = t.split(':').nth(1).unwrap_or("").trim().to_string();
+                    }
+                }
+                if !volume.is_empty() {
+                    parts.push(format!(
+                        "{volume} conversion='{conversion}' pct='{pct}' method='{method}'"
+                    ));
+                }
+                if parts.is_empty() {
+                    format!(
+                        "device_encryption: raw={}",
+                        text.chars().take(240).collect::<String>().replace('\n', " | ")
+                    )
+                } else {
+                    format!("device_encryption: {}", parts.join(" || "))
+                }
+            }
+            Err(e) => format!("device_encryption: manage-bde unavailable ({e})"),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        "device_encryption: C: conversion='Fully Decrypted' pct='0.0%' method='None' (sandbox)".into()
+    }
+}
+
+/// Local users with active/disabled hint.
+pub fn other_users_summary() -> String {
+    #[cfg(windows)]
+    {
+        let list = std::process::Command::new("net").arg("user").output();
+        let names: Vec<String> = match list {
+            Ok(o) if o.status.success() => {
+                let text = String::from_utf8_lossy(&o.stdout);
+                let mut names = Vec::new();
+                for line in text.lines().skip(4) {
+                    let line = line.trim();
+                    if line.is_empty()
+                        || line.starts_with("---")
+                        || line.contains("命令成功")
+                        || line.contains("The command completed")
+                    {
+                        continue;
+                    }
+                    for part in line.split_whitespace() {
+                        if !part.is_empty() {
+                            names.push(part.to_string());
+                        }
+                    }
+                }
+                names
+            }
+            _ => Vec::new(),
+        };
+        if names.is_empty() {
+            return "other_users: (none)".into();
+        }
+        let mut rows = Vec::new();
+        for name in names.into_iter().take(24) {
+            let detail = std::process::Command::new("net")
+                .args(["user", &name])
+                .output();
+            let active = match detail {
+                Ok(o) => {
+                    let t = String::from_utf8_lossy(&o.stdout).to_ascii_lowercase();
+                    if (t.contains("account active") && t.contains("no"))
+                        || (t.contains("帐户启用") && t.contains("否"))
+                        || (t.contains("帐户激活") && t.contains("否"))
+                    {
+                        "off"
+                    } else {
+                        "on"
+                    }
+                }
+                Err(_) => "?",
+            };
+            rows.push(format!("{active}|{name}"));
+        }
+        format!("other_users ({}): {}", rows.len(), rows.join(" || "))
+    }
+    #[cfg(not(windows))]
+    {
+        "other_users (2): on|SandboxUser || off|DisabledUser (sandbox)".into()
+    }
+}
+
+pub fn other_users_apply(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim();
+    let lower = c.to_ascii_lowercase();
+    if lower.is_empty() || lower == "refresh" || lower == "list" || lower == "idle" {
+        return Ok(other_users_summary());
+    }
+    let (enable, user) = if let Some(rest) = c.strip_prefix("active:") {
+        (true, rest.trim())
+    } else if let Some(rest) = c.strip_prefix("enable:") {
+        (true, rest.trim())
+    } else if let Some(rest) = c.strip_prefix("disable:") {
+        (false, rest.trim())
+    } else {
+        return Err(DomainError::ValidationFailed(format!(
+            "未知其他用户命令 '{cmd}'（支持 refresh|active:<user>|disable:<user>）"
+        )));
+    };
+    if user.is_empty() {
+        return Err(DomainError::ValidationFailed("用户名不能为空".into()));
+    }
+    if user.contains('|')
+        || user.contains('&')
+        || user.contains(' ')
+        || user.contains('"')
+        || user.contains('/')
+    {
+        return Err(DomainError::ValidationFailed("用户名含非法字符".into()));
+    }
+    let current = std::env::var("USERNAME").unwrap_or_default();
+    if !enable && current.eq_ignore_ascii_case(user) {
+        return Err(DomainError::ValidationFailed(
+            "拒绝禁用当前登录用户".into(),
+        ));
+    }
+    #[cfg(windows)]
+    {
+        let flag = if enable { "/active:yes" } else { "/active:no" };
+        let out = std::process::Command::new("net")
+            .args(["user", user, flag])
+            .output()
+            .map_err(|e| DomainError::ProviderError(format!("net user 失败: {e}")))?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            return Err(DomainError::ProviderError(format!(
+                "net user {user} {flag} 失败: {} {}",
+                err.trim(),
+                stdout.trim()
+            )));
+        }
+        Ok(format!(
+            "ok; {}={user}; {}",
+            if enable { "enabled" } else { "disabled" },
+            other_users_summary()
+        ))
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(format!(
+            "ok; {}={user}; {}",
+            if enable { "enabled" } else { "disabled" },
+            other_users_summary()
+        ))
+    }
+}
+
+/// Ethernet/Wi-Fi metered connection via DefaultMediaCost (2=metered, 1=unmetered).
+pub fn metered_connection_summary() -> String {
+    #[cfg(windows)]
+    {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+        let key = hklm
+            .open_subkey(
+                r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList\DefaultMediaCost",
+            )
+            .ok();
+        let ethernet = key
+            .as_ref()
+            .and_then(|k| k.get_value::<u32, _>("Ethernet").ok())
+            .unwrap_or(1);
+        let wifi = key
+            .as_ref()
+            .and_then(|k| k.get_value::<u32, _>("WiFi").ok())
+            .unwrap_or(1);
+        let g3 = key
+            .as_ref()
+            .and_then(|k| k.get_value::<u32, _>("3G").ok())
+            .unwrap_or(2);
+        let g4 = key
+            .as_ref()
+            .and_then(|k| k.get_value::<u32, _>("4G").ok())
+            .unwrap_or(2);
+        format!(
+            "metered: ethernet={ethernet} wifi={wifi} 3g={g3} 4g={g4} (2=metered,1=unmetered)"
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        "metered: ethernet=1 wifi=1 3g=2 4g=2 (sandbox)".into()
+    }
+}
+
+pub fn metered_connection_apply(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim();
+    let lower = c.to_ascii_lowercase();
+    if lower.is_empty() || lower == "refresh" || lower == "idle" {
+        return Ok(metered_connection_summary());
+    }
+    #[cfg(windows)]
+    {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+        let (key, _) = hklm
+            .create_subkey(
+                r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList\DefaultMediaCost",
+            )
+            .map_err(|e| {
+                DomainError::ProviderError(format!(
+                    "打开 DefaultMediaCost 失败（通常需要管理员）: {e}"
+                ))
+            })?;
+        let set = |name: &str, metered: bool| -> Result<(), DomainError> {
+            key.set_value(name, &(if metered { 2u32 } else { 1u32 }))
+                .map_err(|e| DomainError::ProviderError(format!("写入 {name} 失败: {e}")))
+        };
+        match lower.as_str() {
+            "ethernet:metered" | "ethernet:on" => set("Ethernet", true)?,
+            "ethernet:unmetered" | "ethernet:off" => set("Ethernet", false)?,
+            "wifi:metered" | "wifi:on" => set("WiFi", true)?,
+            "wifi:unmetered" | "wifi:off" => set("WiFi", false)?,
+            _ => {
+                return Err(DomainError::ValidationFailed(format!(
+                    "未知按流量计费命令 '{cmd}'（支持 ethernet:metered/unmetered|wifi:metered/unmetered|refresh）"
+                )));
+            }
+        }
+        Ok(format!("ok; {lower}; {}", metered_connection_summary()))
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(format!("ok; {lower}; {}", metered_connection_summary()))
+    }
+}
+
+/// Energy saver threshold via powercfg (DC).
+pub fn battery_saver_summary() -> String {
+    #[cfg(windows)]
+    {
+        let out = std::process::Command::new("powercfg")
+            .args(["/query", "SCHEME_CURRENT", "SUB_ENERGYSAVER"])
+            .output();
+        match out {
+            Ok(o) => {
+                let text = String::from_utf8_lossy(&o.stdout);
+                let mut dc = String::new();
+                let mut ac = String::new();
+                for line in text.lines() {
+                    let t = line.trim();
+                    if t.contains("Current DC Power Setting Index")
+                        || t.contains("当前直流电源设置索引")
+                    {
+                        dc = t.split(':').nth(1).unwrap_or("").trim().to_string();
+                    } else if t.contains("Current AC Power Setting Index")
+                        || t.contains("当前交流电源设置索引")
+                    {
+                        ac = t.split(':').nth(1).unwrap_or("").trim().to_string();
+                    }
+                }
+                use winreg::enums::*;
+                use winreg::RegKey;
+                let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+                let engaged = hkcu
+                    .open_subkey(r"Control Panel\BatterySaver")
+                    .ok()
+                    .and_then(|k| k.get_value::<u32, _>("BatterySaverEngaged").ok())
+                    .or_else(|| {
+                        hkcu.open_subkey(
+                            r"Software\Microsoft\Windows\CurrentVersion\BatterySaver",
+                        )
+                        .ok()
+                        .and_then(|k| k.get_value::<u32, _>("Engaged").ok())
+                    });
+                format!(
+                    "battery_saver: dc_index='{dc}' ac_index='{ac}' engaged={} note=threshold_via_powercfg",
+                    engaged
+                        .map(|v| v.to_string())
+                        .unwrap_or_else(|| "?".into())
+                )
+            }
+            Err(e) => format!("battery_saver: powercfg unavailable ({e})"),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        "battery_saver: dc_index='0x00000032' ac_index='0x00000000' engaged=0 (sandbox)".into()
+    }
+}
+
+pub fn battery_saver_apply(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim();
+    let lower = c.to_ascii_lowercase();
+    if lower.is_empty() || lower == "refresh" || lower == "idle" {
+        return Ok(battery_saver_summary());
+    }
+    if let Some(rest) = lower.strip_prefix("threshold:") {
+        let pct: u32 = rest.parse().map_err(|_| {
+            DomainError::ValidationFailed("threshold 须为 0-100 整数".into())
+        })?;
+        if pct > 100 {
+            return Err(DomainError::ValidationFailed("threshold 须为 0-100".into()));
+        }
+        #[cfg(windows)]
+        {
+            let status = std::process::Command::new("powercfg")
+                .args([
+                    "/setdcvalueindex",
+                    "SCHEME_CURRENT",
+                    "SUB_ENERGYSAVER",
+                    "ESBATTTHRESHOLD",
+                    &pct.to_string(),
+                ])
+                .status()
+                .map_err(|e| DomainError::ProviderError(format!("powercfg 失败: {e}")))?;
+            if !status.success() {
+                return Err(DomainError::ProviderError(
+                    "powercfg setdcvalueindex ESBATTTHRESHOLD 失败".into(),
+                ));
+            }
+            let _ = std::process::Command::new("powercfg")
+                .args(["/setactive", "SCHEME_CURRENT"])
+                .status();
+            return Ok(format!("ok; threshold={pct}; {}", battery_saver_summary()));
+        }
+        #[cfg(not(windows))]
+        {
+            return Ok(format!("ok; threshold={pct}; {}", battery_saver_summary()));
+        }
+    }
+    Err(DomainError::ValidationFailed(format!(
+        "未知电池节省命令 '{cmd}'（支持 refresh|threshold:0-100）"
     )))
 }

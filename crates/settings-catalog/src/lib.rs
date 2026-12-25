@@ -2067,16 +2067,16 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "apps.video_playback",
             "视频播放",
             "Video playback",
-            "只读探测视频增强 / HDR 流媒体相关用户设置线索；完整编解码与流媒体页仍可能需系统应用设置",
+            "应用内开关自动增强视频、HDR 流媒体与允许低分辨率以节省带宽",
             Apps, "视频播放", "Video playback",
         )
         .pinyin("shipin bofang", "spbf")
-        .aliases(&["视频播放", "自动增强视频", "HDR 流媒体", "video playback"])
+        .aliases(&["视频播放", "自动增强视频", "HDR 流媒体", "video playback", "低分辨率视频"])
         .uri("ms-settings:videoplayback")
-        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
-        .control(SettingControl::ReadOnly, SettingValue::String("video_playback: probing".into()))
+        .status(Managed).risk(Low).perm(User)
+        .control(SettingControl::Action { action_label: "刷新视频播放设置".into() }, SettingValue::String("refresh".into()))
         .hint(r"HKCU VideoSettings / GraphicsSettings probes")
-        .note("ReadOnly：探测常见视频增强键；不假装已实现完整视频播放设置页")
+        .note("Managed：真实写入 VideoSettings；编解码器商店等仍可回落系统页")
         .source_hint("VideoSettings registry")
         .build(),
 
@@ -2093,7 +2093,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
         .control(SettingControl::ReadOnly, SettingValue::String("handlers".into()))
         .hint(r"HKCU AppUrlAssociations / 网站应用处理程序只读列表")
-        .note("应用内只读；更改关联涉及受保护 UserChoice 时回落系统页")
+        .note("ReadOnly：真实枚举网站应用/协议关联；写入受保护 UserChoice 时仍回落系统页")
         .source_hint("App URL associations")
         .build(),
 
@@ -2148,7 +2148,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(StatusReadOnly).risk(Medium).perm(PermReadOnly).recoverable(false)
         .control(SettingControl::ReadOnly, SettingValue::String("not_joined".into()))
         .hint(r"dsregcmd / Azure AD join status — 只读; 加入向导必须系统页")
-        .note("只读展示工作或学校账户加入状态；加入/退出向导不能在应用内伪造")
+        .note("ReadOnly：真实读取 Azure AD / 域 / 工作区加入状态；加入与退出向导仍走系统页")
         .source_hint("Workplace join status")
         .build(),
 
@@ -2394,7 +2394,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(StatusReadOnly).risk(Critical).perm(Admin).advanced()
         .control(SettingControl::ReadOnly, SettingValue::String("unknown".into()))
         .hint("manage-bde / Win32_EncryptableVolume — status read; mutate gated")
-        .note("建议项：完整 BitLocker 管理仍偏控制面板；本项提供诚实只读状态")
+        .note("ReadOnly：manage-bde 查询卷转换状态；变更 BitLocker 仍需系统/控制面板且本应用不执行")
         .build(),
 
         ItemBuilder::new(
@@ -2804,17 +2804,17 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "accounts.other_users",
             "其他用户（本机账户列表）",
             "Other users",
-            "只读列出本机本地用户账户；添加/删除仍走系统账户页",
+            "应用内列出本机本地用户，并可启用/禁用本地账户（禁止禁用当前用户）；创建/删除微软账户仍走系统向导",
             Accounts, "其他用户", "Other users",
         )
         .pinyin("qita yonghu", "qtyh")
         .aliases(&["其他用户", "本地用户", "家庭以外的用户", "other users"])
         .tags(&["accounts"])
         .uri("ms-settings:otherusers")
-        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
-        .control(SettingControl::ReadOnly, SettingValue::None)
+        .status(Managed).risk(High).perm(Admin)
+        .control(SettingControl::Action { action_label: "刷新本机用户".into() }, SettingValue::String("refresh".into()))
         .hint("NetUserEnum / net user")
-        .note("枚举只读；创建微软账户或管理员用户需系统向导")
+        .note("Managed：枚举 + 启用/禁用本地账户；创建微软账户/家庭儿童账户仍走系统向导")
         .build(),
 
         ItemBuilder::new(
@@ -3548,17 +3548,17 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "personalization.taskbar_corner_overflow",
             "任务栏角溢出 / 其他系统托盘图标",
             "Taskbar corner overflow",
-            "只读列出任务栏角/托盘图标及是否钉选（IsPromoted）",
+            "应用内枚举托盘图标，并可钉选到任务栏角或放回溢出区（IsPromoted）",
             Personalization, "任务栏", "Taskbar",
         )
         .pinyin("renwulan jiao yichu tuopan", "rwlj")
-        .aliases(&["系统托盘", "通知区域图标", "corner overflow"])
+        .aliases(&["系统托盘", "通知区域图标", "corner overflow", "托盘图标"])
         .tags(&["taskbar"])
         .uri("ms-settings:taskbar")
-        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
-        .control(SettingControl::ReadOnly, SettingValue::String("tray".into()))
+        .status(Managed).risk(Low).perm(User)
+        .control(SettingControl::Action { action_label: "刷新托盘图标".into() }, SettingValue::String("refresh".into()))
         .hint(r"HKCU\Control Panel\NotifyIconSettings\*\IsPromoted")
-        .note("ReadOnly：枚举托盘图标；逐个钉选/隐藏仍可用系统任务栏页")
+        .note("Managed：读写 IsPromoted；系统任务栏页仍可作后备")
         .build(),
 
         ItemBuilder::new(
@@ -3599,6 +3599,65 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .control(SettingControl::ReadOnly, SettingValue::String("connected".into()))
         .hint("SetupDiGetClassDevsW DIGCF_PRESENT|ALLCLASSES sample")
         .note("ReadOnly：设备树摘要；配对向导仍可回落系统")
+        .build(),
+
+        ItemBuilder::new(
+            "network.metered_connection",
+            "按流量计费的连接",
+            "Metered connection",
+            "将以太网或 WLAN 默认媒体成本设为按流量计费（限制后台下载）",
+            NetworkAndInternet, "高级网络设置", "Advanced network settings",
+        )
+        .pinyin("an liuliang jifei", "alljf")
+        .aliases(&["按流量计费", "计量连接", "metered", "节省流量"])
+        .tags(&["network"])
+        .uri("ms-settings:network-advancedsettings")
+        .status(Managed).risk(Medium).perm(Admin)
+        .control(SettingControl::Action { action_label: "刷新计费状态".into() }, SettingValue::String("refresh".into()))
+        .hint(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList\DefaultMediaCost")
+        .note("Managed：DefaultMediaCost（通常需管理员）；单个 WLAN 配置文件的计费开关仍可回落系统页")
+        .build(),
+
+        ItemBuilder::new(
+            "system.battery_saver",
+            "节能模式阈值（电池）",
+            "Battery saver threshold",
+            "设置电池电量低于多少时启用节能（powercfg ESBATTTHRESHOLD）",
+            System, "电源和电池", "Power & Battery",
+        )
+        .pinyin("jieneng moshi dianchi", "jnms")
+        .aliases(&["电池节省", "节能", "battery saver", "省电"])
+        .tags(&["power", "battery"])
+        .uri("ms-settings:batterysaver")
+        .status(Managed).risk(Low).perm(User)
+        .control(SettingControl::Action { action_label: "刷新节能状态".into() }, SettingValue::String("refresh".into()))
+        .hint(r"powercfg /setdcvalueindex SCHEME_CURRENT SUB_ENERGYSAVER ESBATTTHRESHOLD")
+        .note("Managed：写 DC 阈值并 setactive；立即开关节能视系统电源 UI 而定")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.start_folders",
+            "开始菜单文件夹快捷方式",
+            "Start menu folders",
+            "控制开始菜单中设置、文件资源管理器等文件夹入口是否显示",
+            Personalization, "开始", "Start",
+        )
+        .pinyin("kaishi caidan wenjianjia", "kscd")
+        .aliases(&["开始菜单文件夹", "开始文件夹", "start folders"])
+        .tags(&["start"])
+        .uri("ms-settings:personalization-start")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("none", "不显示文件夹", "None"),
+                opt("settings", "设置", "Settings"),
+                opt("explorer", "文件资源管理器", "File Explorer"),
+                opt("docs", "文档", "Documents"),
+                opt("downloads", "下载", "Downloads"),
+            ],
+        }, SettingValue::String("settings".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced Start_Show* values")
+        .note("Native：Start_Show* 注册表；完整多选文件夹列表仍可回落系统开始页")
         .build(),
 
         ItemBuilder::new(
@@ -3729,11 +3788,19 @@ mod tests {
             "privacy.search_windows",
             "update.optional_updates",
             "system.recovery_reset",
+            "personalization.taskbar_corner_overflow",
+            "apps.video_playback",
+            "accounts.other_users",
+            "network.metered_connection",
+            "system.battery_saver",
         ];
         for id in managed_ids {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Managed, "{} should be Managed", id);
         }
+        let start_folders = catalog.get("personalization.start_folders").unwrap();
+        assert_eq!(start_folders.status, Native);
+        assert!(!matches!(start_folders.control, SettingControl::UriLink));
         let bitlocker = catalog.get("privacy.device_encryption_uri").unwrap();
         assert_eq!(bitlocker.status, ReadOnly);
         let spaces = catalog.get("system.storage_spaces").unwrap();
@@ -3769,12 +3836,14 @@ mod tests {
             "accessibility.eye_control",
             "system.phone_link",
             "network.data_usage",
-            "personalization.taskbar_corner_overflow",
             "devices.connected_devices",
             "time.language_features",
             "accounts.family_uri",
             "accounts.email_accounts",
             "system.display_brightness_adaptive",
+            "apps.apps_for_websites_uri",
+            "accounts.work_school_uri",
+            "privacy.device_encryption_uri",
         ];
         for id in readonly_now {
             let item = catalog.get(id).expect(id);

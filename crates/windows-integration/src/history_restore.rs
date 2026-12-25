@@ -52,6 +52,11 @@ pub fn plan_history_restore(
         "network.vpn_uri" => restore_vpn(prev, &cmd),
         "network.wifi_uri" => restore_wifi(prev, &cmd),
         "update.pause_restore" => restore_pause(previous, &cmd),
+        "personalization.taskbar_corner_overflow" => restore_tray(prev, &cmd),
+        "apps.video_playback" => restore_video(prev, &cmd),
+        "accounts.other_users" => restore_other_users(prev, &cmd),
+        "network.metered_connection" => restore_metered(prev, &cmd),
+        "system.battery_saver" => restore_battery_saver(prev, &cmd),
         "advanced.flush_dns_cache" => HistoryRestore::Unavailable(
             "刷新 DNS 缓存会丢弃已缓存的解析结果，无法恢复刷新前的缓存内容。".into(),
         ),
@@ -439,6 +444,142 @@ fn field<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     Some(rest[..end].trim())
 }
 
+fn restore_tray(prev: &str, cmd: &str) -> HistoryRestore {
+    let c = cmd.trim().to_ascii_lowercase();
+    if c == "refresh" || c == "list" || c == "idle" || c == "ready" {
+        return HistoryRestore::Unavailable("刷新托盘列表不改变钉选状态，无需恢复。".into());
+    }
+    if c == "promote_all" || c == "overflow_all" {
+        let _ = prev;
+        return HistoryRestore::Unavailable(
+            "全部钉选/全部溢出无法可靠逐项恢复；请对单个图标使用 promote/overflow。".into(),
+        );
+    }
+    if let Some(rest) = cmd.strip_prefix("promote:") {
+        let id = rest.trim();
+        if id.is_empty() {
+            return HistoryRestore::Unavailable("promote 缺少图标标识。".into());
+        }
+        return HistoryRestore::Commands(vec![(
+            "personalization.taskbar_corner_overflow".into(),
+            format!("overflow:{id}"),
+        )]);
+    }
+    if let Some(rest) = cmd.strip_prefix("overflow:") {
+        let id = rest.trim();
+        if id.is_empty() {
+            return HistoryRestore::Unavailable("overflow 缺少图标标识。".into());
+        }
+        return HistoryRestore::Commands(vec![(
+            "personalization.taskbar_corner_overflow".into(),
+            format!("promote:{id}"),
+        )]);
+    }
+    HistoryRestore::Unavailable(format!("无法识别的托盘命令恢复: {cmd}"))
+}
+
+fn restore_video(prev: &str, cmd: &str) -> HistoryRestore {
+    let c = cmd.trim().to_ascii_lowercase();
+    if c == "refresh" || c == "idle" || c == "ready" {
+        return HistoryRestore::Unavailable("刷新视频播放状态不改变设置。".into());
+    }
+    let flip = match c.as_str() {
+        "enhance:on" => Some("enhance:off"),
+        "enhance:off" => Some("enhance:on"),
+        "hdr:on" => Some("hdr:off"),
+        "hdr:off" => Some("hdr:on"),
+        "lowres:on" => Some("lowres:off"),
+        "lowres:off" => Some("lowres:on"),
+        _ => None,
+    };
+    if let Some(back) = flip {
+        let _ = prev;
+        return HistoryRestore::Commands(vec![("apps.video_playback".into(), back.into())]);
+    }
+    HistoryRestore::Unavailable(format!("无法识别的视频播放命令恢复: {cmd}"))
+}
+
+fn restore_other_users(prev: &str, cmd: &str) -> HistoryRestore {
+    let c = cmd.trim();
+    if c.eq_ignore_ascii_case("refresh")
+        || c.eq_ignore_ascii_case("list")
+        || c.eq_ignore_ascii_case("idle")
+    {
+        return HistoryRestore::Unavailable("刷新用户列表不改变账户状态。".into());
+    }
+    if let Some(user) = c.strip_prefix("disable:") {
+        let user = user.trim();
+        return HistoryRestore::Commands(vec![(
+            "accounts.other_users".into(),
+            format!("active:{user}"),
+        )]);
+    }
+    if let Some(user) = c
+        .strip_prefix("active:")
+        .or_else(|| c.strip_prefix("enable:"))
+    {
+        let user = user.trim();
+        let _ = prev;
+        return HistoryRestore::Commands(vec![(
+            "accounts.other_users".into(),
+            format!("disable:{user}"),
+        )]);
+    }
+    HistoryRestore::Unavailable(format!("无法识别的其他用户命令恢复: {cmd}"))
+}
+
+fn restore_metered(prev: &str, cmd: &str) -> HistoryRestore {
+    let c = cmd.trim().to_ascii_lowercase();
+    if c == "refresh" || c == "idle" {
+        return HistoryRestore::Unavailable("刷新计费状态不改变设置。".into());
+    }
+    let back = match c.as_str() {
+        "ethernet:metered" | "ethernet:on" => Some("ethernet:unmetered"),
+        "ethernet:unmetered" | "ethernet:off" => Some("ethernet:metered"),
+        "wifi:metered" | "wifi:on" => Some("wifi:unmetered"),
+        "wifi:unmetered" | "wifi:off" => Some("wifi:metered"),
+        _ => None,
+    };
+    if let Some(b) = back {
+        let _ = prev;
+        return HistoryRestore::Commands(vec![("network.metered_connection".into(), b.into())]);
+    }
+    HistoryRestore::Unavailable(format!("无法识别的按流量计费命令恢复: {cmd}"))
+}
+
+fn restore_battery_saver(prev: &str, cmd: &str) -> HistoryRestore {
+    let c = cmd.trim().to_ascii_lowercase();
+    if c == "refresh" || c == "idle" {
+        return HistoryRestore::Unavailable("刷新节能状态不改变阈值。".into());
+    }
+    if c.starts_with("threshold:") {
+        let key = "dc_index=";
+        if let Some(idx) = prev.find(key) {
+            let rest = &prev[idx + key.len()..];
+            let raw = {
+                let r = rest.trim_start();
+                let r = r.strip_prefix('\x27').unwrap_or(r);
+                r.split(|ch| ch == '\x27' || ch == ' ').next().unwrap_or("")
+            };
+            let pct = if let Some(hex) = raw.strip_prefix("0x").or_else(|| raw.strip_prefix("0X")) {
+                u32::from_str_radix(hex, 16).ok()
+            } else {
+                raw.parse::<u32>().ok()
+            };
+            if let Some(p) = pct {
+                return HistoryRestore::Commands(vec![(
+                    "system.battery_saver".into(),
+                    format!("threshold:{p}"),
+                )]);
+            }
+        }
+        return HistoryRestore::Unavailable(
+            "节能阈值已更改，但历史摘要中没有可解析的旧阈值，无法自动恢复。".into(),
+        );
+    }
+    HistoryRestore::Unavailable(format!("无法识别的节能命令恢复: {cmd}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -548,4 +689,75 @@ mod tests {
         );
         assert_eq!(plan, HistoryRestore::PreviousValue);
     }
+    #[test]
+    fn tray_promote_restores_overflow() {
+        let plan = plan_history_restore(
+            "personalization.taskbar_corner_overflow",
+            &s("tray_icons total=1 promoted=0 | overflow|app.exe|abc"),
+            &s("promote:app.exe"),
+        );
+        assert_eq!(
+            plan,
+            HistoryRestore::Commands(vec![(
+                "personalization.taskbar_corner_overflow".into(),
+                "overflow:app.exe".into()
+            )])
+        );
+    }
+
+    #[test]
+    fn video_enhance_on_restores_off() {
+        let plan = plan_history_restore(
+            "apps.video_playback",
+            &s("video_playback: enhance=0 hdr=0 lowres=0"),
+            &s("enhance:on"),
+        );
+        assert_eq!(
+            plan,
+            HistoryRestore::Commands(vec![("apps.video_playback".into(), "enhance:off".into())])
+        );
+    }
+
+    #[test]
+    fn metered_ethernet_restores_unmetered() {
+        let plan = plan_history_restore(
+            "network.metered_connection",
+            &s("metered: ethernet=1 wifi=1"),
+            &s("ethernet:metered"),
+        );
+        assert_eq!(
+            plan,
+            HistoryRestore::Commands(vec![(
+                "network.metered_connection".into(),
+                "ethernet:unmetered".into()
+            )])
+        );
+    }
+
+    #[test]
+    fn other_users_disable_restores_active() {
+        let plan = plan_history_restore(
+            "accounts.other_users",
+            &s("other_users (1): on|Demo"),
+            &s("disable:Demo"),
+        );
+        assert_eq!(
+            plan,
+            HistoryRestore::Commands(vec![("accounts.other_users".into(), "active:Demo".into())])
+        );
+    }
+
+    #[test]
+    fn battery_threshold_restores_previous_dc_index() {
+        let plan = plan_history_restore(
+            "system.battery_saver",
+            &s("battery_saver: dc_index='0x00000032' ac_index='0x00000000' engaged=0"),
+            &s("threshold:80"),
+        );
+        assert_eq!(
+            plan,
+            HistoryRestore::Commands(vec![("system.battery_saver".into(), "threshold:50".into())])
+        );
+    }
+
 }

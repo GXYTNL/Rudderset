@@ -756,7 +756,7 @@ impl SystemProvider for WindowsNativeProvider {
                     r"SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock",
                     "AllowDevelopmentWithoutDevLicense", 0) != 0)
             }
-            "privacy.device_encryption_uri" => SettingValue::String("status_unavailable_use_manage_bde".into()),
+            "privacy.device_encryption_uri" => SettingValue::String(crate::windows_managed_ops::device_encryption_summary()),
             "accessibility.high_contrast_uri" => {
                 let flags = Self::read_hkcu_string(r"Control Panel\Accessibility\HighContrast", "Flags", "122");
                 SettingValue::Bool(flags.ends_with('1') || flags == "127")
@@ -794,6 +794,26 @@ impl SystemProvider for WindowsNativeProvider {
                 "IsDeviceSearchHistoryEnabled",
                 1,
             ) != 0),
+            "network.metered_connection" => SettingValue::String(crate::windows_managed_ops::metered_connection_summary()),
+            "system.battery_saver" => SettingValue::String(crate::windows_managed_ops::battery_saver_summary()),
+            "personalization.start_folders" => {
+                let adv = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+                let settings = Self::read_hkcu_dword(adv, "Start_ShowSettings", 1) != 0;
+                let explorer = Self::read_hkcu_dword(adv, "Start_ShowExplorer", 0) != 0;
+                let docs = Self::read_hkcu_dword(adv, "Start_ShowDocuments", 0) != 0;
+                let downloads = Self::read_hkcu_dword(adv, "Start_ShowDownloads", 0) != 0;
+                SettingValue::String(if settings {
+                    "settings".into()
+                } else if explorer {
+                    "explorer".into()
+                } else if docs {
+                    "docs".into()
+                } else if downloads {
+                    "downloads".into()
+                } else {
+                    "none".into()
+                })
+            },
             "personalization.taskbar_corner_overflow" => SettingValue::String(crate::windows_managed_ops::taskbar_overflow_summary()),
             "apps.advanced_app_settings" => {
                 let v = Self::read_hklm_string(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer", "AicEnabled", "Anywhere");
@@ -920,25 +940,10 @@ impl SystemProvider for WindowsNativeProvider {
                 0,
             ) != 0),
             "apps.optional_features" => SettingValue::String("idle".into()),
-            "apps.video_playback" => {
-                let enhance = Self::read_hkcu_dword(
-                    r"Software\Microsoft\Windows\CurrentVersion\VideoSettings",
-                    "EnableAutoEnhanceVideo",
-                    0,
-                );
-                let allow_hdr = Self::read_hkcu_dword(
-                    r"Software\Microsoft\Windows\CurrentVersion\VideoSettings",
-                    "EnableHDRForMediaPlayback",
-                    0,
-                );
-                SettingValue::String(format!(
-                    "video_playback: auto_enhance={} hdr_media={} ; note=registry_probe_readonly",
-                    enhance, allow_hdr
-                ))
-            },
+            "apps.video_playback" => SettingValue::String(crate::windows_managed_ops::video_playback_summary()),
             "apps.offline_maps_uri" => SettingValue::Bool(Self::read_hklm_dword(r"SYSTEM\Maps", "AutoUpdateEnabled", 0) != 0),
-            "apps.apps_for_websites_uri" => SettingValue::String("handlers".into()),
-            "accounts.work_school_uri" => SettingValue::String("not_joined".into()),
+            "apps.apps_for_websites_uri" => SettingValue::String(crate::windows_managed_ops::apps_for_websites_summary()),
+            "accounts.work_school_uri" => SettingValue::String(crate::windows_managed_ops::work_school_summary()),
             "time.region_uri" => {
                 SettingValue::String(Self::read_hkcu_string(r"Control Panel\International", "LocaleName", "zh-CN"))
             }
@@ -1018,7 +1023,7 @@ impl SystemProvider for WindowsNativeProvider {
                 "SubscribedContent-338388Enabled",
                 0,
             ) != 0),
-            "accounts.other_users" => SettingValue::String(Self::list_local_users_summary()),
+            "accounts.other_users" => SettingValue::String(crate::windows_managed_ops::other_users_summary()),
             "time.typing_autocorrect" => SettingValue::Bool(Self::read_hkcu_dword(
                 r"Software\Microsoft\TabletTip\1.7",
                 "EnableAutocorrection",
@@ -1490,6 +1495,46 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("update.pause_restore", SettingValue::String(_)) => {
                 Self::apply_pause_updates("off")?;
+            }
+            ("personalization.taskbar_corner_overflow", SettingValue::String(cmd)) => {
+                let summary = crate::windows_managed_ops::taskbar_overflow_apply(cmd)?;
+                let _ = summary;
+            }
+            ("apps.video_playback", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::video_playback_apply(cmd)?;
+            }
+            ("accounts.other_users", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::other_users_apply(cmd)?;
+            }
+            ("network.metered_connection", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::metered_connection_apply(cmd)?;
+            }
+            ("system.battery_saver", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::battery_saver_apply(cmd)?;
+            }
+            ("personalization.start_folders", SettingValue::String(mode)) => {
+                let adv = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+                // Clear then set one primary folder visibility (honest subset of Start folders UI)
+                for (name, _) in [
+                    ("Start_ShowSettings", 0u32),
+                    ("Start_ShowExplorer", 0u32),
+                    ("Start_ShowDocuments", 0u32),
+                    ("Start_ShowDownloads", 0u32),
+                ] {
+                    Self::write_hkcu_dword(adv, name, 0)?;
+                }
+                match mode.as_str() {
+                    "none" => {}
+                    "settings" => Self::write_hkcu_dword(adv, "Start_ShowSettings", 1)?,
+                    "explorer" => Self::write_hkcu_dword(adv, "Start_ShowExplorer", 1)?,
+                    "docs" => Self::write_hkcu_dword(adv, "Start_ShowDocuments", 1)?,
+                    "downloads" => Self::write_hkcu_dword(adv, "Start_ShowDownloads", 1)?,
+                    other => {
+                        return Err(DomainError::ValidationFailed(format!(
+                            "未知开始菜单文件夹选项: {other}"
+                        )));
+                    }
+                }
             }
             ("update.optional_updates", SettingValue::String(cmd)) => {
                 let summary = crate::windows_managed_ops::optional_updates_scan(cmd)?;

@@ -26,6 +26,11 @@ export const ACTION_COMMANDS: Record<string, string> = {
   "network.vpn_uri": "refresh",
   "apps.default_apps_uri": "refresh",
   "system.sound_endpoints": "refresh",
+  "personalization.taskbar_corner_overflow": "refresh",
+  "apps.video_playback": "refresh",
+  "accounts.other_users": "refresh",
+  "network.metered_connection": "refresh",
+  "system.battery_saver": "refresh",
 };
 
 export function actionCommandFor(settingId: string): string | null {
@@ -58,4 +63,68 @@ export function parseDeviceSummary(raw: string): DeviceRow[] {
       return { enabled: tag === "on", name: name || instanceId, instanceId };
     })
     .filter((r): r is DeviceRow => r !== null);
+}
+
+export interface TrayIconRow {
+  promoted: boolean;
+  name: string;
+  key: string;
+}
+
+/** Parse tray_icons summary with pin|name|key rows. */
+export function parseTraySummary(raw: string): TrayIconRow[] {
+  const idx = raw.indexOf("|");
+  if (idx < 0) return [];
+  return raw
+    .slice(idx + 1)
+    .split("||")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((row) => {
+      const parts = row.split("|");
+      if (parts.length < 3) return null;
+      const tag = parts[0].trim();
+      const key = parts[parts.length - 1].trim();
+      const name = parts.slice(1, -1).join("|").trim() || key;
+      if ((tag !== "pin" && tag !== "overflow") || !key) return null;
+      return { promoted: tag === "pin", name, key };
+    })
+    .filter((r): r is TrayIconRow => r !== null);
+}
+
+export interface OtherUserRow {
+  enabled: boolean;
+  name: string;
+}
+
+/** Parse other_users (N): on|Name || off|Name */
+export function parseOtherUsersSummary(raw: string): OtherUserRow[] {
+  const m = raw.match(/other_users\s*\(\d+\):\s*([\s\S]*)/i);
+  if (!m) return [];
+  return m[1]
+    .split("||")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((row) => {
+      const parts = row.split("|");
+      if (parts.length < 2) return null;
+      const tag = parts[0].trim();
+      const name = parts.slice(1).join("|").replace(/\s*\(sandbox\)\s*/i, "").trim();
+      if ((tag !== "on" && tag !== "off") || !name) return null;
+      return { enabled: tag === "on", name };
+    })
+    .filter((r): r is OtherUserRow => r !== null);
+}
+
+export function parseVideoPlayback(raw: string): { enhance: boolean; hdr: boolean; lowres: boolean } {
+  const enhance = /enhance\s*=\s*1/.test(raw);
+  const hdr = /hdr\s*=\s*1/.test(raw);
+  const lowres = /lowres\s*=\s*1/.test(raw);
+  return { enhance, hdr, lowres };
+}
+
+export function parseMetered(raw: string): { ethernet: boolean; wifi: boolean } {
+  const eth = /ethernet\s*=\s*2/.test(raw);
+  const wifi = /wifi\s*=\s*2/.test(raw);
+  return { ethernet: eth, wifi };
 }

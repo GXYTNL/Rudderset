@@ -291,6 +291,121 @@ impl SystemProvider for SandboxProvider {
                 }
             }
         }
+
+        if setting_id == "personalization.taskbar_corner_overflow" {
+            if let SettingValue::String(cmd) = value {
+                let c = cmd.trim().to_ascii_lowercase();
+                let summary = if c.is_empty() || c == "refresh" || c == "list" || c == "idle" {
+                    "tray_icons total=2 promoted=1 | pin|SandboxTray.exe|key1 || overflow|HiddenApp.exe|key2".to_string()
+                } else if c == "promote_all" {
+                    "tray_icons total=2 promoted=2 | pin|SandboxTray.exe|key1 || pin|HiddenApp.exe|key2".to_string()
+                } else if c == "overflow_all" {
+                    "tray_icons total=2 promoted=0 | overflow|SandboxTray.exe|key1 || overflow|HiddenApp.exe|key2".to_string()
+                } else if c.starts_with("promote:") || c.starts_with("overflow:") {
+                    format!("ok; {}; tray_icons total=2 promoted=1 | pin|SandboxTray.exe|key1 || overflow|HiddenApp.exe|key2", c)
+                } else {
+                    return Err(DomainError::ValidationFailed(format!("未知托盘命令 '{}'", cmd)));
+                };
+                let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                self.persist(&guard)?;
+                return Ok(());
+            }
+        }
+        if setting_id == "apps.video_playback" {
+            if let SettingValue::String(cmd) = value {
+                let c = cmd.trim().to_ascii_lowercase();
+                let mut enhance = 0u32;
+                let mut hdr = 0u32;
+                let mut lowres = 0u32;
+                {
+                    let guard = self.state.read().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                    if let Some(SettingValue::String(prev)) = guard.values.get(setting_id) {
+                        if prev.contains("enhance=1") { enhance = 1; }
+                        if prev.contains("hdr=1") { hdr = 1; }
+                        if prev.contains("lowres=1") { lowres = 1; }
+                    }
+                }
+                match c.as_str() {
+                    "" | "refresh" | "idle" | "ready" => {}
+                    "enhance:on" => enhance = 1,
+                    "enhance:off" => enhance = 0,
+                    "hdr:on" => hdr = 1,
+                    "hdr:off" => hdr = 0,
+                    "lowres:on" => lowres = 1,
+                    "lowres:off" => lowres = 0,
+                    _ => return Err(DomainError::ValidationFailed(format!("未知视频播放命令 '{}'", cmd))),
+                }
+                let summary = format!("video_playback: enhance={enhance} hdr={hdr} lowres={lowres} (sandbox)");
+                let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                self.persist(&guard)?;
+                return Ok(());
+            }
+        }
+        if setting_id == "accounts.other_users" {
+            if let SettingValue::String(cmd) = value {
+                let c = cmd.trim();
+                let lower = c.to_ascii_lowercase();
+                let summary = if lower.is_empty() || lower == "refresh" || lower == "list" || lower == "idle" {
+                    "other_users (2): on|SandboxUser || off|DisabledUser (sandbox)".to_string()
+                } else if let Some(user) = c.strip_prefix("disable:") {
+                    format!("ok; disabled={}; other_users (2): on|SandboxUser || off|{} (sandbox)", user.trim(), user.trim())
+                } else if let Some(user) = c.strip_prefix("active:").or_else(|| c.strip_prefix("enable:")) {
+                    format!("ok; enabled={}; other_users (2): on|{} || off|DisabledUser (sandbox)", user.trim(), user.trim())
+                } else {
+                    return Err(DomainError::ValidationFailed(format!("未知其他用户命令 '{}'", cmd)));
+                };
+                let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                self.persist(&guard)?;
+                return Ok(());
+            }
+        }
+        if setting_id == "network.metered_connection" {
+            if let SettingValue::String(cmd) = value {
+                let c = cmd.trim().to_ascii_lowercase();
+                let mut ethernet = 1u32;
+                let mut wifi = 1u32;
+                {
+                    let guard = self.state.read().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                    if let Some(SettingValue::String(prev)) = guard.values.get(setting_id) {
+                        if prev.contains("ethernet=2") { ethernet = 2; }
+                        if prev.contains("wifi=2") { wifi = 2; }
+                    }
+                }
+                match c.as_str() {
+                    "" | "refresh" | "idle" => {}
+                    "ethernet:metered" | "ethernet:on" => ethernet = 2,
+                    "ethernet:unmetered" | "ethernet:off" => ethernet = 1,
+                    "wifi:metered" | "wifi:on" => wifi = 2,
+                    "wifi:unmetered" | "wifi:off" => wifi = 1,
+                    _ => return Err(DomainError::ValidationFailed(format!("未知按流量计费命令 '{}'", cmd))),
+                }
+                let summary = format!("metered: ethernet={ethernet} wifi={wifi} 3g=2 4g=2 (sandbox)");
+                let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                self.persist(&guard)?;
+                return Ok(());
+            }
+        }
+        if setting_id == "system.battery_saver" {
+            if let SettingValue::String(cmd) = value {
+                let c = cmd.trim().to_ascii_lowercase();
+                let summary = if c.is_empty() || c == "refresh" || c == "idle" {
+                    "battery_saver: dc_index='0x00000032' ac_index='0x00000000' engaged=0 (sandbox)".to_string()
+                } else if let Some(rest) = c.strip_prefix("threshold:") {
+                    let pct: u32 = rest.parse().map_err(|_| DomainError::ValidationFailed("threshold 须为 0-100".into()))?;
+                    format!("battery_saver: dc_index='0x{pct:08X}' ac_index='0x00000000' engaged=0 (sandbox)")
+                } else {
+                    return Err(DomainError::ValidationFailed(format!("未知节能命令 '{}'", cmd)));
+                };
+                let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                self.persist(&guard)?;
+                return Ok(());
+            }
+        }
 if setting_id == "advanced.cleanmgr" {
             return sandbox_command(
                 self,
