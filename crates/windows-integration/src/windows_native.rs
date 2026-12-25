@@ -856,6 +856,277 @@ impl WindowsNativeProvider {
         Ok(())
     }
 
+    fn precision_touchpad_cursor_speed_setting() -> i64 {
+        let raw = Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad",
+            "CursorSpeed",
+            10,
+        ) as i64;
+        ((raw + 1) / 2).clamp(1, 10)
+    }
+
+    fn set_precision_touchpad_cursor_speed_setting(notch: i64) -> Result<(), DomainError> {
+        let notch = notch.clamp(1, 10);
+        let raw = (notch * 2) as u32;
+        let path = r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad";
+        Self::write_hkcu_dword(path, "CursorSpeed", raw)?;
+        let got = Self::read_hkcu_dword(path, "CursorSpeed", 0);
+        if got != raw {
+            return Err(DomainError::ProviderError(format!(
+                "PrecisionTouchPad CursorSpeed mismatch: want={raw} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn precision_touchpad_sensitivity() -> String {
+        match Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad",
+            "AAPThreshold",
+            2,
+        ) {
+            0 => "most".into(),
+            1 => "high".into(),
+            3 => "low".into(),
+            _ => "medium".into(),
+        }
+    }
+
+    fn set_precision_touchpad_sensitivity(mode: &str) -> Result<(), DomainError> {
+        let v = match mode {
+            "most" => 0u32,
+            "high" => 1u32,
+            "low" => 3u32,
+            _ => 2u32,
+        };
+        let path = r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad";
+        Self::write_hkcu_dword(path, "AAPThreshold", v)?;
+        let got = Self::read_hkcu_dword(path, "AAPThreshold", 99);
+        if got != v {
+            return Err(DomainError::ProviderError(format!(
+                "PrecisionTouchPad AAPThreshold mismatch: want={v} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn precision_touchpad_tap_action(name: &str, default: u32) -> String {
+        match Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad",
+            name,
+            default,
+        ) {
+            0 => "nothing".into(),
+            1 => "search".into(),
+            2 => "notification".into(),
+            3 => "play_pause".into(),
+            4 => "middle".into(),
+            _ => "nothing".into(),
+        }
+    }
+
+    fn set_precision_touchpad_tap_action(name: &str, mode: &str) -> Result<(), DomainError> {
+        let v = match mode {
+            "nothing" => 0u32,
+            "search" => 1u32,
+            "notification" => 2u32,
+            "play_pause" => 3u32,
+            "middle" => 4u32,
+            _ => {
+                return Err(DomainError::ValidationFailed(format!(
+                    "unknown touchpad tap action: {mode}"
+                )))
+            }
+        };
+        let path = r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad";
+        Self::write_hkcu_dword(path, name, v)?;
+        let got = Self::read_hkcu_dword(path, name, 99);
+        if got != v {
+            return Err(DomainError::ProviderError(format!(
+                "PrecisionTouchPad {name} mismatch: want={v} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn precision_touchpad_slide_action(name: &str, default: u32) -> String {
+        match Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad",
+            name,
+            default,
+        ) {
+            0 => "nothing".into(),
+            1 => "switch_apps".into(),
+            2 => "switch_desktops".into(),
+            3 => "audio".into(),
+            _ => "nothing".into(),
+        }
+    }
+
+    fn set_precision_touchpad_slide_action(name: &str, mode: &str) -> Result<(), DomainError> {
+        let v = match mode {
+            "nothing" => 0u32,
+            "switch_apps" => 1u32,
+            "switch_desktops" => 2u32,
+            "audio" => 3u32,
+            _ => {
+                return Err(DomainError::ValidationFailed(format!(
+                    "unknown touchpad slide action: {mode}"
+                )))
+            }
+        };
+        let path = r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad";
+        Self::write_hkcu_dword(path, name, v)?;
+        let got = Self::read_hkcu_dword(path, name, 99);
+        if got != v {
+            return Err(DomainError::ProviderError(format!(
+                "PrecisionTouchPad {name} mismatch: want={v} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn background_type() -> String {
+        match Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers",
+            "BackgroundType",
+            0,
+        ) {
+            1 => "solid".into(),
+            2 => "slideshow".into(),
+            3 => "spotlight".into(),
+            _ => "picture".into(),
+        }
+    }
+
+    fn set_background_type(mode: &str) -> Result<(), DomainError> {
+        let v = match mode {
+            "picture" => 0u32,
+            "solid" => 1u32,
+            "slideshow" => 2u32,
+            "spotlight" => 3u32,
+            _ => {
+                return Err(DomainError::ValidationFailed(format!(
+                    "unknown background type: {mode}"
+                )))
+            }
+        };
+        Self::write_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers",
+            "BackgroundType",
+            v,
+        )?;
+        Self::write_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\DesktopSpotlight\Settings",
+            "EnabledState",
+            if v == 3 { 1 } else { 0 },
+        )?;
+        let got = Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers",
+            "BackgroundType",
+            99,
+        );
+        if got != v {
+            return Err(DomainError::ProviderError(format!(
+                "BackgroundType mismatch: want={v} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn background_slideshow_interval() -> String {
+        let ms = Self::read_hkcu_dword(
+            r"Control Panel\Personalization\Desktop Slideshow",
+            "Interval",
+            600_000,
+        );
+        match ms {
+            60_000 => "1m".into(),
+            1_800_000 => "30m".into(),
+            3_600_000 => "1h".into(),
+            21_600_000 => "6h".into(),
+            86_400_000 => "1d".into(),
+            _ => "10m".into(),
+        }
+    }
+
+    fn set_background_slideshow_interval(mode: &str) -> Result<(), DomainError> {
+        let ms = match mode {
+            "1m" => 60_000u32,
+            "10m" => 600_000u32,
+            "30m" => 1_800_000u32,
+            "1h" => 3_600_000u32,
+            "6h" => 21_600_000u32,
+            "1d" => 86_400_000u32,
+            _ => {
+                return Err(DomainError::ValidationFailed(format!(
+                    "unknown slideshow interval: {mode}"
+                )))
+            }
+        };
+        let path = r"Control Panel\Personalization\Desktop Slideshow";
+        Self::write_hkcu_dword(path, "Interval", ms)?;
+        let got = Self::read_hkcu_dword(path, "Interval", 0);
+        if got != ms {
+            return Err(DomainError::ProviderError(format!(
+                "Desktop Slideshow Interval mismatch: want={ms} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn start_show_recently_added() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Start",
+            "ShowRecentList",
+            1,
+        ) != 0
+    }
+
+    fn set_start_show_recently_added(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\Start";
+        Self::write_hkcu_dword(path, "ShowRecentList", if on { 1 } else { 0 })?;
+        let got = Self::read_hkcu_dword(path, "ShowRecentList", if on { 0 } else { 1 }) != 0;
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "Start ShowRecentList mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn magnifier_view_mode() -> String {
+        match Self::read_hkcu_dword(r"Software\Microsoft\ScreenMagnifier", "MagnificationMode", 2)
+        {
+            1 => "docked".into(),
+            3 => "lens".into(),
+            _ => "fullscreen".into(),
+        }
+    }
+
+    fn set_magnifier_view_mode(mode: &str) -> Result<(), DomainError> {
+        let v = match mode {
+            "docked" => 1u32,
+            "fullscreen" => 2u32,
+            "lens" => 3u32,
+            _ => {
+                return Err(DomainError::ValidationFailed(format!(
+                    "unknown magnifier view: {mode}"
+                )))
+            }
+        };
+        let path = r"Software\Microsoft\ScreenMagnifier";
+        Self::write_hkcu_dword(path, "MagnificationMode", v)?;
+        let got = Self::read_hkcu_dword(path, "MagnificationMode", 99);
+        if got != v {
+            return Err(DomainError::ProviderError(format!(
+                "MagnificationMode mismatch: want={v} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+
     fn set_precision_touchpad_bool(name: &str, on: bool) -> Result<(), DomainError> {
         // Windows Settings REG exports commonly use 0xffffffff for "on" on these toggles.
         // Readback treats any non-zero as on (matches SPI BOOL semantics).
@@ -1674,7 +1945,11 @@ impl SystemProvider for WindowsNativeProvider {
                 SettingValue::Bool(Self::read_hkcu_dword(r"Software\NewSettings", "ShortcutsCreated", 0) != 0)
             }
 
-                        "personalization.wallpaper_fit" => SettingValue::String(Self::wallpaper_fit_from_reg()),
+            "personalization.wallpaper_fit" => SettingValue::String(Self::wallpaper_fit_from_reg()),
+            "personalization.background_type" => SettingValue::String(Self::background_type()),
+            "personalization.background_slideshow_interval" => {
+                SettingValue::String(Self::background_slideshow_interval())
+            },
             "personalization.auto_accent_color" => SettingValue::Bool(
                 Self::read_hkcu_dword(r"Control Panel\Desktop", "AutoColorization", 0) != 0
             ),
@@ -1947,6 +2222,25 @@ impl SystemProvider for WindowsNativeProvider {
             "devices.touchpad_two_finger_scroll" => SettingValue::Bool(Self::precision_touchpad_bool("PanEnabled", 1)),
             "devices.touchpad_pinch_zoom" => SettingValue::Bool(Self::precision_touchpad_bool("ZoomEnabled", 1)),
             "devices.touchpad_right_click_zone" => SettingValue::Bool(Self::precision_touchpad_bool("RightClickZoneEnabled", 1)),
+
+            "devices.touchpad_cursor_speed" => {
+                SettingValue::Int(Self::precision_touchpad_cursor_speed_setting())
+            }
+            "devices.touchpad_sensitivity" => {
+                SettingValue::String(Self::precision_touchpad_sensitivity())
+            }
+            "devices.touchpad_three_finger_tap" => SettingValue::String(
+                Self::precision_touchpad_tap_action("ThreeFingerTapEnabled", 1),
+            ),
+            "devices.touchpad_four_finger_tap" => SettingValue::String(
+                Self::precision_touchpad_tap_action("FourFingerTapEnabled", 2),
+            ),
+            "devices.touchpad_three_finger_swipe" => SettingValue::String(
+                Self::precision_touchpad_slide_action("ThreeFingerSlideEnabled", 1),
+            ),
+            "devices.touchpad_four_finger_swipe" => SettingValue::String(
+                Self::precision_touchpad_slide_action("FourFingerSlideEnabled", 2),
+            ),
             "devices.usb_uri" => SettingValue::Bool(Self::read_hklm_dword(
                 r"SYSTEM\CurrentControlSet\Services\USB",
                 "DisableSelectiveSuspend",
@@ -2187,6 +2481,9 @@ impl SystemProvider for WindowsNativeProvider {
                 SettingValue::Bool(Self::magnifier_follow("FollowNarrator", 1))
             }
             "accessibility.narrator_speech_speed" => SettingValue::Int(Self::narrator_speech_speed()),
+            "accessibility.magnifier_view_mode" => {
+                SettingValue::String(Self::magnifier_view_mode())
+            }
             "accessibility.narrator_speech_pitch" => SettingValue::Int(Self::narrator_speech_pitch()),
             "accessibility.narrator_speech_volume" => SettingValue::Int(Self::narrator_speech_volume()),
             "accessibility.live_captions_audio" => SettingValue::String(Self::live_captions_audio()),
@@ -2550,6 +2847,9 @@ impl SystemProvider for WindowsNativeProvider {
                 "Start_TrackProgs",
                 1,
             ) != 0),
+            "personalization.start_show_recently_added" => {
+                SettingValue::Bool(Self::start_show_recently_added())
+            },
 
             "devices.keyboard_repeat_rate" => {
                 let v: u32 = Self::read_hkcu_string(r"Control Panel\Keyboard", "KeyboardSpeed", "20")
@@ -2919,6 +3219,13 @@ impl SystemProvider for WindowsNativeProvider {
                         ("personalization.wallpaper_fit", SettingValue::String(mode)) => {
                 Self::set_wallpaper_fit(mode)?;
             }
+            ("personalization.background_type", SettingValue::String(mode)) => {
+                Self::set_background_type(mode)?;
+            }
+            ("personalization.background_slideshow_interval", SettingValue::String(mode)) => {
+                Self::set_background_slideshow_interval(mode)?;
+            }
+
             ("personalization.auto_accent_color", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(r"Control Panel\Desktop", "AutoColorization", if *on { 1 } else { 0 })?;
                 let got = Self::read_hkcu_dword(r"Control Panel\Desktop", "AutoColorization", if *on { 0 } else { 1 });
@@ -3623,6 +3930,9 @@ impl SystemProvider for WindowsNativeProvider {
             ("personalization.start_show_most_used", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(EXPLORER_ADV, "Start_TrackProgs", if *on { 1 } else { 0 })?;
             }
+            ("personalization.start_show_recently_added", SettingValue::Bool(on)) => {
+                Self::set_start_show_recently_added(*on)?;
+            }
 
             ("devices.keyboard_repeat_rate", SettingValue::String(mode)) => {
                 let n: u32 = match mode.as_str() {
@@ -3775,11 +4085,14 @@ impl SystemProvider for WindowsNativeProvider {
                 Self::write_hklm_dword(r"SOFTWARE\Microsoft\MiracastReceiver", "EnabledOn", v)?;
             }
             ("devices.touchpad_uri", SettingValue::Bool(on)) => {
-                Self::write_hkcu_dword(
-                    r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad",
-                    "LeaveOnWithMouse",
-                    if *on { 1 } else { 0 },
-                )?;
+                let path = r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad";
+                Self::write_hkcu_dword(path, "LeaveOnWithMouse", if *on { 1 } else { 0 })?;
+                let got = Self::read_hkcu_dword(path, "LeaveOnWithMouse", if *on { 0 } else { 1 }) != 0;
+                if got != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "LeaveOnWithMouse mismatch: want={on} got={got}"
+                    )));
+                }
             }
             ("devices.touchpad_tap", SettingValue::Bool(on)) => {
                 Self::set_precision_touchpad_bool("TapsEnabled", *on)?;
@@ -3802,6 +4115,25 @@ impl SystemProvider for WindowsNativeProvider {
             ("devices.touchpad_right_click_zone", SettingValue::Bool(on)) => {
                 Self::set_precision_touchpad_bool("RightClickZoneEnabled", *on)?;
             }
+            ("devices.touchpad_cursor_speed", SettingValue::Int(v)) => {
+                Self::set_precision_touchpad_cursor_speed_setting(*v)?;
+            }
+            ("devices.touchpad_sensitivity", SettingValue::String(mode)) => {
+                Self::set_precision_touchpad_sensitivity(mode)?;
+            }
+            ("devices.touchpad_three_finger_tap", SettingValue::String(mode)) => {
+                Self::set_precision_touchpad_tap_action("ThreeFingerTapEnabled", mode)?;
+            }
+            ("devices.touchpad_four_finger_tap", SettingValue::String(mode)) => {
+                Self::set_precision_touchpad_tap_action("FourFingerTapEnabled", mode)?;
+            }
+            ("devices.touchpad_three_finger_swipe", SettingValue::String(mode)) => {
+                Self::set_precision_touchpad_slide_action("ThreeFingerSlideEnabled", mode)?;
+            }
+            ("devices.touchpad_four_finger_swipe", SettingValue::String(mode)) => {
+                Self::set_precision_touchpad_slide_action("FourFingerSlideEnabled", mode)?;
+            }
+
             ("devices.usb_uri", SettingValue::Bool(on)) => {
                 Self::write_hklm_dword(
                     r"SYSTEM\CurrentControlSet\Services\USB",
@@ -4138,11 +4470,14 @@ impl SystemProvider for WindowsNativeProvider {
                 Self::write_hkcu_dword(r"Control Panel\Accessibility", "MessageDuration", dur)?;
             }
             ("accessibility.captions", SettingValue::Bool(on)) => {
-                Self::write_hkcu_dword(
-                    r"Software\Microsoft\Windows\CurrentVersion\Accessibility",
-                    "CaptionsOn",
-                    if *on { 1 } else { 0 },
-                )?;
+                let path = r"Software\Microsoft\Windows\CurrentVersion\Accessibility";
+                Self::write_hkcu_dword(path, "CaptionsOn", if *on { 1 } else { 0 })?;
+                let got = Self::read_hkcu_dword(path, "CaptionsOn", if *on { 0 } else { 1 }) != 0;
+                if got != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "CaptionsOn mismatch: want={on} got={got}"
+                    )));
+                }
             }
             ("accessibility.sticky_keys", SettingValue::Bool(on)) => {
                 crate::windows_accessibility::set_sticky_keys(*on)?;
@@ -4222,6 +4557,10 @@ impl SystemProvider for WindowsNativeProvider {
             ("accessibility.magnifier_follow_narrator", SettingValue::Bool(on)) => {
                 Self::set_magnifier_follow("FollowNarrator", *on)?;
             }
+            ("accessibility.magnifier_view_mode", SettingValue::String(mode)) => {
+                Self::set_magnifier_view_mode(mode)?;
+            }
+
             ("accessibility.narrator_speech_speed", SettingValue::Int(v)) => {
                 Self::set_narrator_speech_speed(*v)?;
             }

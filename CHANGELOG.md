@@ -1,3 +1,23 @@
+## Unreleased — local upgrade (honesty retitles + touchpad gestures/speed/sensitivity + background type/interval + Start recently added + magnifier view, 2026-12-25 Asia/Shanghai)
+
+- **Honesty retitles (same ids)**:
+  - `devices.touchpad_uri` → 「有鼠标时保持触摸板开启」 — real key LeaveOnWithMouse (not touchpad master/gestures).
+  - `accessibility.captions` → 「实时字幕」 — real key CaptionsOn on/off preference (not caption style); URI now livecaptions; write+readback.
+- **Catalog +10 Native** (total **343**): Native **255** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `devices.touchpad_cursor_speed` — PrecisionTouchPad CursorSpeed (Settings 1–10 ↔ reg ×2), readback
+  - `devices.touchpad_sensitivity` — AAPThreshold 0–3 select, readback
+  - `devices.touchpad_three_finger_tap` / `four_finger_tap` — Three/FourFingerTapEnabled 0–4, readback
+  - `devices.touchpad_three_finger_swipe` / `four_finger_swipe` — Three/FourFingerSlideEnabled 0–3, readback
+  - `personalization.background_type` — Explorer Wallpapers BackgroundType + DesktopSpotlight EnabledState, readback
+  - `personalization.background_slideshow_interval` — Desktop Slideshow Interval (ms presets), readback
+  - `personalization.start_show_recently_added` — Start\ShowRecentList (user toggle, not policy HideRecentlyAddedApps), readback
+  - `accessibility.magnifier_view_mode` — MagnificationMode 1/2/3, readback
+- History: PreviousValue restore for all new/retitled recoverable Native items.
+- Skipped (honesty): mouse pointer color (CursorColor alone does not regenerate cursor files); lock-screen background on sign-in (SID-scoped HKLM SystemProtectedUserData); lock-screen status apps; night light strength/schedule (CloudStore); Explorer Wallpapers BackgroundSlideShowInterval (Interval under Desktop Slideshow is the documented ms path used instead).
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **69 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe (22:30 Asia/Shanghai).
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (graphics Auto HDR/VRR/windowed + a11y magnifier/narrator/color-filter/live-captions + pen suggestions, 2026-12-25 Asia/Shanghai)
 
 - **Catalog +15 Native** (total **333**): Native **245** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.

@@ -1069,6 +1069,59 @@ ItemBuilder::new(
         .build(),
 
 
+
+        ItemBuilder::new(
+            "personalization.background_type",
+            "桌面背景类型",
+            "Desktop background type",
+            "图片 / 纯色 / 幻灯片 / Windows 聚焦（Explorer Wallpapers BackgroundType）",
+            Personalization, "背景", "Background",
+        )
+        .pinyin("zhuomian beijing leixing", "zmbj")
+        .aliases(&["背景类型", "BackgroundType", "slideshow", "Windows 聚焦", "纯色背景", "Spotlight"])
+        .tags(&["personalization", "wallpaper"])
+        .uri("ms-settings:personalization-background")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("picture", "图片", "Picture"),
+                opt("solid", "纯色", "Solid color"),
+                opt("slideshow", "幻灯片", "Slideshow"),
+                opt("spotlight", "Windows 聚焦", "Windows Spotlight"),
+            ],
+        }, SettingValue::String("picture".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers\BackgroundType (+ DesktopSpotlight EnabledState)")
+        .note("Native：写入 BackgroundType（0/1/2/3）并同步 DesktopSpotlight EnabledState，再回读 BackgroundType。幻灯片还需已配置相册；纯色还需已选颜色；本项不改图片文件。")
+        .source_hint("Explorer\\Wallpapers\\BackgroundType")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.background_slideshow_interval",
+            "桌面背景幻灯片间隔",
+            "Desktop slideshow interval",
+            "幻灯片切换间隔（Control Panel\\Personalization\\Desktop Slideshow\\Interval，毫秒）",
+            Personalization, "背景", "Background",
+        )
+        .pinyin("zhuomian beijing huandengpian jiange", "zmbj")
+        .aliases(&["幻灯片间隔", "Desktop Slideshow Interval", "slideshow interval"])
+        .tags(&["personalization", "wallpaper"])
+        .uri("ms-settings:personalization-background")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("1m", "1 分钟", "1 minute"),
+                opt("10m", "10 分钟", "10 minutes"),
+                opt("30m", "30 分钟", "30 minutes"),
+                opt("1h", "1 小时", "1 hour"),
+                opt("6h", "6 小时", "6 hours"),
+                opt("1d", "1 天", "1 day"),
+            ],
+        }, SettingValue::String("10m".into()))
+        .hint(r"HKCU\Control Panel\Personalization\Desktop Slideshow\Interval")
+        .note("Native：写入 Interval（毫秒）并回读。仅在背景类型为幻灯片时影响切换节奏。")
+        .source_hint("Desktop Slideshow\\Interval")
+        .build(),
+
         ItemBuilder::new(
             "personalization.lockscreen_uri",
             "锁屏壁纸路径",
@@ -3301,19 +3354,20 @@ ItemBuilder::new(
 
         ItemBuilder::new(
             "devices.touchpad_uri",
-            "触摸板",
-            "Touchpad",
-            "笔记本触摸板手势与灵敏度",
+            "有鼠标时保持触摸板开启",
+            "Leave touchpad on when a mouse is connected",
+            "连接鼠标时仍保持触摸板可用（PrecisionTouchPad LeaveOnWithMouse；不是触摸板总开关）",
             BluetoothAndDevices, "触摸板", "Touchpad",
         )
-        .pinyin("chumo ban", "cmb")
-        .aliases(&["触摸板", "触控板", "touchpad"])
+        .pinyin("you shubiao shi baochi chumo ban kaiqi", "ysb")
+        .aliases(&["有鼠标时保持触摸板开启", "LeaveOnWithMouse", "keep touchpad on with mouse", "连接鼠标时保持触摸板开启"])
+        .tags(&["touchpad", "devices"])
         .uri("ms-settings:devices-touchpad")
-        .status(Native).risk(Low).perm(User)
+        .status(Native).risk(Low).perm(User).recoverable(true)
         .control(SettingControl::Toggle, SettingValue::Bool(true))
         .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad\LeaveOnWithMouse")
-        .note("应用内开关「有鼠标时保持触摸板开启」等 Precision Touchpad 注册表项")
-        .source_hint("PrecisionTouchPad")
+        .note("Native：写入 LeaveOnWithMouse 并回读。标题已按真实键纠正；触摸板总开关/手势见同分类其他项。")
+        .source_hint(r"PrecisionTouchPad\LeaveOnWithMouse")
         .build(),
 
         ItemBuilder::new(
@@ -3442,6 +3496,152 @@ ItemBuilder::new(
         .source_hint("PrecisionTouchPad\\RightClickZoneEnabled")
         .build(),
 
+
+
+        ItemBuilder::new(
+            "devices.touchpad_cursor_speed",
+            "触摸板光标速度",
+            "Touchpad cursor speed",
+            "调整精确触摸板指针移动速度（设置里 1–10 对应注册表 CursorSpeed 2–20）",
+            BluetoothAndDevices, "触摸板", "Touchpad",
+        )
+        .pinyin("chumo ban guangbiao sudu", "cmb")
+        .aliases(&["触摸板速度", "CursorSpeed", "touchpad cursor speed", "触控板速度"])
+        .tags(&["touchpad", "devices"])
+        .uri("ms-settings:devices-touchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Range { min: 1, max: 10, step: 1, unit: "".into() }, SettingValue::Int(5))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad\CursorSpeed")
+        .note("Native：写入 CursorSpeed=档位×2（2–20）并回读。注册表改动后部分设备需注销才完全生效。")
+        .source_hint("PrecisionTouchPad\\CursorSpeed")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.touchpad_sensitivity",
+            "触摸板灵敏度",
+            "Touchpad sensitivity",
+            "精确触摸板触控灵敏度（Most/High/Medium/Low → AAPThreshold 0–3）",
+            BluetoothAndDevices, "触摸板", "Touchpad",
+        )
+        .pinyin("chumo ban lingmindu", "cmb")
+        .aliases(&["触摸板灵敏度", "AAPThreshold", "touchpad sensitivity"])
+        .tags(&["touchpad", "devices"])
+        .uri("ms-settings:devices-touchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("most", "最灵敏", "Most sensitive"),
+                opt("high", "高", "High sensitivity"),
+                opt("medium", "中", "Medium sensitivity"),
+                opt("low", "低", "Low sensitivity"),
+            ],
+        }, SettingValue::String("medium".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad\AAPThreshold")
+        .note("Native：写入 AAPThreshold（0/1/2/3）并回读。部分设备需注销后完全生效。")
+        .source_hint("PrecisionTouchPad\\AAPThreshold")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.touchpad_three_finger_tap",
+            "触摸板三指轻击",
+            "Touchpad three-finger tap",
+            "三指轻击执行的操作（无/搜索/通知中心/播放暂停/中键）",
+            BluetoothAndDevices, "触摸板", "Touchpad",
+        )
+        .pinyin("chumo ban sanzhi qingji", "cmb")
+        .aliases(&["三指轻击", "ThreeFingerTapEnabled", "three-finger tap"])
+        .tags(&["touchpad", "devices", "gestures"])
+        .uri("ms-settings:devices-touchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("nothing", "无", "Nothing"),
+                opt("search", "打开搜索", "Open search"),
+                opt("notification", "通知中心", "Notification center"),
+                opt("play_pause", "播放/暂停", "Play/pause"),
+                opt("middle", "中键单击", "Middle mouse button"),
+            ],
+        }, SettingValue::String("search".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad\ThreeFingerTapEnabled")
+        .note("Native：写入 ThreeFingerTapEnabled（0–4）并回读。立即生效可能依赖系统设置缓存；注册表路径已确认。")
+        .source_hint("PrecisionTouchPad\\ThreeFingerTapEnabled")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.touchpad_four_finger_tap",
+            "触摸板四指轻击",
+            "Touchpad four-finger tap",
+            "四指轻击执行的操作（无/搜索/通知中心/播放暂停/中键）",
+            BluetoothAndDevices, "触摸板", "Touchpad",
+        )
+        .pinyin("chumo ban sizhi qingji", "cmb")
+        .aliases(&["四指轻击", "FourFingerTapEnabled", "four-finger tap"])
+        .tags(&["touchpad", "devices", "gestures"])
+        .uri("ms-settings:devices-touchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("nothing", "无", "Nothing"),
+                opt("search", "打开搜索", "Open search"),
+                opt("notification", "通知中心", "Notification center"),
+                opt("play_pause", "播放/暂停", "Play/pause"),
+                opt("middle", "中键单击", "Middle mouse button"),
+            ],
+        }, SettingValue::String("notification".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad\FourFingerTapEnabled")
+        .note("Native：写入 FourFingerTapEnabled（0–4）并回读。自定义手势值 65535 回读为 notification 以外的原值展示为 nothing 以外需保留；本项不写自定义。")
+        .source_hint("PrecisionTouchPad\\FourFingerTapEnabled")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.touchpad_three_finger_swipe",
+            "触摸板三指滑动",
+            "Touchpad three-finger swipe",
+            "三指滑动手势：无 / 切换应用与显示桌面 / 切换桌面与显示桌面 / 更改音频和音量",
+            BluetoothAndDevices, "触摸板", "Touchpad",
+        )
+        .pinyin("chumo ban sanzhi huadong", "cmb")
+        .aliases(&["三指滑动", "ThreeFingerSlideEnabled", "three-finger swipe"])
+        .tags(&["touchpad", "devices", "gestures"])
+        .uri("ms-settings:devices-touchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("nothing", "无", "Nothing"),
+                opt("switch_apps", "切换应用并显示桌面", "Switch apps and show desktop"),
+                opt("switch_desktops", "切换桌面并显示桌面", "Switch desktops and show desktop"),
+                opt("audio", "更改音频和音量", "Change audio and volume"),
+            ],
+        }, SettingValue::String("switch_apps".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad\ThreeFingerSlideEnabled")
+        .note("Native：写入 ThreeFingerSlideEnabled（0–3）并回读。单方向自定义手势不在本项。")
+        .source_hint("PrecisionTouchPad\\ThreeFingerSlideEnabled")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.touchpad_four_finger_swipe",
+            "触摸板四指滑动",
+            "Touchpad four-finger swipe",
+            "四指滑动手势：无 / 切换应用与显示桌面 / 切换桌面与显示桌面 / 更改音频和音量（与三指滑动同枚举）",
+            BluetoothAndDevices, "触摸板", "Touchpad",
+        )
+        .pinyin("chumo ban sizhi huadong", "cmb")
+        .aliases(&["四指滑动", "FourFingerSlideEnabled", "four-finger swipe"])
+        .tags(&["touchpad", "devices", "gestures"])
+        .uri("ms-settings:devices-touchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("nothing", "无", "Nothing"),
+                opt("switch_apps", "切换应用并显示桌面", "Switch apps and show desktop"),
+                opt("switch_desktops", "切换桌面并显示桌面", "Switch desktops and show desktop"),
+                opt("audio", "更改音频和音量", "Change audio and volume"),
+            ],
+        }, SettingValue::String("switch_desktops".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad\FourFingerSlideEnabled")
+        .note("Native：写入 FourFingerSlideEnabled（0–3）并回读。枚举与三指滑动一致（设置 UI 同组选项）。")
+        .source_hint("PrecisionTouchPad\\FourFingerSlideEnabled")
+        .build(),
 
         ItemBuilder::new(
             "devices.usb_uri",
@@ -3848,6 +4048,25 @@ ItemBuilder::new(
         .source_hint("Start_TrackProgs")
         .build(),
 
+
+
+        ItemBuilder::new(
+            "personalization.start_show_recently_added",
+            "开始菜单显示最近添加的应用",
+            "Show recently added apps in Start",
+            "在开始菜单中显示最近安装的应用",
+            Personalization, "开始", "Start",
+        )
+        .pinyin("kaishi caidan zuijin tianjia yingyong", "kscd")
+        .aliases(&["最近添加的应用", "ShowRecentList", "recently added apps", "最近添加"])
+        .tags(&["start", "personalization"])
+        .uri("ms-settings:personalization-start")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Start\ShowRecentList")
+        .note("Native：写入 Start\\ShowRecentList 并回读。这是用户级开关，不是 HideRecentlyAddedApps 策略键；最常用应用见 start_show_most_used。")
+        .source_hint("Start\\ShowRecentList")
+        .build(),
 
         ItemBuilder::new(
             "personalization.dynamic_lighting_uri",
@@ -4265,6 +4484,31 @@ ItemBuilder::new(
         .hint(r"HKCU\Software\Microsoft\ScreenMagnifier\FollowNarrator")
         .note("Native：写入 FollowNarrator 并回读。")
         .source_hint("ScreenMagnifier FollowNarrator")
+        .build(),
+
+
+        ItemBuilder::new(
+            "accessibility.magnifier_view_mode",
+            "放大镜视图",
+            "Magnifier view",
+            "全屏 / 镜头 / 停靠（ScreenMagnifier MagnificationMode）",
+            Accessibility, "视觉", "Vision",
+        )
+        .pinyin("fangdajing shitu", "fdj")
+        .aliases(&["放大镜视图", "MagnificationMode", "magnifier full screen", "lens", "docked"])
+        .tags(&["accessibility", "magnifier"])
+        .uri("ms-settings:easeofaccess-magnifier")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("docked", "停靠", "Docked"),
+                opt("fullscreen", "全屏", "Full screen"),
+                opt("lens", "镜头", "Lens"),
+            ],
+        }, SettingValue::String("fullscreen".into()))
+        .hint(r"HKCU\Software\Microsoft\ScreenMagnifier\MagnificationMode")
+        .note("Native：写入 MagnificationMode（1=停靠/2=全屏/3=镜头）并回读。正在运行的放大镜可能需重启实例才切换视图。")
+        .source_hint("ScreenMagnifier MagnificationMode")
         .build(),
 
         ItemBuilder::new(
@@ -5079,19 +5323,20 @@ ItemBuilder::new(
 
         ItemBuilder::new(
             "accessibility.captions",
-            "字幕样式（启用实时字幕偏好）",
-            "Captions",
-            "启用更易读的字幕相关辅助偏好",
+            "实时字幕",
+            "Live captions",
+            "打开或关闭实时字幕偏好（CaptionsOn；不是字幕样式/外观）",
             Accessibility, "字幕", "Captions",
         )
-        .pinyin("zimu yangshi", "zm")
-        .aliases(&["字幕", "实时字幕", "captions", "live captions"])
-        .tags(&["accessibility"])
-        .uri("ms-settings:easeofaccess-closedcaptioning")
-        .status(Native).risk(Low).perm(User)
+        .pinyin("shishi zimu", "sszm")
+        .aliases(&["实时字幕", "Live captions", "CaptionsOn", "字幕开关"])
+        .tags(&["accessibility", "captions"])
+        .uri("ms-settings:easeofaccess-livecaptions")
+        .status(Native).risk(Low).perm(User).recoverable(true)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
-        .hint(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Affinity\Captions / HKCU EaseOfAccess captions")
-        .note("完整实时字幕引擎仍由系统提供；此处切换常见字幕辅助偏好")
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Accessibility\CaptionsOn")
+        .note("Native：写入 CaptionsOn 并回读。这是实时字幕开/关偏好，不是字幕样式；样式引擎仍由系统页提供。音频源见 accessibility.live_captions_audio。")
+        .source_hint(r"Accessibility\CaptionsOn")
         .build(),
 
         ItemBuilder::new(
@@ -6821,6 +7066,18 @@ mod tests {
             "accessibility.narrator_speech_volume",
             "accessibility.live_captions_audio",
             "devices.pen_app_suggestions",
+            "devices.touchpad_uri",
+            "accessibility.captions",
+            "devices.touchpad_cursor_speed",
+            "devices.touchpad_sensitivity",
+            "devices.touchpad_three_finger_tap",
+            "devices.touchpad_four_finger_tap",
+            "devices.touchpad_three_finger_swipe",
+            "devices.touchpad_four_finger_swipe",
+            "personalization.background_type",
+            "personalization.background_slideshow_interval",
+            "personalization.start_show_recently_added",
+            "accessibility.magnifier_view_mode",
         ] {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Native, "{} should be Native", id);
