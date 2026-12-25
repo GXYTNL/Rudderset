@@ -74,7 +74,7 @@ pub fn plan_history_restore(
             HistoryRestore::Unavailable("该操作只打开界面，没有可恢复的设置变更。".into())
         }
         "update.optional_updates" => HistoryRestore::Unavailable(
-            "可选更新扫描不能撤销；列出/安装结果不由该命令写回。".into(),
+            "可选更新扫描/安装不能撤销。已安装的更新需用系统更新历史或卸载入口处理；Rudderset 不会假装可回滚更新包。".into(),
         ),
         "system.recovery_reset" => HistoryRestore::Unavailable(
             "打开系统重置向导不能从历史撤销；Rudderset 也不会在应用内执行重置。".into(),
@@ -204,9 +204,16 @@ fn restore_bluetooth(prev: &str, cmd: &str) -> HistoryRestore {
         return HistoryRestore::Unavailable("刷新蓝牙状态没有改变蓝牙设置。".into());
     }
     let lower = cmd.to_ascii_lowercase();
-    if lower.starts_with("remove:") || lower == "pair" || lower == "pair:open" {
+    if lower.starts_with("remove:")
+        || lower == "pair"
+        || lower == "pair:open"
+        || lower.starts_with("pair:")
+        || lower == "discover"
+        || lower == "scan_nearby"
+        || lower == "inquiry"
+    {
         return HistoryRestore::Unavailable(
-            "蓝牙配对/取消配对不能通过写回状态摘要自动恢复；请用系统蓝牙页或重新配对。".into(),
+            "蓝牙扫描/配对/取消配对不能通过写回状态摘要自动恢复；已配对设备可再执行 remove，新配对请重新扫描。".into(),
         );
     }
     if lower == "power:on" || lower == "on" || lower == "power:off" || lower == "off" {
@@ -481,6 +488,13 @@ mod tests {
     }
 
     #[test]
+        #[test]
+    fn bluetooth_discover_is_not_restorable() {
+        let prev = s("bluetooth: power=on radio=Intel devices=(none) nearby=(none)");
+        let plan = plan_history_restore("devices.bluetooth_uri", &prev, &s("discover"));
+        assert!(matches!(plan, HistoryRestore::Unavailable(_)));
+    }
+
     fn bluetooth_power_restores_previous_power() {
         let prev = s("bluetooth: power=on radio=Intel connectable=true discoverable=false devices=(none)");
         let plan = plan_history_restore("devices.bluetooth_uri", &prev, &s("power:off"));

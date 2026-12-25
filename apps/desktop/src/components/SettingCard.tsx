@@ -64,10 +64,20 @@ function friendlyCurrent(detail: SettingDetail): string {
   }
   if (id === "devices.bluetooth_uri") {
     const power = takeField(s, "power") ?? "unknown";
-    const devices = parsePipeList(takeField(s, "devices")).length;
+    const devices = parsePipeList(takeField(s, "devices")).filter((d) => d && d !== "(none)").length;
+    const nearby = parsePipeList(takeField(s, "nearby")).filter((d) => d && d !== "(none)").length;
     const radio = takeField(s, "radio") ?? "";
-    return "电源 " + power + (radio ? " · " + radio : "") + " · 设备 " + devices;
+    return (
+      "电源 " +
+      power +
+      (radio ? " · " + radio : "") +
+      " · 已配对 " +
+      devices +
+      " · 附近 " +
+      nearby
+    );
   }
+
   if (id === "apps.default_apps_uri") {
     const parts = parsePipeList(s.replace(/^defaults:\s*/, "").split(" ;")[0]);
     return parts.length ? "已读取 " + parts.length + " 项关联" : s;
@@ -112,6 +122,8 @@ const EndpointPanel: React.FC<{
   const [vpnNewServer, setVpnNewServer] = useState("");
   const [vpnNewType, setVpnNewType] = useState("sstp");
   const [deviceFilter, setDeviceFilter] = useState("");
+  const [btPin, setBtPin] = useState("");
+  const [wifiImport, setWifiImport] = useState("");
 
   const send = (command: string) =>
     onProposeChange(id, { type: "string", value: command });
@@ -191,6 +203,27 @@ const EndpointPanel: React.FC<{
             </button>
           </div>
         </div>
+
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">导入企业 WLAN 配置（XML 路径或粘贴）</div>
+          <div className="endpoint-join">
+            <textarea
+              className="fluent-input"
+              style={{ minHeight: 72, width: "100%" }}
+              placeholder="WLANProfile XML 文件路径，或直接粘贴 XML"
+              value={wifiImport}
+              onChange={(e) => setWifiImport(e.target.value)}
+            />
+            <button
+              className="btn btn-primary"
+              disabled={!wifiImport.trim()}
+              onClick={() => send("import_profile:" + wifiImport.trim())}
+            >
+              导入配置
+            </button>
+          </div>
+          <div className="endpoint-hint">用于企业/EAP 配置文件；证书交互仍可能需要系统向导</div>
+        </div>
       </div>
     );
   }
@@ -261,17 +294,6 @@ const EndpointPanel: React.FC<{
             />
           </div>
           <div className="endpoint-hint">留空则使用已保存凭据；交互式弹窗仍请用系统 VPN 页</div>
-        <div className="endpoint-section">
-          <div className="endpoint-section-title">导入企业 WLANProfile</div>
-          <button
-            className="btn"
-            disabled={!joinPass.trim() || (!joinPass.includes("<") && !joinPass.toLowerCase().includes(".xml") && !joinPass.toLowerCase().includes("wlanprofile"))}
-            onClick={() => send("import_profile:" + joinPass.trim())}
-          >
-            从下方/密码框导入 XML 或路径
-          </button>
-          <div className="endpoint-hint">将 WLANProfile XML 路径或内容粘贴到密码框后点导入。不窃取密钥；交互式证书仍用系统页</div>
-        </div>
         </div>
         <div className="endpoint-section">
           <div className="endpoint-section-title">新建 VPN（基础）</div>
@@ -324,7 +346,8 @@ const EndpointPanel: React.FC<{
   if (id === "devices.bluetooth_uri") {
     const power = takeField(raw, "power") ?? "unknown";
     const radio = takeField(raw, "radio") ?? "";
-    const devices = parsePipeList(takeField(raw, "devices"));
+    const devices = parsePipeList(takeField(raw, "devices")).filter((d) => d && d !== "(none)");
+    const nearby = parsePipeList(takeField(raw, "nearby")).filter((d) => d && d !== "(none)");
     return (
       <div className="endpoint-panel">
         <div className="endpoint-toolbar">
@@ -333,21 +356,58 @@ const EndpointPanel: React.FC<{
           <button className="btn btn-primary" onClick={() => send("power:on")}>打开</button>
           <button className="btn" onClick={() => send("power:off")}>关闭</button>
           <button className="btn" onClick={() => send("refresh")}>刷新</button>
-          {detail.item.ms_settings_uri && (
-            <button className="btn" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>
-              配对 / 系统页 <IconExternal size={14} />
-            </button>
+          <button className="btn btn-primary" onClick={() => send("discover")}>扫描附近设备</button>
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">附近设备（应用内询查）</div>
+          {nearby.length === 0 ? (
+            <div className="endpoint-empty">暂无询查结果，请先扫描</div>
+          ) : (
+            nearby.map((d) => {
+              const name = d.includes("@") ? d.slice(0, d.lastIndexOf("@")) : d;
+              const addr = d.includes("@") ? d.slice(d.lastIndexOf("@") + 1) : "";
+              return (
+                <div className="endpoint-row" key={"near-" + d}>
+                  <span>
+                    {name}
+                    {addr ? <span className="meta-chip">{addr}</span> : null}
+                  </span>
+                  <div className="endpoint-actions">
+                    <button
+                      className="btn btn-primary"
+                      onClick={() =>
+                        send(
+                          "pair:" +
+                            name +
+                            (btPin.trim() ? String.fromCharCode(0x1f) + btPin.trim() : "")
+                        )
+                      }
+                    >
+                      配对
+                    </button>
+                  </div>
+                </div>
+              );
+            })
           )}
+          <div className="endpoint-join">
+            <input
+              className="fluent-input"
+              placeholder="PIN（经典配对可选；留空则走 API 向导）"
+              value={btPin}
+              onChange={(e) => setBtPin(e.target.value)}
+            />
+          </div>
         </div>
         <div className="endpoint-section">
           <div className="endpoint-section-title">已配对 / 已连接设备</div>
           {devices.length === 0 ? (
-            <div className="endpoint-empty">暂无设备（新设备请用 pair:open 或系统蓝牙页配对）</div>
+            <div className="endpoint-empty">暂无已配对设备</div>
           ) : (
             devices.map((d) => {
               const label = d
-                .replace(/\[connected\*\]$/, "")
-                .replace(/\[paired\]$/, "")
+                .replace("[connected*]", "")
+                .replace("[paired]", "")
                 .replace(/\*$/, "");
               return (
                 <div className="endpoint-row" key={d}>
@@ -367,11 +427,18 @@ const EndpointPanel: React.FC<{
           )}
         </div>
         <div className="endpoint-toolbar">
-          <button className="btn" onClick={() => send("pair:open")}>打开配对向导</button>
           <button className="btn" onClick={() => send("discovery:on")}>可被发现</button>
           <button className="btn" onClick={() => send("discovery:off")}>不可发现</button>
+          {detail.item.ms_settings_uri && (
+            <button className="btn" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>
+              系统蓝牙页（后备） <IconExternal size={14} />
+            </button>
+          )}
+          <button className="btn" onClick={() => send("pair:open")}>打开系统配对页（后备）</button>
         </div>
-        <div className="endpoint-hint">电源开关通过启用/禁用蓝牙适配器设备节点实现；新设备配对仍走系统向导（pair:open）</div>
+        <div className="endpoint-hint">
+          应用内通过 BluetoothFindFirstDevice 询查 + BluetoothAuthenticateDevice 配对；部分 BLE/SSP 设备仍可能需要系统页
+        </div>
       </div>
     );
   }
@@ -533,7 +600,60 @@ const EndpointPanel: React.FC<{
     );
   }
 
-  return null;
+  if (id === "update.optional_updates") {
+    const count = takeField(raw, "count") ?? "0";
+    const itemsRaw = takeField(raw, "items") ?? "";
+    const items = parsePipeList(itemsRaw).filter((d) => d && d !== "(none)");
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <span className="meta-chip">可选/驱动：{count}</span>
+          <button className="btn btn-primary" onClick={() => send("scan")}>扫描并列出</button>
+          <button className="btn" onClick={() => send("refresh")}>刷新摘要</button>
+          {detail.item.ms_settings_uri && (
+            <button className="btn" onClick={() => send("open")}>
+              系统可选更新页（后备） <IconExternal size={14} />
+            </button>
+          )}
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">可安装的可选更新（WUA COM）</div>
+          {items.length === 0 ? (
+            <div className="endpoint-empty">暂无列表，请先扫描</div>
+          ) : (
+            items.map((row) => {
+              const parts = row.split("|");
+              const flag = parts[0] ?? "optional";
+              const title = parts[1] ?? row;
+              const updateId = parts[2] ?? "";
+              return (
+                <div className="endpoint-row" key={updateId || row}>
+                  <span>
+                    {title}
+                    <span className="meta-chip">{flag}</span>
+                  </span>
+                  <div className="endpoint-actions">
+                    <button
+                      className="btn btn-primary"
+                      disabled={!updateId}
+                      onClick={() => send("install:" + updateId)}
+                    >
+                      安装
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+        <div className="endpoint-hint">
+          通过 Microsoft.Update.Session 搜索 IsOptional / BrowseOnly / Driver；安装会下载并调用 WUA Installer，需确认安全工作流
+        </div>
+      </div>
+    );
+  }
+
+    return null;
 };
 
 const ENDPOINT_IDS = new Set([
@@ -544,6 +664,7 @@ const ENDPOINT_IDS = new Set([
   "devices.bluetooth_uri",
   "apps.default_apps_uri",
   "devices.device_manager",
+  "update.optional_updates",
 ]);
 
 export const SettingCard: React.FC<Props> = ({

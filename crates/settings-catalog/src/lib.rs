@@ -648,7 +648,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "devices.bluetooth_uri",
             "蓝牙设备配对与管理",
             "Bluetooth Devices",
-            "应用内开关蓝牙适配器电源、枚举已配对设备；新设备配对打开系统蓝牙页",
+            "应用内开关蓝牙电源、扫描附近设备并配对（BluetoothAuthenticateDevice）；系统页仅作后备",
             BluetoothAndDevices, "蓝牙", "Bluetooth",
         )
         .pinyin("lanya shebei peidui", "lysb")
@@ -657,7 +657,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Managed).risk(Medium).perm(Admin)
         .control(SettingControl::Action { action_label: "刷新蓝牙状态".into() }, SettingValue::String("idle".into()))
         .hint(r"SetupDiGetClassDevs(GUID_DEVCLASS_BLUETOOTH)+CM_Enable/Disable_DevNode; BluetoothFindFirstDevice")
-        .note("应用内通过 PnP 启用/禁用蓝牙适配器实现电源开关，并列出已配对/已连接设备；新设备配对与高级选项仍用系统页")
+        .note("应用内 PnP 电源开关 + 询查发现 + AuthenticateDevice 配对（可填 PIN）；BLE/SSP 复杂场景仍可能需系统页后备")
         .source_hint("Bluetooth PnP + device enumeration")
         .build(),
 
@@ -3263,7 +3263,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "update.optional_updates",
             "可选更新",
             "Optional updates",
-            "受控：触发更新扫描并只读展示最近扫描线索；列出/安装可选驱动仍可能需要系统可选更新页",
+            "受控：经 Windows Update Agent COM 列出可选/驱动更新，确认后可安装；系统页仅作后备",
             WindowsUpdate, "其他选项", "More options",
         )
         .pinyin("kexuan gengxin", "kxgx")
@@ -3272,8 +3272,8 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:windowsupdate-optionalupdates")
         .status(Managed).risk(Medium).perm(Admin).recoverable(false)
         .control(SettingControl::Action { action_label: "扫描可选更新".to_string() }, SettingValue::String("idle".into()))
-        .hint("UsoClient StartInteractiveScan + update session clues; install UI may still be system page")
-        .note("Managed：扫描是真实系统调用；不把扫描冒充为已列出或已安装可选更新")
+        .hint("UsoClient scan + Microsoft.Update.Session Search/Download/Install for optional/driver updates")
+        .note("Managed：WUA COM 真实列出与安装；open 才打开系统可选更新页")
         .source_hint("Windows Update Orchestrator")
         .build(),
 

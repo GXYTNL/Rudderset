@@ -862,60 +862,236 @@ pub fn cabc_brightness_summary() -> String {
     }
 }
 
-pub fn optional_updates_summary() -> String {
+fn optional_updates_cache() -> &'static std::sync::Mutex<Vec<(String, String, bool)>> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<Vec<(String, String, bool)>>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(Vec::new()))
+}
+
+fn optional_last_scan_clue() -> String {
     #[cfg(windows)]
     {
-        let last = {
-            use winreg::enums::*;
-            use winreg::RegKey;
-            let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-            hklm.open_subkey(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings")
-                .ok()
-                .and_then(|k| k.get_value::<String, _>("LastToastProgressScanTime").ok())
-                .or_else(|| {
-                    hklm.open_subkey(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings")
-                        .ok()
-                        .and_then(|k| k.get_value::<String, _>("LastSuccessfulScanTimestamp").ok())
-                })
-                .unwrap_or_else(|| "unknown".into())
-        };
-        format!("optional_updates: last_scan_clue={last} ; note=scan_via_usoclient_list_may_need_system_page")
+        use winreg::enums::*;
+        use winreg::RegKey;
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+        hklm.open_subkey(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings")
+            .ok()
+            .and_then(|k| k.get_value::<String, _>("LastToastProgressScanTime").ok())
+            .or_else(|| {
+                hklm.open_subkey(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings")
+                    .ok()
+                    .and_then(|k| k.get_value::<String, _>("LastSuccessfulScanTimestamp").ok())
+            })
+            .unwrap_or_else(|| "unknown".into())
     }
     #[cfg(not(windows))]
     {
-        "optional_updates: last_scan_clue=sandbox ; note=scan_via_usoclient_list_may_need_system_page".into()
+        "sandbox".into()
+    }
+}
+
+fn format_optional_updates_summary(items: &[(String, String, bool)]) -> String {
+    let last = optional_last_scan_clue();
+    let list = if items.is_empty() {
+        "(none)".to_string()
+    } else {
+        items
+            .iter()
+            .map(|(id, title, opt)| {
+                let flag = if *opt { "optional" } else { "other" };
+                format!("{flag}|{title}|{id}")
+            })
+            .collect::<Vec<_>>()
+            .join("||")
+    };
+    format!(
+        "optional_updates: count={} last_scan_clue={} items={} ; note=wua_com_list_install",
+        items.len(),
+        last,
+        list
+    )
+}
+
+pub fn optional_updates_summary() -> String {
+    let items = optional_updates_cache()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    format_optional_updates_summary(&items)
+}
+/// Search optional / browse-only / driver updates via Windows Update Agent COM.
+fn optional_updates_wua_search() -> Result<Vec<(String, String, bool)>, DomainError> {
+    #[cfg(windows)]
+    {
+        let script = r#"
+$ErrorActionPreference = 'Stop'
+$session = New-Object -ComObject Microsoft.Update.Session
+$searcher = $session.CreateUpdateSearcher()
+$searcher.Online = $true
+$result = $searcher.Search('IsInstalled=0 and IsHidden=0')
+$rows = New-Object System.Collections.Generic.List[string]
+for ($i = 0; $i -lt $result.Updates.Count; $i++) {
+  $u = $result.Updates.Item($i)
+  $isDriver = $false
+  try {
+    for ($c = 0; $c -lt $u.Categories.Count; $c++) {
+      $name = [string]$u.Categories.Item($c).Name
+      if ($name -match 'Driver') { $isDriver = $true; break }
+    }
+  } catch {}
+  $keep = $false
+  try { if ($u.IsOptional) { $keep = $true } } catch {}
+  try { if ($u.BrowseOnly) { $keep = $true } } catch {}
+  if ($isDriver) { $keep = $true }
+  if (-not $keep) { continue }
+  $id = [string]$u.Identity.UpdateID
+  $title = (([string]$u.Title) -replace '[\x00-\x1f\|]+',' ').Trim()
+  $opt = $false
+  try { $opt = [bool]$u.IsOptional } catch { $opt = $isDriver }
+  $flag = if ($opt) { '1' } else { '0' }
+  $rows.Add(($id + [char]9 + $title + [char]9 + $flag))
+}
+[Console]::Out.Write(($rows -join [char]10))
+"#;
+        let out = run_powershell(script)?;
+        let mut items: Vec<(String, String, bool)> = Vec::new();
+        for line in out.lines() {
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
+            }
+            let parts: Vec<&str> = line.splitn(3, '\t').collect();
+            if parts.len() < 2 {
+                continue;
+            }
+            let id = parts[0].trim().to_string();
+            let title = parts[1].trim().to_string();
+            if id.is_empty() || title.is_empty() {
+                continue;
+            }
+            let opt = parts.get(2).map(|s| s.trim() == "1").unwrap_or(true);
+            items.push((id, title, opt));
+        }
+        if let Ok(mut g) = optional_updates_cache().lock() {
+            *g = items.clone();
+        }
+        Ok(items)
+    }
+    #[cfg(not(windows))]
+    {
+        let items = vec![(
+            "sandbox-optional-1".into(),
+            "Sandbox Optional Update Demo".into(),
+            true,
+        )];
+        if let Ok(mut g) = optional_updates_cache().lock() {
+            *g = items.clone();
+        }
+        Ok(items)
+    }
+}
+
+fn optional_updates_wua_install(update_id: &str) -> Result<String, DomainError> {
+    let update_id = update_id.trim();
+    if update_id.is_empty() {
+        return Err(DomainError::ValidationFailed(
+            "install: 后需要 UpdateID".into(),
+        ));
+    }
+    if let Ok(g) = optional_updates_cache().lock() {
+        if !g.is_empty() && !g.iter().any(|(id, _, _)| id == update_id) {
+            return Err(DomainError::ValidationFailed(format!(
+                "UpdateID '{update_id}' 不在最近一次可选更新扫描结果中；请先 scan"
+            )));
+        }
+    }
+    #[cfg(windows)]
+    {
+        let safe_id = update_id.replace(char::from_u32(0x27).unwrap(), "").replace(char::from_u32(0x22).unwrap(), "");
+        let script = format!(
+            r#"$ErrorActionPreference = 'Stop'
+$want = '{id}'
+$session = New-Object -ComObject Microsoft.Update.Session
+$searcher = $session.CreateUpdateSearcher()
+$searcher.Online = $true
+$result = $searcher.Search('IsInstalled=0 and IsHidden=0')
+$coll = New-Object -ComObject Microsoft.Update.UpdateColl
+$found = $false
+for ($i = 0; $i -lt $result.Updates.Count; $i++) {{
+  $u = $result.Updates.Item($i)
+  if ([string]$u.Identity.UpdateID -eq $want) {{
+    if (-not $u.EulaAccepted) {{ $u.AcceptEula() | Out-Null }}
+    [void]$coll.Add($u)
+    $found = $true
+    break
+  }}
+}}
+if (-not $found) {{ throw "update_not_found:$want" }}
+$downloader = $session.CreateUpdateDownloader()
+$downloader.Updates = $coll
+$dl = $downloader.Download()
+if ($dl.ResultCode -gt 3) {{ throw "download_failed:$($dl.ResultCode)" }}
+$installer = $session.CreateUpdateInstaller()
+$installer.Updates = $coll
+$inst = $installer.Install()
+Write-Output ("installed id=$want result=$($inst.ResultCode) reboot=$($inst.RebootRequired)")
+"#,
+            id = safe_id
+        );
+        let out = run_powershell(&script)?;
+        Ok(out)
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(format!(
+            "installed id={update_id} result=2 reboot=False (sandbox)"
+        ))
     }
 }
 
 pub fn optional_updates_scan(cmd: &str) -> Result<String, DomainError> {
-    let c = cmd.trim().to_ascii_lowercase();
+    let raw = cmd.trim();
+    let c = raw.to_ascii_lowercase();
     if c.is_empty() || c == "refresh" || c == "idle" || c == "ready" {
         return Ok(optional_updates_summary());
     }
-    if c == "scan" || c == "startscan" || c == "open" {
+    if c == "scan" || c == "startscan" || c == "list" {
         #[cfg(windows)]
         {
-            let status = std::process::Command::new("UsoClient.exe")
+            let _ = std::process::Command::new("UsoClient.exe")
                 .arg("StartInteractiveScan")
-                .status()
-                .map_err(|e| DomainError::ProviderError(format!("启动 UsoClient 失败: {e}")))?;
-            if !status.success() {
-                return Err(DomainError::ProviderError(format!(
-                    "UsoClient StartInteractiveScan 退出码 {:?}",
-                    status.code()
-                )));
-            }
-            return Ok(format!("scanned ; {}", optional_updates_summary()));
+                .status();
         }
-        #[cfg(not(windows))]
+        let items = optional_updates_wua_search()?;
+        return Ok(format_optional_updates_summary(&items));
+    }
+    if let Some(id) = raw.strip_prefix("install:") {
+        let msg = optional_updates_wua_install(id)?;
+        let _ = optional_updates_wua_search();
+        return Ok(format!("{msg} ; {}", optional_updates_summary()));
+    }
+    if c == "open" {
+        #[cfg(windows)]
         {
-            return Ok(format!("scanned ; {}", optional_updates_summary()));
+            let _ = std::process::Command::new("cmd")
+                .args([
+                    "/C",
+                    "start",
+                    "",
+                    "ms-settings:windowsupdate-optionalupdates",
+                ])
+                .status();
         }
+        return Ok(format!(
+            "opened_system_optional_updates_page ; {}",
+            optional_updates_summary()
+        ));
     }
     Err(DomainError::ValidationFailed(format!(
-        "未知可选更新命令 '{cmd}'（支持 scan / refresh）"
+        "未知可选更新命令 '{cmd}'（支持 scan / list / install:<UpdateID> / refresh / open）"
     )))
 }
+
 
 pub fn recovery_reset_open(cmd: &str) -> Result<String, DomainError> {
     let c = cmd.trim().to_ascii_lowercase();

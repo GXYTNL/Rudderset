@@ -223,13 +223,40 @@ impl SystemProvider for SandboxProvider {
         }
         
         if setting_id == "update.optional_updates" {
-            return sandbox_command(
-                self,
-                setting_id,
-                value,
-                &["scan", "startscan", "open", "refresh"],
-                "optional_updates: last_scan_clue=sandbox_scanned ; note=scan_via_usoclient_list_may_need_system_page",
-            );
+            if let SettingValue::String(cmd) = value {
+                let raw = cmd.trim();
+                let lower = raw.to_ascii_lowercase();
+                if lower.is_empty()
+                    || lower == "refresh"
+                    || lower == "idle"
+                    || lower == "ready"
+                    || lower == "scan"
+                    || lower == "startscan"
+                    || lower == "list"
+                    || lower == "open"
+                {
+                    let summary = "optional_updates: count=1 last_scan_clue=sandbox_scanned items=optional|Sandbox Optional Update Demo|sandbox-optional-1 ; note=wua_com_list_install";
+                    let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                    guard.values.insert(
+                        setting_id.to_string(),
+                        SettingValue::String(summary.into()),
+                    );
+                    self.persist(&guard)?;
+                    return Ok(());
+                }
+                if let Some(id) = raw.strip_prefix("install:") {
+                    let summary = format!(
+                        "installed id={id} result=2 reboot=False (sandbox) ; optional_updates: count=0 last_scan_clue=sandbox_scanned items=(none) ; note=wua_com_list_install"
+                    );
+                    let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                    guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                    self.persist(&guard)?;
+                    return Ok(());
+                }
+            }
+            return Err(DomainError::ValidationFailed(
+                "未知可选更新命令（sandbox 支持 scan / list / install:<id> / refresh / open）".into(),
+            ));
         }
         if setting_id == "system.recovery_reset" {
             match value {
@@ -652,7 +679,6 @@ mod tests {
     use new_settings_domain::SettingValue;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    #[test]
     #[test]
     fn restore_create_command_is_accepted_and_placeholder_is_rejected() {
         let dir = std::env::temp_dir().join(format!("ns-restore-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));

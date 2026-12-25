@@ -928,6 +928,199 @@ fn bluetooth_list_devices() -> Vec<String> {
     out
 }
 
+
+use std::sync::Mutex;
+use std::sync::OnceLock;
+
+fn nearby_cache() -> &'static Mutex<Vec<(String, String, u64)>> {
+    static CACHE: OnceLock<Mutex<Vec<(String, String, u64)>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+fn format_bt_address(addr: &windows_sys::Win32::Devices::Bluetooth::BLUETOOTH_ADDRESS) -> String {
+    // Prefer the 6-byte form; fall back to ullLong packing.
+    unsafe {
+        let bytes = addr.Anonymous.rgBytes;
+        format!(
+            "{:02X}:{:02X}:{:02X}:{:02X}:{:02X}:{:02X}",
+            bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5]
+        )
+    }
+}
+
+fn bt_addr_ull(addr: &windows_sys::Win32::Devices::Bluetooth::BLUETOOTH_ADDRESS) -> u64 {
+    unsafe { addr.Anonymous.ullLong }
+}
+
+/// Active inquiry for nearby (unauthenticated) devices. Results are cached for summary + pair.
+fn bluetooth_discover_nearby() -> Result<Vec<(String, String, u64)>, DomainError> {
+    use windows_sys::Win32::Devices::Bluetooth::{
+        BluetoothFindDeviceClose, BluetoothFindFirstDevice, BluetoothFindNextDevice,
+        BLUETOOTH_DEVICE_INFO, BLUETOOTH_DEVICE_SEARCH_PARAMS,
+    };
+    let mut out: Vec<(String, String, u64)> = Vec::new();
+    unsafe {
+        let mut search: BLUETOOTH_DEVICE_SEARCH_PARAMS = std::mem::zeroed();
+        search.dwSize = std::mem::size_of::<BLUETOOTH_DEVICE_SEARCH_PARAMS>() as u32;
+        search.fReturnAuthenticated = 1;
+        search.fReturnRemembered = 1;
+        search.fReturnUnknown = 1;
+        search.fReturnConnected = 1;
+        search.fIssueInquiry = 1;
+        // ~1.28s * multiplier; keep responsive but long enough for inquiry
+        search.cTimeoutMultiplier = 4;
+        search.hRadio = ptr::null_mut();
+        let mut info: BLUETOOTH_DEVICE_INFO = std::mem::zeroed();
+        info.dwSize = std::mem::size_of::<BLUETOOTH_DEVICE_INFO>() as u32;
+        let find = BluetoothFindFirstDevice(&search, &mut info);
+        if find.is_null() {
+            // Empty inquiry is not fatal — clear cache and report none.
+            if let Ok(mut g) = nearby_cache().lock() {
+                g.clear();
+            }
+            return Ok(out);
+        }
+        loop {
+            let name = from_wide(&info.szName);
+            let addr_s = format_bt_address(&info.Address);
+            let ull = bt_addr_ull(&info.Address);
+            let label = if name.is_empty() {
+                format!("({addr_s})")
+            } else {
+                name
+            };
+            if !out.iter().any(|(_, a, _)| a == &addr_s) {
+                out.push((label, addr_s, ull));
+            }
+            info = std::mem::zeroed();
+            info.dwSize = std::mem::size_of::<BLUETOOTH_DEVICE_INFO>() as u32;
+            if BluetoothFindNextDevice(find, &mut info) == 0 {
+                break;
+            }
+        }
+        BluetoothFindDeviceClose(find);
+    }
+    if let Ok(mut g) = nearby_cache().lock() {
+        *g = out.clone();
+    }
+    Ok(out)
+}
+
+fn bluetooth_pair_device(target: &str, pin: Option<&str>) -> Result<(), DomainError> {
+    use windows_sys::Win32::Devices::Bluetooth::{
+        BluetoothAuthenticateDevice, BluetoothFindDeviceClose, BluetoothFindFirstDevice,
+        BluetoothFindNextDevice, BLUETOOTH_DEVICE_INFO, BLUETOOTH_DEVICE_SEARCH_PARAMS,
+        BLUETOOTH_MAX_PASSKEY_SIZE,
+    };
+    let target = target.trim();
+    if target.is_empty() {
+        return Err(DomainError::ValidationFailed(
+            "pair: 后需要设备名或地址（可先 discover）".into(),
+        ));
+    }
+    let target_l = target.to_ascii_lowercase();
+    // Prefer a cached nearby hit so we pair the inquired device, not only remembered ones.
+    let cached = nearby_cache()
+        .lock()
+        .ok()
+        .and_then(|g| {
+            g.iter()
+                .find(|(n, a, _)| {
+                    n.to_ascii_lowercase() == target_l
+                        || a.to_ascii_lowercase() == target_l
+                        || n.to_ascii_lowercase().contains(&target_l)
+                })
+                .map(|(n, a, u)| (n.clone(), a.clone(), *u))
+        });
+
+    unsafe {
+        let mut search: BLUETOOTH_DEVICE_SEARCH_PARAMS = std::mem::zeroed();
+        search.dwSize = std::mem::size_of::<BLUETOOTH_DEVICE_SEARCH_PARAMS>() as u32;
+        search.fReturnAuthenticated = 1;
+        search.fReturnRemembered = 1;
+        search.fReturnUnknown = 1;
+        search.fReturnConnected = 1;
+        // If we have a cache hit, skip another long inquiry; otherwise inquire once.
+        search.fIssueInquiry = if cached.is_some() { 0 } else { 1 };
+        search.cTimeoutMultiplier = if cached.is_some() { 0 } else { 3 };
+        search.hRadio = ptr::null_mut();
+        let mut info: BLUETOOTH_DEVICE_INFO = std::mem::zeroed();
+        info.dwSize = std::mem::size_of::<BLUETOOTH_DEVICE_INFO>() as u32;
+        let find = BluetoothFindFirstDevice(&search, &mut info);
+        if find.is_null() && cached.is_none() {
+            return Err(DomainError::ProviderError(
+                "未找到蓝牙设备（可先点「扫描附近设备」）".into(),
+            ));
+        }
+        let mut matched: Option<BLUETOOTH_DEVICE_INFO> = None;
+        if !find.is_null() {
+            loop {
+                let name = from_wide(&info.szName);
+                let addr_s = format_bt_address(&info.Address);
+                let name_l = name.to_ascii_lowercase();
+                let addr_l = addr_s.to_ascii_lowercase();
+                let hit = name_l == target_l
+                    || addr_l == target_l
+                    || (!name_l.is_empty() && name_l.contains(&target_l))
+                    || cached
+                        .as_ref()
+                        .map(|(_, a, u)| a == &addr_s || bt_addr_ull(&info.Address) == *u)
+                        .unwrap_or(false);
+                if hit {
+                    matched = Some(info);
+                    break;
+                }
+                info = std::mem::zeroed();
+                info.dwSize = std::mem::size_of::<BLUETOOTH_DEVICE_INFO>() as u32;
+                if BluetoothFindNextDevice(find, &mut info) == 0 {
+                    break;
+                }
+            }
+            BluetoothFindDeviceClose(find);
+        }
+
+        let mut device = matched.ok_or_else(|| {
+            DomainError::ProviderError(format!(
+                "未找到名为/地址为「{target}」的附近或已记录蓝牙设备；请先扫描"
+            ))
+        })?;
+
+        // Transparent pairing when PIN is provided; otherwise API may show the Bluetooth wizard
+        // (still not ms-settings:bluetooth).
+        let err = match pin.map(str::trim).filter(|p| !p.is_empty()) {
+            Some(pass) => {
+                if pass.chars().count() > BLUETOOTH_MAX_PASSKEY_SIZE as usize {
+                    return Err(DomainError::ValidationFailed(format!(
+                        "PIN 过长（最多 {} 字符）",
+                        BLUETOOTH_MAX_PASSKEY_SIZE
+                    )));
+                }
+                let mut pass_w = wide(pass);
+                BluetoothAuthenticateDevice(
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                    &mut device,
+                    pass_w.as_mut_ptr(),
+                    (pass_w.len() - 1) as u32,
+                )
+            }
+            None => BluetoothAuthenticateDevice(
+                ptr::null_mut(),
+                ptr::null_mut(),
+                &mut device,
+                ptr::null(),
+                0,
+            ),
+        };
+        if err != 0 {
+            return Err(DomainError::ProviderError(format!(
+                "BluetoothAuthenticateDevice 失败 code={err}（经典 PIN 配对；部分 BLE/SSP 设备仍需系统页）"
+            )));
+        }
+        Ok(())
+    }
+}
+
 fn bluetooth_pnp_adapters() -> Vec<(u32, String, bool)> {
     use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
         CM_Get_DevNode_Status, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo,
@@ -1102,6 +1295,17 @@ pub fn bluetooth_summary() -> String {
     } else {
         devices.join("||")
     };
+    let nearby_field = {
+        let g = nearby_cache().lock().ok();
+        match g {
+            Some(list) if !list.is_empty() => list
+                .iter()
+                .map(|(n, a, _)| format!("{n}@{a}"))
+                .collect::<Vec<_>>()
+                .join("||"),
+            _ => "(none)".to_string(),
+        }
+    };
 
     unsafe {
         let params = BLUETOOTH_FIND_RADIO_PARAMS {
@@ -1125,8 +1329,8 @@ pub fn bluetooth_summary() -> String {
             let discoverable = BluetoothIsDiscoverable(radio) != 0;
             BluetoothFindRadioClose(find);
             return format!(
-                "bluetooth: power=on radio={} connectable={} discoverable={} devices={} ; note=pairing_via_system",
-                name, connectable, discoverable, devices_field
+                "bluetooth: power=on radio={} connectable={} discoverable={} devices={} nearby={} ; note=in_app_discover_pair",
+                name, connectable, discoverable, devices_field, nearby_field
             );
         }
     }
@@ -1137,17 +1341,18 @@ pub fn bluetooth_summary() -> String {
             .map(|(_, n, _)| n.clone())
             .unwrap_or_else(|| "adapter".into());
         return format!(
-            "bluetooth: power=off radio={} connectable=false discoverable=false devices={} ; note=pairing_via_system",
-            name, devices_field
+            "bluetooth: power=off radio={} connectable=false discoverable=false devices={} nearby={} ; note=in_app_discover_pair",
+            name, devices_field, nearby_field
         );
     }
     if adapters.is_empty() {
-        return "bluetooth: power=unknown radio=(none) connectable=false discoverable=false devices=(none) ; note=no_adapter".into();
+        return "bluetooth: power=unknown radio=(none) connectable=false discoverable=false devices=(none) nearby=(none) ; note=no_adapter".into();
     }
     format!(
-        "bluetooth: power=unknown radio={} connectable=false discoverable=false devices={} ; note=pairing_via_system",
+        "bluetooth: power=unknown radio={} connectable=false discoverable=false devices={} nearby={} ; note=in_app_discover_pair",
         adapters.first().map(|(_, n, _)| n.as_str()).unwrap_or("adapter"),
-        devices_field
+        devices_field,
+        nearby_field
     )
 }
 
@@ -1238,15 +1443,37 @@ pub fn apply_bluetooth_command(cmd: &str) -> Result<(), DomainError> {
     if let Some(name) = c.strip_prefix("remove:") {
         return bluetooth_remove_device(name);
     }
-    if c.eq_ignore_ascii_case("pair:open") || c.eq_ignore_ascii_case("pair") {
-        // Honest: pairing UI is still the system page; record the intent.
-        let _ = std::process::Command::new("cmd")
-            .args(["/C", "start", "", "ms-settings:bluetooth"])
-            .status();
+    if c.eq_ignore_ascii_case("discover")
+        || c.eq_ignore_ascii_case("scan_nearby")
+        || c.eq_ignore_ascii_case("inquiry")
+    {
+        let _found = bluetooth_discover_nearby()?;
         return Ok(());
     }
+    if let Some(rest) = c.strip_prefix("pair:") {
+        let rest = rest.trim();
+        if rest.eq_ignore_ascii_case("open") {
+            // Fallback only: opens the system Bluetooth page. Prefer discover + pair:<name>.
+            let _ = std::process::Command::new("cmd")
+                .args(["/C", "start", "", "ms-settings:bluetooth"])
+                .status();
+            return Ok(());
+        }
+        let sep = char::from_u32(0x1f).unwrap();
+        let (name, pin) = if let Some((n, p)) = rest.split_once(sep) {
+            (n, Some(p))
+        } else {
+            (rest, None)
+        };
+        return bluetooth_pair_device(name, pin);
+    }
+    if c.eq_ignore_ascii_case("pair") {
+        return Err(DomainError::ValidationFailed(
+            "请使用 pair:<设备名或地址>，可选附带 PIN（用单元分隔符连接）；先 discover 扫描附近设备".into(),
+        ));
+    }
     Err(DomainError::ValidationFailed(format!(
-        "未知蓝牙命令 '{}'（支持 power:on / power:off / discovery:on|off / remove:<名> / pair:open / refresh）。新设备配对请用系统蓝牙页或 pair:open",
+        "未知蓝牙命令 '{}'（支持 power:on/off、discovery:on|off、discover、pair:<名>[+PIN]、remove:<名>、pair:open、refresh）",
         c
     )))
 }
