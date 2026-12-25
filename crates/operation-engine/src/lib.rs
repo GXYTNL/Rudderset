@@ -138,6 +138,7 @@ impl OperationEngine {
         Ok(plan)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn confirm_and_execute(
         &self,
         plan_id: &str,
@@ -248,10 +249,8 @@ impl OperationEngine {
         // ROLLBACK + VERIFY_ROLLBACK on failure
         let mut rolled_back = false;
         let mut rollback_verified = false;
-        let final_stage;
-        let success;
 
-        if failure_reason.is_some() {
+        let (final_stage, success) = if failure_reason.is_some() {
             rolled_back = true;
             let mut all_restored = true;
             for item in applied.iter().rev() {
@@ -270,16 +269,17 @@ impl OperationEngine {
                 }
             }
             rollback_verified = all_restored;
-            final_stage = if rollback_verified {
-                WorkflowStage::VerifyRollback
-            } else {
-                WorkflowStage::ReportError
-            };
-            success = false;
+            (
+                if rollback_verified {
+                    WorkflowStage::VerifyRollback
+                } else {
+                    WorkflowStage::ReportError
+                },
+                false,
+            )
         } else {
-            final_stage = WorkflowStage::Commit;
-            success = true;
-        }
+            (WorkflowStage::Commit, true)
+        };
 
         let audit_entry_id = format!("aud-{}", &Uuid::new_v4().to_string()[..12]);
         let audit_entry = AuditEntry {
