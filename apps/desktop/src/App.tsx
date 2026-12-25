@@ -96,7 +96,7 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  /** After a setting change: refresh overview/history and only the touched settings — avoid re-reading all 210 values. */
+  /** After a setting change: refresh overview/history and only the touched settings — avoid re-reading all catalog values. */
   const refreshAfterChange = useCallback(async (settingIds: string[] = []) => {
     try {
       const unique = Array.from(new Set(settingIds.filter(Boolean)));

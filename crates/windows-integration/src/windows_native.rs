@@ -731,6 +731,12 @@ impl SystemProvider for WindowsNativeProvider {
             "system.sound_endpoints" => {
                 SettingValue::String(crate::windows_endpoints::audio_devices_summary())
             }
+            "system.sound_volume_mixer" => {
+                SettingValue::String(crate::windows_endpoints::volume_mixer_summary())
+            }
+            "system.display_topology" => {
+                SettingValue::String(crate::windows_endpoints::display_topology_summary())
+            }
             "system.disk_management" => SettingValue::String("list".into()),
             "system.environment_variables" => {
                 SettingValue::String(format!("PATH={}", Self::read_hkcu_string(r"Environment", "Path", "")))
@@ -1474,6 +1480,12 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("system.sound_endpoints", SettingValue::String(cmd)) => {
                 crate::windows_endpoints::apply_audio_device_command(cmd)?;
+            }
+            ("system.sound_volume_mixer", SettingValue::String(cmd)) => {
+                crate::windows_endpoints::apply_volume_mixer_command(cmd)?;
+            }
+            ("system.display_topology", SettingValue::String(cmd)) => {
+                crate::windows_endpoints::apply_display_topology_command(cmd)?;
             }
             ("system.sound_advanced", SettingValue::String(mode)) => {
                 let m = mode.trim();

@@ -5,7 +5,7 @@ import {
   type SettingValue,
 } from "../types";
 import { IconExternal, IconStar } from "./Icons";
-import { actionCommandFor, parseDeviceSummary, parseTraySummary, parseOtherUsersSummary, parseVideoPlayback, parseMetered } from "../actionCommands";
+import { actionCommandFor, parseDeviceSummary, parseTraySummary, parseOtherUsersSummary, parseVideoPlayback, parseMetered, parseMixerSummary, parseDisplayTopology } from "../actionCommands";
 
 interface Props {
   detail: SettingDetail;
@@ -82,6 +82,17 @@ function friendlyCurrent(detail: SettingDetail): string {
   if (id === "apps.default_apps_uri") {
     const parts = parsePipeList(s.replace(/^defaults:\s*/, "").split(" ;")[0]);
     return parts.length ? "已读取 " + parts.length + " 项关联" : s;
+  }
+  if (id === "system.sound_volume_mixer") {
+    const rows = parseMixerSummary(s);
+    return rows.length ? "会话 " + rows.length : s;
+  }
+  if (id === "system.display_topology") {
+    const rows = parseDisplayTopology(s);
+    const primary = rows.find((r) => r.primary);
+    return rows.length
+      ? "显示器 " + rows.length + (primary ? " · 主屏 " + primary.label : "")
+      : s;
   }
   if (id === "system.sound_endpoints") {
     const outs = parsePipeList(takeField(s, "out")).map((x) => x.replace(/\*$/, ""));
@@ -1332,6 +1343,85 @@ const EndpointPanel: React.FC<{
         </div>
         <div className="endpoint-hint">
           IPv4=ms_tcpip，IPv6=ms_tcpip6；另列 ms_server/ms_msclient 等。全局 DisabledComponents 可能需重启。驱动专有属性仍可能需 ncpa.cpl。
+        </div>
+      </div>
+    );
+  }
+
+
+  if (id === "system.sound_volume_mixer") {
+    const rows = parseMixerSummary(raw);
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <button className="btn" onClick={() => send("refresh")}>刷新会话</button>
+          {detail.item.ms_settings_uri && (
+            <button className="btn" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>
+              系统音量混合器页 <IconExternal size={14} />
+            </button>
+          )}
+        </div>
+        {rows.length === 0 ? (
+          <div className="endpoint-empty">暂无音频会话（可先播放声音后刷新）</div>
+        ) : (
+          rows.map((row) => (
+            <div className="endpoint-row" key={row.pid + "-" + row.name}>
+              <span>
+                {row.name}
+                <span className="meta-chip">pid {row.pid}</span>
+                <span className="meta-chip">{row.vol}%</span>
+                {row.mute ? <span className="meta-chip">静音</span> : null}
+              </span>
+              <div className="endpoint-actions">
+                <button className="btn" onClick={() => send("volume:" + row.pid + ":" + Math.max(0, row.vol - 10))}>-10</button>
+                <button className="btn" onClick={() => send("volume:" + row.pid + ":" + Math.min(100, row.vol + 10))}>+10</button>
+                <button className="btn btn-primary" onClick={() => send("mute:" + row.pid + ":" + (row.mute ? "0" : "1"))}>
+                  {row.mute ? "取消静音" : "静音"}
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+        <div className="endpoint-hint">
+          通过 IAudioSessionManager2 读写默认播放设备上的会话音量/静音并回读；不是打开系统页假装完成。
+        </div>
+      </div>
+    );
+  }
+
+  if (id === "system.display_topology") {
+    const rows = parseDisplayTopology(raw);
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <button className="btn" onClick={() => send("refresh")}>刷新显示器</button>
+          {detail.item.ms_settings_uri && (
+            <button className="btn" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>
+              系统显示页 <IconExternal size={14} />
+            </button>
+          )}
+        </div>
+        {rows.length === 0 ? (
+          <div className="endpoint-empty">未枚举到活动显示器</div>
+        ) : (
+          rows.map((row) => (
+            <div className="endpoint-row" key={row.device}>
+              <span>
+                {row.label}
+                {row.mode ? <span className="meta-chip">{row.mode}</span> : null}
+                {row.primary ? <span className="meta-chip">主显示器</span> : null}
+                <span className="meta-chip">{row.device}</span>
+              </span>
+              {!row.primary && (
+                <button className="btn btn-primary" onClick={() => send("primary:" + row.device)}>
+                  设为主显示器
+                </button>
+              )}
+            </div>
+          ))
+        )}
+        <div className="endpoint-hint">
+          应用内列表与设为主显示器（CDS_SET_PRIMARY）并回读；不提供拖拽排列的完整布局编辑。分辨率见「显示器分辨率」项。
         </div>
       </div>
     );

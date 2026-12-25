@@ -605,7 +605,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "system.display_uri",
             "显示器分辨率、刷新率与 HDR",
             "Display Resolution, Refresh Rate & HDR",
-            "打开 Windows 原生显示设置页面调整分辨率、缩放比例、多屏排列与 HDR",
+            "应用内读取并切换主显示器已列出的分辨率/刷新率，并探测 HDR；多屏主显示器见 system.display_topology；缩放见 system.display_scale",
             System, "屏幕", "Display",
         )
         .pinyin("xianshiqi fenbianlv shuaxinlv hdr", "xsq")
@@ -631,7 +631,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "system.sound_uri",
             "声音输出、输入与混音器",
             "Sound Output, Input & Mixer",
-            "打开 Windows 原生声音设备与音量合成器设置",
+            "应用内调节主输出音量（waveOut）；按应用混音见 system.sound_volume_mixer；设备/高级属性见 system.sound_endpoints",
             System, "声音", "Sound",
         )
         .pinyin("shengyin yinliang maikefeng erji", "syyl")
@@ -1380,7 +1380,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             ],
         }, SettingValue::String("100".into()))
         .hint(r"HKCU\Control Panel\Desktop\LogPixels (96=100%) + Win8DpiScaling")
-        .note("分辨率/刷新率/HDR 仍为系统显示页 URI，因需 CCD/显示驱动完整枚举")
+        .note("分辨率/刷新率与 HDR 探测见 system.display_uri（Native）；已连接显示器/主显示器见 system.display_topology（Managed 列表+设主屏，非完整布局编辑）")
         .build(),
 
         ItemBuilder::new(
@@ -1442,6 +1442,44 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .note("应用内：默认输出/输入、通信默认、独占允许/优先级、禁用增强、空间音效(off/windows_sonic)；均要求回读。厂商空间格式 GUID 只读展示")
         .source_hint("Core Audio / IPolicyConfig")
         .build(),
+
+        ItemBuilder::new(
+            "system.sound_volume_mixer",
+            "音量混合器（按应用）",
+            "Volume mixer (per app)",
+            "应用内列出默认播放设备上的音频会话，调节各应用音量与静音并回读确认",
+            System, "声音", "Sound",
+        )
+        .pinyin("yinliang hunheqi an yingyong", "ylhhq")
+        .aliases(&["音量混合器", "应用音量", "volume mixer", "per-app volume", "混音器"])
+        .tags(&["sound", "mixer", "quick"])
+        .uri("ms-settings:apps-volume")
+        .status(Managed).risk(Low).perm(User)
+        .control(SettingControl::Action { action_label: "刷新会话列表".into() }, SettingValue::String("idle".into()))
+        .hint(r"IAudioSessionManager2 / IAudioSessionControl2 / ISimpleAudioVolume")
+        .note("Managed：枚举默认输出上的会话；volume:<pid>:<0-100> 与 mute:<pid>:<0|1> 写入后回读。系统音效会话 pid=0。不是打开系统页假装完成。")
+        .source_hint("Core Audio session API")
+        .build(),
+
+        ItemBuilder::new(
+            "system.display_topology",
+            "已连接显示器与主显示器",
+            "Connected displays & primary",
+            "应用内列出已连接显示器（含主显示器标记），可设为主显示器；不提供拖拽改相对位置的完整布局编辑器",
+            System, "显示", "Display",
+        )
+        .pinyin("yilianjie xianshiqi zhu xianshiqi", "yljxsq")
+        .aliases(&["主显示器", "多显示器", "primary display", "connected displays", "显示拓扑"])
+        .tags(&["display", "multi-monitor"])
+        .uri("ms-settings:display")
+        .status(Managed).risk(Medium).perm(User)
+        .control(SettingControl::Action { action_label: "刷新显示器列表".into() }, SettingValue::String("idle".into()))
+        .hint(r"EnumDisplayDevicesW + ChangeDisplaySettingsExW(CDS_SET_PRIMARY); QueryDisplayConfig HDR probe")
+        .note("Managed：列表与 primary:<设备名> 设为主显示器并回读。分辨率/刷新率见 system.display_uri；投影模式见 system.multiple_displays。不做完整布局拖拽编辑。")
+        .source_hint("Display API")
+        .build(),
+
+
 
         ItemBuilder::new(
             "system.power_screen_timeout",
@@ -4073,6 +4111,8 @@ mod tests {
             "system.system_restore",
             "system.sound_advanced",
             "system.sound_endpoints",
+            "system.sound_volume_mixer",
+            "system.display_topology",
             "devices.device_manager",
             "devices.printers_add_by_ip",
             "network.adapter_advanced",

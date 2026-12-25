@@ -3,6 +3,8 @@ pub mod history_restore;
 mod fonts_format;
 mod search_format;
 mod disk_cleanup_format;
+mod volume_mixer_format;
+pub use volume_mixer_format::{format_mixer_summary, parse_mixer_sessions, MixerSession};
 pub use search_format::{parse_search_index_lists, search_scope_url_from_path};
 pub use fonts_format::format_fonts_installed_summary;
 pub use disk_cleanup_format::{format_disk_cleanup_summary, parse_disk_cleanup_categories};
@@ -86,6 +88,8 @@ pub fn is_command_setting(setting_id: &str) -> bool {
             | "devices.printers_uri"
             | "apps.default_apps_uri"
             | "system.sound_endpoints"
+            | "system.sound_volume_mixer"
+            | "system.display_topology"
             | "advanced.flush_dns_cache"
             | "advanced.restart_explorer"
             | "advanced.cleanmgr"

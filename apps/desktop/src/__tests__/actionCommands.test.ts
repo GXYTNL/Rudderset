@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTION_COMMANDS, actionCommandFor, parseDeviceSummary } from "../actionCommands";
+import { ACTION_COMMANDS, actionCommandFor, parseDeviceSummary, parseMixerSummary, parseDisplayTopology } from "../actionCommands";
 
 describe("action commands", () => {
   it("sends create for the restore point button", () => {
@@ -53,5 +53,35 @@ describe("device summary parsing", () => {
 
   it("returns no rows for a non-list value", () => {
     expect(parseDeviceSummary("refresh")).toEqual([]);
+  });
+});
+
+describe("mixer and display topology parsing", () => {
+  it("parses mixer sessions", () => {
+    const rows = parseMixerSummary(
+      "mixer sessions=2 ; session pid=0 name=SystemSounds vol=100 mute=0 || session pid=4242 name=chrome.exe vol=55 mute=1"
+    );
+    expect(rows).toEqual([
+      { pid: 0, name: "SystemSounds", vol: 100, mute: false },
+      { pid: 4242, name: "chrome.exe", vol: 55, mute: true },
+    ]);
+  });
+
+  it("parses display topology with primary marker", () => {
+    const rows = parseDisplayTopology(
+      "displays (2): Panel (\\\\.\\DISPLAY1) 2560x1600@165* || HDMI (\\\\.\\DISPLAY2) 1920x1080@60 ; hdr=unavailable"
+    );
+    expect(rows[0]).toEqual({
+      label: "Panel",
+      device: "\\\\.\\DISPLAY1",
+      mode: "2560x1600@165",
+      primary: true,
+    });
+    expect(rows[1].primary).toBe(false);
+  });
+
+  it("maps refresh for mixer and topology", () => {
+    expect(actionCommandFor("system.sound_volume_mixer")).toBe("refresh");
+    expect(actionCommandFor("system.display_topology")).toBe("refresh");
   });
 });

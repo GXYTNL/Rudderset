@@ -47,6 +47,8 @@ pub fn plan_history_restore(
     match setting_id {
         "devices.device_manager" => restore_device(prev, &cmd),
         "system.sound_endpoints" => restore_audio(prev, &cmd),
+        "system.sound_volume_mixer" => restore_volume_mixer(prev, &cmd),
+        "system.display_topology" => restore_display_topology(prev, &cmd),
         "devices.bluetooth_uri" => restore_bluetooth(prev, &cmd),
         "devices.printers_uri" => restore_printer_default(prev, &cmd),
         "network.vpn_uri" => restore_vpn(prev, &cmd),
@@ -950,6 +952,78 @@ fn restore_computer_name(prev: &str, cmd: &str) -> HistoryRestore {
     )
 }
 
+
+fn restore_volume_mixer(prev: &str, cmd: &str) -> HistoryRestore {
+    if is_refresh(cmd) || cmd.eq_ignore_ascii_case("list") {
+        return HistoryRestore::Unavailable("刷新音量混合器列表没有改变会话音量。".into());
+    }
+    let sessions = crate::volume_mixer_format::parse_mixer_sessions(prev);
+    if let Some(rest) = cmd.strip_prefix("volume:") {
+        let pid_s = rest.split(':').next().unwrap_or("").trim();
+        let Ok(pid) = pid_s.parse::<u32>() else {
+            return HistoryRestore::Unavailable("音量命令没有可解析的 pid。".into());
+        };
+        let Some(s) = crate::volume_mixer_format::find_session(&sessions, pid) else {
+            return HistoryRestore::Unavailable(format!(
+                "操作前混合器摘要中没有 pid={pid}，不能恢复音量。"
+            ));
+        };
+        return HistoryRestore::Commands(vec![(
+            "system.sound_volume_mixer".into(),
+            format!("volume:{}:{}", pid, s.vol),
+        )]);
+    }
+    if let Some(rest) = cmd.strip_prefix("mute:") {
+        let pid_s = rest.split(':').next().unwrap_or("").trim();
+        let Ok(pid) = pid_s.parse::<u32>() else {
+            return HistoryRestore::Unavailable("静音命令没有可解析的 pid。".into());
+        };
+        let Some(s) = crate::volume_mixer_format::find_session(&sessions, pid) else {
+            return HistoryRestore::Unavailable(format!(
+                "操作前混合器摘要中没有 pid={pid}，不能恢复静音。"
+            ));
+        };
+        return HistoryRestore::Commands(vec![(
+            "system.sound_volume_mixer".into(),
+            format!("mute:{}:{}", pid, if s.mute { 1 } else { 0 }),
+        )]);
+    }
+    HistoryRestore::Unavailable(format!("无法识别的音量混合器命令「{cmd}」，不能恢复。"))
+}
+
+fn restore_display_topology(prev: &str, cmd: &str) -> HistoryRestore {
+    if is_refresh(cmd) || cmd.eq_ignore_ascii_case("list") {
+        return HistoryRestore::Unavailable("刷新显示器列表没有改变主显示器。".into());
+    }
+    if cmd.starts_with("primary:") {
+        // Previous primary is the row ending with '*'
+        let Some(body) = prev.split_once("): ").map(|(_, b)| b) else {
+            return HistoryRestore::Unavailable("操作前没有显示器列表，不能恢复主显示器。".into());
+        };
+        let list_part = body.split(" ; ").next().unwrap_or(body);
+        let mut prev_primary: Option<String> = None;
+        for row in list_part.split("||") {
+            let row = row.trim();
+            if row.ends_with('*') {
+                // Extract device name inside (...)
+                if let (Some(a), Some(b)) = (row.find('('), row.find(')')) {
+                    if a < b {
+                        prev_primary = Some(row[a + 1..b].to_string());
+                    }
+                }
+            }
+        }
+        let Some(dev) = prev_primary else {
+            return HistoryRestore::Unavailable("操作前列表没有标出主显示器，不能恢复。".into());
+        };
+        return HistoryRestore::Commands(vec![(
+            "system.display_topology".into(),
+            format!("primary:{dev}"),
+        )]);
+    }
+    HistoryRestore::Unavailable(format!("无法识别的显示拓扑命令「{cmd}」，不能恢复。"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1027,6 +1101,48 @@ mod tests {
     }
 
     #[test]
+
+    #[test]
+    fn volume_mixer_restores_previous_volume_and_mute() {
+        let prev = s(
+            "mixer sessions=2 ; session pid=0 name=SystemSounds vol=100 mute=0 || session pid=4242 name=chrome.exe vol=55 mute=1",
+        );
+        assert_eq!(
+            plan_history_restore("system.sound_volume_mixer", &prev, &s("volume:4242:10")),
+            HistoryRestore::Commands(vec![(
+                "system.sound_volume_mixer".into(),
+                "volume:4242:55".into()
+            )])
+        );
+        assert_eq!(
+            plan_history_restore("system.sound_volume_mixer", &prev, &s("mute:4242:0")),
+            HistoryRestore::Commands(vec![(
+                "system.sound_volume_mixer".into(),
+                "mute:4242:1".into()
+            )])
+        );
+    }
+
+
+
+    #[test]
+    fn display_topology_restores_previous_primary() {
+        let prev = s(
+            r"displays (2): Panel (\\.\DISPLAY1) 2560x1600@165* || HDMI (\\.\DISPLAY2) 1920x1080@60 ; hdr=unavailable",
+        );
+        assert_eq!(
+            plan_history_restore(
+                "system.display_topology",
+                &prev,
+                &s(r"primary:\\.\DISPLAY2")
+            ),
+            HistoryRestore::Commands(vec![(
+                "system.display_topology".into(),
+                r"primary:\\.\DISPLAY1".into()
+            )])
+        );
+    }
+
     fn bluetooth_discover_is_not_restorable() {
         let prev = s("bluetooth: power=on radio=Intel devices=(none) nearby=(none)");
         let plan = plan_history_restore("devices.bluetooth_uri", &prev, &s("discover"));

@@ -1,3 +1,16 @@
+## Unreleased — local upgrade (per-app volume mixer + display primary + catalog docs)
+
+- **Per-app volume mixer** (`system.sound_volume_mixer`): Managed in-app list/set via `IAudioSessionManager2` + `IAudioSessionControl2` + `ISimpleAudioVolume` (`volume:<pid>:<0-100>`, `mute:<pid>:<0|1>`) with readback and history restore. Placed under System > Sound. System page is metadata/fallback only.
+- **Connected displays & primary** (`system.display_topology`): Managed in-app enumeration with primary `*` marker; `primary:<device>` uses `ChangeDisplaySettingsExW(CDS_SET_PRIMARY)` + readback. Explicitly **not** a full drag-layout editor. Resolution/refresh/HDR remain on `system.display_uri` (Native).
+- Docs: `docs/WINDOWS_SETTINGS_CATALOG.md` refreshed to match current catalog (stale URI claims for resolution/HDR/Bluetooth/Wi-Fi and Storage Spaces “Planned” corrected; historical pass-2 notes retained and marked outdated).
+- Catalog notes: `system.display_scale` / `system.display_uri` / `system.sound_uri` descriptions no longer claim “open system page” as the primary behavior.
+- Catalog **212**: Native 124 / Managed **64** / ReadOnly 19 / Uri **3** / AppPreference 1 / Unsupported 1.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **56 passed**; desktop vitest **13 passed** (mixer/topology parsers + history restore).
+- Artifacts rebuilt: `portable-win/Rudderset.exe`, WebView2Loader.dll, rudderset-server.exe, NSIS `Rudderset-Setup-0.1.0.exe`.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+
 ## Unreleased — local upgrade (sound advanced + IA audit + lighter UI refresh)
 
 - **Sound advanced expansion** (`system.sound_endpoints`): in-app **communications default** out/in via `IPolicyConfig::SetDefaultEndpoint(eCommunications)`; **exclusive allow / exclusive priority** via endpoint Fx property keys with readback; **disable SysFx enhancements** via `PKEY_AudioEndpoint_Disable_SysFx` with readback; **spatial sound** `off` / `windows_sonic` write+readback (vendor GUID formats stay read-only display). Ducking remains on `system.sound_advanced`.

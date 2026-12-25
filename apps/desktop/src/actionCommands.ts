@@ -27,6 +27,8 @@ export const ACTION_COMMANDS: Record<string, string> = {
   "network.vpn_uri": "refresh",
   "apps.default_apps_uri": "refresh",
   "system.sound_endpoints": "refresh",
+  "system.sound_volume_mixer": "refresh",
+  "system.display_topology": "refresh",
   "personalization.taskbar_corner_overflow": "refresh",
   "apps.video_playback": "refresh",
   "accounts.other_users": "refresh",
@@ -130,4 +132,75 @@ export function parseMetered(raw: string): { ethernet: boolean; wifi: boolean } 
   const eth = /ethernet\s*=\s*2/.test(raw);
   const wifi = /wifi\s*=\s*2/.test(raw);
   return { ethernet: eth, wifi };
+}
+
+export interface MixerSessionRow {
+  pid: number;
+  name: string;
+  vol: number;
+  mute: boolean;
+}
+
+/** Parse mixer sessions summary. */
+export function parseMixerSummary(raw: string): MixerSessionRow[] {
+  const s = raw.trim();
+  if (!s.startsWith("mixer ")) return [];
+  const idx = s.indexOf(" ; ");
+  if (idx < 0) return [];
+  const body = s.slice(idx + 3).trim();
+  if (!body || body === "session=(none)") return [];
+  return body
+    .split("||")
+    .map((row) => row.trim())
+    .filter((row) => row.startsWith("session "))
+    .map((row) => {
+      let pid = NaN;
+      let name = "";
+      let vol = 100;
+      let mute = false;
+      for (const part of row.split(/\s+/)) {
+        if (part.startsWith("pid=")) pid = Number(part.slice(4));
+        else if (part.startsWith("name=")) name = part.slice(5);
+        else if (part.startsWith("vol=")) vol = Number(part.slice(4));
+        else if (part.startsWith("mute=")) mute = part.slice(5) === "1";
+      }
+      if (!Number.isFinite(pid)) return null;
+      return {
+        pid,
+        name: name || "pid:" + pid,
+        vol: Math.min(100, Math.max(0, vol || 0)),
+        mute,
+      };
+    })
+    .filter((r): r is MixerSessionRow => r !== null);
+}
+
+export interface DisplayTopoRow {
+  label: string;
+  device: string;
+  mode: string;
+  primary: boolean;
+}
+
+/** Parse connected-displays summary with optional primary *. */
+export function parseDisplayTopology(raw: string): DisplayTopoRow[] {
+  const m = raw.match(/^displays\s*\((\d+)\):\s*([\s\S]*?)(?:\s*;\s*hdr=|$)/i);
+  if (!m) return [];
+  return m[2]
+    .split("||")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((row) => {
+      const primary = row.endsWith("*");
+      const base = primary ? row.slice(0, -1).trim() : row;
+      const open = base.lastIndexOf("(");
+      const close = base.lastIndexOf(")");
+      if (open < 0 || close < open) {
+        return { label: base, device: base, mode: "", primary };
+      }
+      const label = base.slice(0, open).trim();
+      const device = base.slice(open + 1, close).trim();
+      const mode = base.slice(close + 1).trim();
+      return { label: label || device, device, mode, primary };
+    });
 }

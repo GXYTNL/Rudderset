@@ -17,9 +17,9 @@ Rudderset portable Windows builds (cross-compiled on Linux)
 
 Run Rudderset.exe on Windows 11 x64. WebView2 runtime is required (usually preinstalled on Win11).
 
-Rebuilt 2026-12-25 20:53 Asia/Shanghai (local upgrade; not pushed).
-Catalog 210: Native 124 / Managed 62 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
-Sound endpoints: default + communications defaults, exclusive allow/priority, disable SysFx, spatial off/windows_sonic (vendor GUID read-only).
+Rebuilt 2026-12-25 20:59 Asia/Shanghai (local upgrade; not pushed).
+Catalog 212: Native 124 / Managed 64 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
+New Managed: system.sound_volume_mixer (IAudioSessionManager2 per-app volume/mute + readback/history);
+system.display_topology (connected displays + set primary; not full layout editor).
 Focus assist / focus sessions / Xbox networking: still honest URI.
-UI: confirmation refresh touches only changed settings (not full catalog re-read).
 Not run on real Windows. Never touches SystemSettings.exe / user PC.

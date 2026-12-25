@@ -101,7 +101,13 @@ struct IMMDeviceCollectionVtbl {
 #[repr(C)]
 struct IMMDeviceVtbl {
     base: IUnknownVtbl,
-    activate: usize,
+    activate: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const GUID,
+        u32,
+        *mut PropVariant,
+        *mut *mut core::ffi::c_void,
+    ) -> HRESULT,
     open_property_store: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         u32,
@@ -685,4 +691,452 @@ pub fn set_disable_enhancements(disable: bool) -> Result<(), DomainError> {
 pub fn set_spatial_sound(label: &str) -> Result<(), DomainError> {
     let id = resolve_default_output_id()?;
     write_spatial(&id, label.trim())
+}
+
+// -------------------- Per-app volume mixer (IAudioSessionManager2) --------------------
+
+const IID_IAUDIO_SESSION_MANAGER2: GUID =
+    GUID::from_u128(0x77aa99a0_1bd6_484f_8bc7_2c654c9a9b6f);
+const IID_IAUDIO_SESSION_CONTROL2: GUID =
+    GUID::from_u128(0xbfb7ff88_7239_4fc9_8fa2_07c950be9c6d);
+const IID_ISIMPLE_AUDIO_VOLUME: GUID =
+    GUID::from_u128(0x87ce5498_68d6_44e5_9215_6da47ef883d8);
+
+#[repr(C)]
+struct IAudioSessionManager2Vtbl {
+    base: IUnknownVtbl,
+    _get_audio_session_control: usize,
+    _get_simple_audio_volume: usize,
+    get_session_enumerator: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> HRESULT,
+    // remaining notification methods unused
+    _register_session_notification: usize,
+    _unregister_session_notification: usize,
+    _register_duck_notification: usize,
+    _unregister_duck_notification: usize,
+}
+
+#[repr(C)]
+struct IAudioSessionEnumeratorVtbl {
+    base: IUnknownVtbl,
+    get_count: unsafe extern "system" fn(*mut core::ffi::c_void, *mut i32) -> HRESULT,
+    get_session: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        i32,
+        *mut *mut core::ffi::c_void,
+    ) -> HRESULT,
+}
+
+#[repr(C)]
+struct IAudioSessionControl2Vtbl {
+    base: IUnknownVtbl,
+    get_state: usize,
+    get_display_name: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut windows_sys::core::PWSTR,
+    ) -> HRESULT,
+    _set_display_name: usize,
+    _get_icon_path: usize,
+    _set_icon_path: usize,
+    _get_grouping_param: usize,
+    _set_grouping_param: usize,
+    _register_audio_session_notification: usize,
+    _unregister_audio_session_notification: usize,
+    _get_session_identifier: usize,
+    _get_session_instance_identifier: usize,
+    get_process_id: unsafe extern "system" fn(*mut core::ffi::c_void, *mut u32) -> HRESULT,
+    is_system_sounds_session: unsafe extern "system" fn(*mut core::ffi::c_void) -> HRESULT,
+    _set_ducking_preference: usize,
+}
+
+#[repr(C)]
+struct ISimpleAudioVolumeVtbl {
+    base: IUnknownVtbl,
+    set_master_volume: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        f32,
+        *const GUID,
+    ) -> HRESULT,
+    get_master_volume: unsafe extern "system" fn(*mut core::ffi::c_void, *mut f32) -> HRESULT,
+    set_mute: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        i32,
+        *const GUID,
+    ) -> HRESULT,
+    get_mute: unsafe extern "system" fn(*mut core::ffi::c_void, *mut i32) -> HRESULT,
+}
+
+unsafe fn query_interface(
+    obj: *mut core::ffi::c_void,
+    iid: &GUID,
+) -> Result<*mut core::ffi::c_void, DomainError> {
+    let vtbl = *(obj as *const *const IUnknownVtbl);
+    let mut out: *mut core::ffi::c_void = ptr::null_mut();
+    let hr = ((*vtbl).query_interface)(obj, iid, &mut out);
+    if hr != S_OK || out.is_null() {
+        return Err(DomainError::ProviderError(format!(
+            "QueryInterface 失败 HRESULT=0x{hr:08X}"
+        )));
+    }
+    Ok(out)
+}
+
+unsafe fn activate_session_manager(
+    device: *mut core::ffi::c_void,
+) -> Result<*mut core::ffi::c_void, DomainError> {
+    let vtbl = *(device as *const *const IMMDeviceVtbl);
+    let mut mgr: *mut core::ffi::c_void = ptr::null_mut();
+    let hr = ((*vtbl).activate)(
+        device,
+        &IID_IAUDIO_SESSION_MANAGER2,
+        CLSCTX_ALL,
+        ptr::null_mut(),
+        &mut mgr,
+    );
+    if hr != S_OK || mgr.is_null() {
+        return Err(DomainError::ProviderError(format!(
+            "IMMDevice::Activate(IAudioSessionManager2) 失败 HRESULT=0x{hr:08X}"
+        )));
+    }
+    Ok(mgr)
+}
+
+unsafe fn session_display_name(ctrl2: *mut core::ffi::c_void) -> String {
+    let vtbl = *(ctrl2 as *const *const IAudioSessionControl2Vtbl);
+    let mut p: windows_sys::core::PWSTR = ptr::null_mut();
+    let hr = ((*vtbl).get_display_name)(ctrl2, &mut p);
+    if hr != S_OK || p.is_null() {
+        return String::new();
+    }
+    let name = from_pwstr(p);
+    windows_sys::Win32::System::Com::CoTaskMemFree(p as *const _);
+    // Shell resource paths like "@%SystemRoot%\System32\..." are not useful in UI.
+    if name.starts_with('@') || name.is_empty() {
+        String::new()
+    } else {
+        name
+    }
+}
+
+unsafe fn read_one_session(
+    session_ctrl: *mut core::ffi::c_void,
+) -> Option<crate::volume_mixer_format::MixerSession> {
+    let ctrl2 = query_interface(session_ctrl, &IID_IAUDIO_SESSION_CONTROL2).ok()?;
+    let vol = query_interface(session_ctrl, &IID_ISIMPLE_AUDIO_VOLUME).ok();
+    let vtbl = *(ctrl2 as *const *const IAudioSessionControl2Vtbl);
+    let mut pid: u32 = 0;
+    let _ = ((*vtbl).get_process_id)(ctrl2, &mut pid);
+    let is_system = ((*vtbl).is_system_sounds_session)(ctrl2) == S_OK;
+    let mut name = session_display_name(ctrl2);
+    if name.is_empty() {
+        if is_system || pid == 0 {
+            name = "SystemSounds".into();
+        } else {
+            name = format!("pid:{pid}");
+        }
+    }
+    let (level, muted) = if let Some(vol_obj) = vol {
+        let vvtbl = *(vol_obj as *const *const ISimpleAudioVolumeVtbl);
+        let mut f: f32 = 1.0;
+        let mut m: i32 = 0;
+        let _ = ((*vvtbl).get_master_volume)(vol_obj, &mut f);
+        let _ = ((*vvtbl).get_mute)(vol_obj, &mut m);
+        release(vol_obj);
+        let pct = ((f.clamp(0.0, 1.0) * 100.0).round() as u32).min(100);
+        (pct, m != 0)
+    } else {
+        (100, false)
+    };
+    release(ctrl2);
+    Some(crate::volume_mixer_format::MixerSession {
+        pid,
+        name,
+        vol: level,
+        mute: muted,
+    })
+}
+
+fn list_mixer_sessions() -> Result<Vec<crate::volume_mixer_format::MixerSession>, DomainError> {
+    let (enumerator, _guard) = create_enumerator()?;
+    unsafe {
+        let vtbl = *(enumerator as *const *const IMMDeviceEnumeratorVtbl);
+        let mut device: *mut core::ffi::c_void = ptr::null_mut();
+        let hr = ((*vtbl).get_default_audio_endpoint)(enumerator, eRender, eMultimedia, &mut device);
+        if hr != S_OK || device.is_null() {
+            release(enumerator);
+            return Err(DomainError::ProviderError(format!(
+                "GetDefaultAudioEndpoint(eRender) 失败 HRESULT=0x{hr:08X}"
+            )));
+        }
+        let mgr = match activate_session_manager(device) {
+            Ok(m) => m,
+            Err(e) => {
+                release(device);
+                release(enumerator);
+                return Err(e);
+            }
+        };
+        let mvtbl = *(mgr as *const *const IAudioSessionManager2Vtbl);
+        let mut enumerator_sess: *mut core::ffi::c_void = ptr::null_mut();
+        let hr = ((*mvtbl).get_session_enumerator)(mgr, &mut enumerator_sess);
+        if hr != S_OK || enumerator_sess.is_null() {
+            release(mgr);
+            release(device);
+            release(enumerator);
+            return Err(DomainError::ProviderError(format!(
+                "GetSessionEnumerator 失败 HRESULT=0x{hr:08X}"
+            )));
+        }
+        let evtbl = *(enumerator_sess as *const *const IAudioSessionEnumeratorVtbl);
+        let mut count: i32 = 0;
+        let hr = ((*evtbl).get_count)(enumerator_sess, &mut count);
+        if hr != S_OK {
+            release(enumerator_sess);
+            release(mgr);
+            release(device);
+            release(enumerator);
+            return Err(DomainError::ProviderError(format!(
+                "IAudioSessionEnumerator::GetCount 失败 HRESULT=0x{hr:08X}"
+            )));
+        }
+        let mut sessions = Vec::new();
+        for i in 0..count.max(0) {
+            let mut ctrl: *mut core::ffi::c_void = ptr::null_mut();
+            let hr = ((*evtbl).get_session)(enumerator_sess, i, &mut ctrl);
+            if hr != S_OK || ctrl.is_null() {
+                continue;
+            }
+            if let Some(s) = read_one_session(ctrl) {
+                sessions.push(s);
+            }
+            release(ctrl);
+        }
+        release(enumerator_sess);
+        release(mgr);
+        release(device);
+        release(enumerator);
+        // Prefer a stable order: SystemSounds first, then by name/pid.
+        sessions.sort_by(|a, b| {
+            match (a.pid == 0, b.pid == 0) {
+                (true, false) => std::cmp::Ordering::Less,
+                (false, true) => std::cmp::Ordering::Greater,
+                _ => a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase())
+                    .then(a.pid.cmp(&b.pid)),
+            }
+        });
+        Ok(sessions)
+    }
+}
+
+pub fn volume_mixer_summary() -> String {
+    match list_mixer_sessions() {
+        Ok(sessions) => crate::volume_mixer_format::format_mixer_summary(&sessions),
+        Err(e) => format!("mixer: unavailable ({e})"),
+    }
+}
+
+unsafe fn with_session_volume<F>(pid: u32, mut f: F) -> Result<(), DomainError>
+where
+    F: FnMut(*mut core::ffi::c_void) -> Result<(), DomainError>,
+{
+    let sessions_probe = list_mixer_sessions()?;
+    if crate::volume_mixer_format::find_session(&sessions_probe, pid).is_none() {
+        return Err(DomainError::ValidationFailed(format!(
+            "音量混合器中没有 pid={pid} 的会话"
+        )));
+    }
+    let (enumerator, _guard) = create_enumerator()?;
+    let vtbl = *(enumerator as *const *const IMMDeviceEnumeratorVtbl);
+    let mut device: *mut core::ffi::c_void = ptr::null_mut();
+    let hr = ((*vtbl).get_default_audio_endpoint)(enumerator, eRender, eMultimedia, &mut device);
+    if hr != S_OK || device.is_null() {
+        release(enumerator);
+        return Err(DomainError::ProviderError(format!(
+            "GetDefaultAudioEndpoint 失败 HRESULT=0x{hr:08X}"
+        )));
+    }
+    let mgr = match activate_session_manager(device) {
+        Ok(m) => m,
+        Err(e) => {
+            release(device);
+            release(enumerator);
+            return Err(e);
+        }
+    };
+    let mvtbl = *(mgr as *const *const IAudioSessionManager2Vtbl);
+    let mut enumerator_sess: *mut core::ffi::c_void = ptr::null_mut();
+    let hr = ((*mvtbl).get_session_enumerator)(mgr, &mut enumerator_sess);
+    if hr != S_OK || enumerator_sess.is_null() {
+        release(mgr);
+        release(device);
+        release(enumerator);
+        return Err(DomainError::ProviderError(format!(
+            "GetSessionEnumerator 失败 HRESULT=0x{hr:08X}"
+        )));
+    }
+    let evtbl = *(enumerator_sess as *const *const IAudioSessionEnumeratorVtbl);
+    let mut count: i32 = 0;
+    let hr = ((*evtbl).get_count)(enumerator_sess, &mut count);
+    if hr != S_OK {
+        release(enumerator_sess);
+        release(mgr);
+        release(device);
+        release(enumerator);
+        return Err(DomainError::ProviderError(format!(
+            "GetCount 失败 HRESULT=0x{hr:08X}"
+        )));
+    }
+    let mut last_err: Option<DomainError> = None;
+    for i in 0..count.max(0) {
+        let mut ctrl: *mut core::ffi::c_void = ptr::null_mut();
+        let hr = ((*evtbl).get_session)(enumerator_sess, i, &mut ctrl);
+        if hr != S_OK || ctrl.is_null() {
+            continue;
+        }
+        let ctrl2 = match query_interface(ctrl, &IID_IAUDIO_SESSION_CONTROL2) {
+            Ok(c) => c,
+            Err(e) => {
+                last_err = Some(e);
+                release(ctrl);
+                continue;
+            }
+        };
+        let cvtbl = *(ctrl2 as *const *const IAudioSessionControl2Vtbl);
+        let mut spid: u32 = 0;
+        let _ = ((*cvtbl).get_process_id)(ctrl2, &mut spid);
+        if spid != pid {
+            release(ctrl2);
+            release(ctrl);
+            continue;
+        }
+        let vol = match query_interface(ctrl, &IID_ISIMPLE_AUDIO_VOLUME) {
+            Ok(v) => v,
+            Err(e) => {
+                last_err = Some(e);
+                release(ctrl2);
+                release(ctrl);
+                continue;
+            }
+        };
+        let res = f(vol);
+        release(vol);
+        release(ctrl2);
+        release(ctrl);
+        release(enumerator_sess);
+        release(mgr);
+        release(device);
+        release(enumerator);
+        return res;
+    }
+    release(enumerator_sess);
+    release(mgr);
+    release(device);
+    release(enumerator);
+    Err(last_err.unwrap_or_else(|| {
+        DomainError::ValidationFailed(format!("未找到可调音量的会话 pid={pid}"))
+    }))
+}
+
+pub fn set_session_volume(pid: u32, percent: u32) -> Result<(), DomainError> {
+    let pct = percent.min(100);
+    let level = pct as f32 / 100.0;
+    unsafe {
+        with_session_volume(pid, |vol| {
+            let vtbl = *(vol as *const *const ISimpleAudioVolumeVtbl);
+            let hr = ((*vtbl).set_master_volume)(vol, level, ptr::null());
+            if hr != S_OK {
+                return Err(DomainError::ProviderError(format!(
+                    "SetMasterVolume 失败 HRESULT=0x{hr:08X}"
+                )));
+            }
+            let mut got: f32 = -1.0;
+            let hr = ((*vtbl).get_master_volume)(vol, &mut got);
+            if hr != S_OK {
+                return Err(DomainError::ProviderError(format!(
+                    "GetMasterVolume 回读失败 HRESULT=0x{hr:08X}"
+                )));
+            }
+            let got_pct = ((got.clamp(0.0, 1.0) * 100.0).round() as u32).min(100);
+            if got_pct != pct {
+                // Allow 1% tolerance for float rounding.
+                if got_pct.abs_diff(pct) > 1 {
+                    return Err(DomainError::ProviderError(format!(
+                        "会话音量回读不符：写入 {pct} 读到 {got_pct}"
+                    )));
+                }
+            }
+            Ok(())
+        })
+    }
+}
+
+pub fn set_session_mute(pid: u32, mute: bool) -> Result<(), DomainError> {
+    let want: i32 = if mute { 1 } else { 0 };
+    unsafe {
+        with_session_volume(pid, |vol| {
+            let vtbl = *(vol as *const *const ISimpleAudioVolumeVtbl);
+            let hr = ((*vtbl).set_mute)(vol, want, ptr::null());
+            if hr != S_OK {
+                return Err(DomainError::ProviderError(format!(
+                    "SetMute 失败 HRESULT=0x{hr:08X}"
+                )));
+            }
+            let mut got: i32 = -1;
+            let hr = ((*vtbl).get_mute)(vol, &mut got);
+            if hr != S_OK {
+                return Err(DomainError::ProviderError(format!(
+                    "GetMute 回读失败 HRESULT=0x{hr:08X}"
+                )));
+            }
+            if (got != 0) != mute {
+                return Err(DomainError::ProviderError(format!(
+                    "会话静音回读不符：写入 {mute} 读到 {}",
+                    got != 0
+                )));
+            }
+            Ok(())
+        })
+    }
+}
+
+pub fn apply_volume_mixer_command(cmd: &str) -> Result<(), DomainError> {
+    let c = cmd.trim();
+    if c.is_empty() || c.eq_ignore_ascii_case("refresh") || c.eq_ignore_ascii_case("idle") || c.eq_ignore_ascii_case("list") {
+        return Ok(());
+    }
+    if let Some(rest) = c.strip_prefix("volume:") {
+        let mut parts = rest.splitn(2, ':');
+        let pid_s = parts.next().unwrap_or("").trim();
+        let vol_s = parts.next().unwrap_or("").trim();
+        let pid: u32 = pid_s
+            .parse()
+            .map_err(|_| DomainError::ValidationFailed("volume:<pid>:<0-100> 需要数字 pid".into()))?;
+        let vol: u32 = vol_s
+            .parse()
+            .map_err(|_| DomainError::ValidationFailed("volume:<pid>:<0-100> 需要音量数字".into()))?;
+        if vol > 100 {
+            return Err(DomainError::ValidationFailed("音量须在 0–100".into()));
+        }
+        return set_session_volume(pid, vol);
+    }
+    if let Some(rest) = c.strip_prefix("mute:") {
+        let mut parts = rest.splitn(2, ':');
+        let pid_s = parts.next().unwrap_or("").trim();
+        let mute_s = parts.next().unwrap_or("").trim().to_ascii_lowercase();
+        let pid: u32 = pid_s
+            .parse()
+            .map_err(|_| DomainError::ValidationFailed("mute:<pid>:<0|1> 需要数字 pid".into()))?;
+        let mute = matches!(mute_s.as_str(), "1" | "on" | "true" | "mute");
+        if !matches!(mute_s.as_str(), "0" | "1" | "on" | "off" | "true" | "false" | "mute" | "unmute") {
+            return Err(DomainError::ValidationFailed(
+                "mute:<pid>:<0|1> 静音标志无效".into(),
+            ));
+        }
+        return set_session_mute(pid, mute);
+    }
+    Err(DomainError::ValidationFailed(format!(
+        "未知音量混合器命令 '{c}'（支持 refresh、volume:<pid>:<0-100>、mute:<pid>:<0|1>）"
+    )))
 }

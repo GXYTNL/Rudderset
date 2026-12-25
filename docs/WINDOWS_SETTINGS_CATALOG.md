@@ -5,25 +5,34 @@
 ## 实现状态（诚实标注）
 
 - **NATIVE**：通过 Windows 注册表/Win32 API 原生读写并支持回读校验。
-- **MANAGED**：通过受控管理流程操作（电源计划、DNS、UAC、Win+I 接管、自定义/永久暂停更新等）。
+- **MANAGED**：通过受控管理流程操作（电源计划、DNS、UAC、Win+I 接管、自定义/永久暂停更新、音频会话混音、显示主屏切换等）。
 - **URI**：诚实标注为跳转 Windows 原生设置页（`ShellExecuteW` 打开 `ms-settings:`），**绝不伪装成应用内原生页**。
 - **READ_ONLY**：仅安全读取状态。
+- **APP_PREFERENCE**：仅影响 Rudderset 自身界面偏好，不是 Windows 系统策略。
 - **UNSUPPORTED**：当前 OS/版本不适用。
-- **PLANNED**：已纳入目录与正确分类位置，原生实现尚未完成（如完整磁盘管理、设备管理器树、网卡高级绑定、BitLocker 全套管理等）。
+- **PLANNED**：已纳入目录与正确分类位置，原生实现尚未完成。
 
+## 当前计数（以代码目录为准）
 
-## IA 审计纪要（本轮）
+运行 `SettingsCatalog::category_summaries()` 或查看最新 CHANGELOG。本轮在既有目录上新增：
+
+- `system.sound_volume_mixer`（Managed）：按应用音量混合器
+- `system.display_topology`（Managed）：已连接显示器列表 + 设为主显示器（非完整布局编辑）
+
+URI 仍仅为：**专注助手**、**专注时段**、**Xbox 网络**。
+
+## IA 审计纪要
 
 对照 Windows 11 设置信息架构后的诚实结论：
 
 | 结论 | 说明 |
 |------|------|
 | 已覆盖主分类 | 系统 / 蓝牙和设备 / 网络和 Internet / 个性化 / 应用 / 账户 / 时间和语言 / 游戏 / 辅助功能 / 隐私和安全性 / Windows 更新 + 高级管理/集成 |
-| 声音高级 | 通信闪避、默认端点、**通信默认端点**、**独占允许/优先级**、**禁用增强**、**空间音效 off/Sonic** 在应用内；厂商空间格式只读 |
+| 声音 | 主音量 Native；通信闪避 Managed；默认/通信端点、独占、增强禁用、空间 off/Sonic 在 `system.sound_endpoints`；**按应用混音**在 `system.sound_volume_mixer`（IAudioSessionManager2） |
+| 显示 | 分辨率/刷新率/HDR 探测为 Native（`system.display_uri`）；缩放 Native；夜间模式 Native；**已连接显示器 + 设主屏** Managed（`system.display_topology`）；投影模式 Managed（DisplaySwitch）；**不做**拖拽排列的完整布局编辑器 |
 | 仍为 URI | 专注助手、专注时段、Xbox 网络（无稳定可回读写入路径） |
-| 明显未完整原生 | 逐应用音量混合器、完整显示拓扑编辑、BitLocker 变更、复杂蓝牙配对向导、重置此电脑（永久拒绝） |
+| 明显未完整原生 | 厂商空间音效包（Dolby 等）只读、BitLocker 变更、复杂蓝牙配对向导、重置此电脑（永久拒绝）、完整显示布局拖拽 |
 | 标签后备（非 Native） | cleanmgr 交互打开、srchadmin、字体文件夹、用户配置文件对话框、可选更新系统页打开 |
-
 
 ## 覆盖说明（务必诚实）
 
@@ -31,12 +40,14 @@
 
 1. 分类与子分类位置符合 Win11 使用习惯；
 2. 高频与建议清单中的高级项有明确入口；
-3. 能原生做的标 NATIVE/MANAGED，不能的标 URI/PLANNED；
+3. 能原生做的标 NATIVE/MANAGED，不能的标 URI/READ_ONLY，**绝不把跳转/打开文件夹/启动别的程序说成应用内设置**；
 4. 每次变更写入独立操作历史，支持按项恢复。
 
-运行时可通过 `SettingsCatalog::category_summaries()` 查看各状态计数。
+## 历史升级摘要（保留）
 
-## 本轮升级摘要（Rudderset upgrade pass 2）
+下列段落保留为历史记录，其中「仍为 URI：分辨率/HDR/蓝牙/Wi-Fi」等表述**已被后续提交推翻**，以本文件上方「当前计数 / IA 审计」与 `settings-catalog` 源码为准：
+
+### 本轮升级摘要（Rudderset upgrade pass 2，历史）
 
 已将一批高频/建议项从 URI/PLANNED 提升为应用内 NATIVE 或 MANAGED（含沙箱读写与操作历史）：
 
@@ -46,8 +57,6 @@
 - 网络：网卡 IPv6 绑定偏好
 - 隐私/辅助功能/时间：开发人员模式、高对比度、文本大小、自动设置时间；BitLocker 改为诚实只读状态
 
-仍为 URI 的典型项（诚实保留）：分辨率/刷新率/HDR、完整声音设备拓扑、蓝牙配对 UI、Wi-Fi/VPN 连接向导、默认应用关联（UserChoice）、Windows Hello 登录选项等。这些依赖完整系统 UI / 受保护哈希 / 生物识别 API，本构建不伪装为原生页。
-
-仍为 PLANNED：存储空间（Storage Spaces）完整管理。
+> **已过时（勿再当作现状）**：旧稿曾写「仍为 URI：分辨率/刷新率/HDR、完整声音设备拓扑、蓝牙配对 UI、Wi-Fi/VPN…」以及「仍为 PLANNED：存储空间」。当前代码中：分辨率/HDR 为 Native 应用内；声音端点/混音为 Managed；蓝牙/Wi-Fi/VPN 为 Managed（能力范围内）；存储空间为 Managed 仅列表/预览（禁止摧毁池）。
 
 磁盘分区/格式化：仅 list/preview；blocked_execute 与真实盘 format: 一律拒绝。

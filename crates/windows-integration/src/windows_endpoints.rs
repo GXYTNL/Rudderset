@@ -1715,7 +1715,7 @@ pub fn display_topology_summary() -> String {
     };
     use windows_sys::Win32::Graphics::Gdi::{
         EnumDisplayDevicesW, EnumDisplaySettingsW, DEVMODEW, DISPLAY_DEVICEW,
-        DISPLAY_DEVICE_ACTIVE, ENUM_CURRENT_SETTINGS,
+        DISPLAY_DEVICE_ACTIVE, DISPLAY_DEVICE_PRIMARY_DEVICE, ENUM_CURRENT_SETTINGS,
     };
     unsafe {
         let mut monitors = Vec::new();
@@ -1730,6 +1730,7 @@ pub fn display_topology_summary() -> String {
             if dd.StateFlags & DISPLAY_DEVICE_ACTIVE != 0 {
                 let name = from_wide(&dd.DeviceString);
                 let dev = from_wide(&dd.DeviceName);
+                let primary = dd.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE != 0;
                 let mut dm: DEVMODEW = std::mem::zeroed();
                 dm.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
                 let mode = if EnumDisplaySettingsW(
@@ -1745,7 +1746,8 @@ pub fn display_topology_summary() -> String {
                 } else {
                     "mode_unknown".into()
                 };
-                monitors.push(format!("{} ({}) {}", name, dev, mode));
+                let star = if primary { "*" } else { "" };
+                monitors.push(format!("{} ({}) {}{}", name, dev, mode, star));
             }
             i += 1;
             if i > 16 {
@@ -1817,6 +1819,107 @@ pub fn display_topology_summary() -> String {
             )
         }
     }
+}
+
+
+pub fn apply_display_topology_command(cmd: &str) -> Result<(), DomainError> {
+    let c = cmd.trim();
+    if c.is_empty() || c.eq_ignore_ascii_case("refresh") || c.eq_ignore_ascii_case("idle") || c.eq_ignore_ascii_case("list") {
+        return Ok(());
+    }
+    if let Some(target) = c.strip_prefix("primary:") {
+        return set_primary_display(target.trim());
+    }
+    Err(DomainError::ValidationFailed(format!(
+        "未知显示拓扑命令 '{c}'（支持 refresh、primary:<设备名如\\\\.\\DISPLAY1>；不支持拖拽改相对位置）"
+    )))
+}
+
+fn set_primary_display(target: &str) -> Result<(), DomainError> {
+    use windows_sys::Win32::Graphics::Gdi::{
+        ChangeDisplaySettingsExW, EnumDisplayDevicesW, EnumDisplaySettingsW, CDS_SET_PRIMARY,
+        CDS_UPDATEREGISTRY, DEVMODEW, DISPLAY_DEVICEW, DISPLAY_DEVICE_ACTIVE,
+        DISPLAY_DEVICE_PRIMARY_DEVICE, DISP_CHANGE_SUCCESSFUL, ENUM_CURRENT_SETTINGS,
+    };
+    let want = target.trim().trim_matches('"');
+    if want.is_empty() {
+        return Err(DomainError::ValidationFailed("primary: 需要显示器设备名".into()));
+    }
+    unsafe {
+        let mut i: u32 = 0;
+        let mut matched_dev: Option<Vec<u16>> = None;
+        let mut matched_name = String::new();
+        loop {
+            let mut dd: DISPLAY_DEVICEW = std::mem::zeroed();
+            dd.cb = std::mem::size_of::<DISPLAY_DEVICEW>() as u32;
+            if EnumDisplayDevicesW(ptr::null(), i, &mut dd, 0) == 0 {
+                break;
+            }
+            if dd.StateFlags & DISPLAY_DEVICE_ACTIVE != 0 {
+                let dev = from_wide(&dd.DeviceName);
+                let friendly = from_wide(&dd.DeviceString);
+                let hit = dev.eq_ignore_ascii_case(want)
+                    || friendly.eq_ignore_ascii_case(want)
+                    || dev.to_ascii_lowercase().ends_with(&want.to_ascii_lowercase());
+                if hit {
+                    if dd.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE != 0 {
+                        return Ok(()); // already primary
+                    }
+                    matched_name = dev.clone();
+                    matched_dev = Some(dd.DeviceName.to_vec());
+                    break;
+                }
+            }
+            i += 1;
+            if i > 16 {
+                break;
+            }
+        }
+        let Some(dev_wide) = matched_dev else {
+            return Err(DomainError::ValidationFailed(format!(
+                "未找到活动显示器 '{want}'"
+            )));
+        };
+        let mut dm: DEVMODEW = std::mem::zeroed();
+        dm.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+        if EnumDisplaySettingsW(dev_wide.as_ptr(), ENUM_CURRENT_SETTINGS, &mut dm) == 0 {
+            return Err(DomainError::ProviderError(
+                "EnumDisplaySettingsW 读取目标显示器失败".into(),
+            ));
+        }
+        let flags = CDS_UPDATEREGISTRY | CDS_SET_PRIMARY;
+        let res = ChangeDisplaySettingsExW(
+            dev_wide.as_ptr(),
+            &dm,
+            ptr::null_mut(),
+            flags,
+            ptr::null(),
+        );
+        if res != DISP_CHANGE_SUCCESSFUL as i32 {
+            return Err(DomainError::ProviderError(format!(
+                "ChangeDisplaySettingsExW(CDS_SET_PRIMARY) 失败 code={res}"
+            )));
+        }
+        // Readback: primary device name should match.
+        let summary = display_topology_summary();
+        let ok = summary
+            .split(" || ")
+            .any(|row| row.contains(&matched_name) && row.trim_end().ends_with('*'));
+        if !ok {
+            return Err(DomainError::ProviderError(format!(
+                "设为主显示器后回读未确认 primary：{summary}"
+            )));
+        }
+        Ok(())
+    }
+}
+
+pub fn volume_mixer_summary() -> String {
+    crate::windows_audio_com::volume_mixer_summary()
+}
+
+pub fn apply_volume_mixer_command(cmd: &str) -> Result<(), DomainError> {
+    crate::windows_audio_com::apply_volume_mixer_command(cmd)
 }
 
 // -------------------- Ethernet (netsh IPv4) --------------------
