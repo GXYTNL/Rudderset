@@ -941,6 +941,12 @@ impl SystemProvider for WindowsNativeProvider {
         const EXPLORER_ADV: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
         const INET: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
 
+        if crate::is_command_setting(setting_id) && crate::is_placeholder_executed_value(value) {
+            return Err(DomainError::ValidationFailed(format!(
+                "拒绝占位命令 executed_*：{} 需要明确的操作命令",
+                setting_id
+            )));
+        }
         match (setting_id, value) {
             ("personalization.app_theme", SettingValue::Bool(dark)) => {
                 Self::write_hkcu_dword(PERSONALIZE, "AppsUseLightTheme", if *dark { 0 } else { 1 })?;

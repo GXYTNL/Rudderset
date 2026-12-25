@@ -47,3 +47,35 @@ pub fn create_default_provider(
         Ok(Box::new(sandbox::SandboxProvider::new(data_dir, catalog)?))
     }
 }
+
+/// Settings whose value is a command (create, refresh, enable:<id>, ...).
+/// Their read-back is a live status summary or a constant, not the command,
+/// so post-write verification must not require read-back == command.
+pub fn is_command_setting(setting_id: &str) -> bool {
+    matches!(
+        setting_id,
+        "system.system_restore"
+            | "devices.device_manager"
+            | "devices.printers_add_by_ip"
+            | "apps.installed_apps_uri"
+            | "update.windows_update_uri"
+            | "apps.optional_features"
+            | "privacy.windows_security_uri"
+            | "update.pause_restore"
+            | "system.recovery_advanced_startup"
+            | "personalization.fonts_folder"
+            | "network.advanced_sharing"
+            | "privacy.search_windows"
+            | "network.wifi_uri"
+            | "network.vpn_uri"
+            | "devices.bluetooth_uri"
+            | "devices.printers_uri"
+            | "apps.default_apps_uri"
+            | "system.sound_endpoints"
+    )
+}
+
+/// The old UI placeholder "executed_<timestamp>" is never a valid command.
+pub fn is_placeholder_executed_value(value: &SettingValue) -> bool {
+    matches!(value, SettingValue::String(s) if s.trim().starts_with("executed_"))
+}

@@ -159,6 +159,12 @@ impl SystemProvider for SandboxProvider {
     }
 
     fn write_setting(&self, setting_id: &str, value: &SettingValue) -> Result<(), DomainError> {
+        if crate::is_command_setting(setting_id) && crate::is_placeholder_executed_value(value) {
+            return Err(DomainError::ValidationFailed(format!(
+                "拒绝占位命令 executed_*：{} 需要明确的操作命令",
+                setting_id
+            )));
+        }
         // Disk partitioning/format must never run against a real disk — even in sandbox,
         // only preview/list intents are accepted; blocked_execute is always rejected.
         if setting_id == "system.disk_management" {
@@ -186,6 +192,15 @@ impl SystemProvider for SandboxProvider {
                         setting_id.to_string(),
                         "回滚到历史还原点保持门禁，沙箱不自动执行".into(),
                     ));
+                }
+                if cmd.is_empty() || cmd == "idle" || cmd == "list" || cmd == "refresh" {
+                    return Ok(());
+                }
+                if !(cmd == "create" || cmd == "create_restore_point") {
+                    return Err(DomainError::ValidationFailed(format!(
+                        "未知系统还原命令 '{}'（支持: list|refresh|create；restore_to: 保持门禁）",
+                        cmd
+                    )));
                 }
                 if cmd == "create" || cmd == "create_restore_point" {
                     let stamp = chrono::Utc::now().to_rfc3339();
@@ -215,12 +230,49 @@ impl SystemProvider for SandboxProvider {
                     self.persist(&guard)?;
                     return Ok(());
                 }
-                if op.starts_with("enable:") || op.starts_with("disable:") {
+                if let Some((enable, id)) = op
+                    .strip_prefix("enable:")
+                    .map(|id| (true, id.trim()))
+                    .or_else(|| op.strip_prefix("disable:").map(|id| (false, id.trim())))
+                {
+                    if id.is_empty() {
+                        return Err(DomainError::ValidationFailed("设备实例 ID 不能为空".into()));
+                    }
                     let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
-                    guard.values.insert(setting_id.to_string(), SettingValue::String(format!("ok; {}", op)));
+                    let current = match guard.values.get(setting_id) {
+                        Some(SettingValue::String(s)) if s.starts_with("devices (") => s.clone(),
+                        _ => "devices (2): on|Sandbox Audio|SANDBOX/DEV/1 || off|Sandbox Modem|SANDBOX/DEV/2".to_string(),
+                    };
+                    let body = current.split_once("): ").map(|(_, b)| b.to_string()).unwrap_or_default();
+                    let mut found = false;
+                    let rows: Vec<String> = body
+                        .split("||")
+                        .map(|r| r.trim().to_string())
+                        .filter(|r| !r.is_empty())
+                        .map(|r| {
+                            let parts: Vec<&str> = r.split('|').collect();
+                            if parts.len() >= 3 && parts[parts.len() - 1].trim() == id {
+                                found = true;
+                                format!("{}|{}", if enable { "on" } else { "off" }, parts[1..].join("|"))
+                            } else {
+                                r
+                            }
+                        })
+                        .collect();
+                    if !found {
+                        return Err(DomainError::ValidationFailed(format!("沙箱中没有设备实例 {}", id)));
+                    }
+                    guard.values.insert(
+                        setting_id.to_string(),
+                        SettingValue::String(format!("devices ({}): {}", rows.len(), rows.join(" || "))),
+                    );
                     self.persist(&guard)?;
                     return Ok(());
                 }
+                return Err(DomainError::ValidationFailed(format!(
+                    "未知设备管理命令 '{}'（支持: refresh|enable:<实例ID>|disable:<实例ID>）",
+                    op
+                )));
             }
         }
         if setting_id == "devices.printers_add_by_ip" {
@@ -513,6 +565,42 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
+    #[test]
+    fn restore_create_command_is_accepted_and_placeholder_is_rejected() {
+        let dir = std::env::temp_dir().join(format!("ns-restore-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let catalog = SettingsCatalog::new();
+        let provider = SandboxProvider::new(&dir, &catalog).unwrap();
+        provider
+            .write_setting("system.system_restore", &SettingValue::String("create".into()))
+            .unwrap();
+        let after = provider.read_setting("system.system_restore").unwrap();
+        assert!(matches!(after, SettingValue::String(s) if s.contains("Rudderset sandbox")));
+        assert!(provider
+            .write_setting(
+                "system.system_restore",
+                &SettingValue::String("executed_123".into())
+            )
+            .is_err());
+        provider
+            .write_setting("devices.device_manager", &SettingValue::String("refresh".into()))
+            .unwrap();
+        provider
+            .write_setting(
+                "devices.device_manager",
+                &SettingValue::String("disable:SANDBOX/DEV/1".into()),
+            )
+            .unwrap();
+        let devices = provider.read_setting("devices.device_manager").unwrap();
+        assert!(matches!(devices, SettingValue::String(s) if s.contains("off|Sandbox Audio|SANDBOX/DEV/1")));
+        assert!(provider
+            .write_setting(
+                "devices.device_manager",
+                &SettingValue::String("executed_9".into())
+            )
+            .is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     fn disk_management_blocked_execute_is_rejected() {
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let dir = std::env::temp_dir().join(format!("rudderset-disk-gate-{nanos}"));

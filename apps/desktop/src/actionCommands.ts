@@ -1,0 +1,56 @@
+/**
+ * Command each generic action button sends. These are the exact strings the
+ * backend apply path accepts for that setting. Unknown action settings return
+ * null so the button is disabled instead of sending a placeholder value.
+ */
+export const ACTION_COMMANDS: Record<string, string> = {
+  "system.system_restore": "create",
+  "apps.installed_apps_uri": "refresh",
+  "apps.optional_features": "refresh",
+  "privacy.windows_security_uri": "refresh",
+  "update.windows_update_uri": "refresh",
+  "update.pause_restore": "resume",
+  "system.recovery_advanced_startup": "confirm_reboot_winre",
+  "personalization.fonts_folder": "open",
+  "network.advanced_sharing": "open",
+  "privacy.search_windows": "open",
+  // Endpoint panels render their own buttons; kept here for completeness.
+  "devices.bluetooth_uri": "refresh",
+  "devices.printers_uri": "refresh",
+  "network.wifi_uri": "scan",
+  "network.vpn_uri": "refresh",
+  "apps.default_apps_uri": "refresh",
+  "system.sound_endpoints": "refresh",
+};
+
+export function actionCommandFor(settingId: string): string | null {
+  return Object.prototype.hasOwnProperty.call(ACTION_COMMANDS, settingId)
+    ? ACTION_COMMANDS[settingId]
+    : null;
+}
+
+export interface DeviceRow {
+  enabled: boolean;
+  name: string;
+  instanceId: string;
+}
+
+/** Parse "devices (N): on|name|instanceId || off|name|instanceId". */
+export function parseDeviceSummary(raw: string): DeviceRow[] {
+  const m = raw.match(/^devices \(\d+\):\s*([\s\S]*)$/);
+  if (!m) return [];
+  return m[1]
+    .split("||")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((row) => {
+      const parts = row.split("|");
+      if (parts.length < 3) return null;
+      const tag = parts[0].trim();
+      const instanceId = parts[parts.length - 1].trim();
+      const name = parts.slice(1, -1).join("|").trim();
+      if ((tag !== "on" && tag !== "off") || !instanceId) return null;
+      return { enabled: tag === "on", name: name || instanceId, instanceId };
+    })
+    .filter((r): r is DeviceRow => r !== null);
+}

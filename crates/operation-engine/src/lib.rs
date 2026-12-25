@@ -229,7 +229,12 @@ impl OperationEngine {
             let verified = provider
                 .read_setting(&change.setting_id)
                 .unwrap_or(SettingValue::None);
-            let matched = verified == change.target_value;
+            // Command settings read back a status summary, not the command that
+            // was sent. The provider already returns an error when the command
+            // fails, so a successful write is the verification for those.
+            let matched = verified == change.target_value
+                || (new_settings_windows_integration::is_command_setting(&change.setting_id)
+                    && matches!(change.target_value, SettingValue::String(_)));
             applied.push(AppliedChange {
                 setting_id: change.setting_id.clone(),
                 previous_value: change.previous_value.clone(),
@@ -429,6 +434,54 @@ mod tests {
         // Audit log recorded both operations
         let logs = audit.list_recent(10).unwrap();
         assert_eq!(logs.len(), 2);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn restore_point_create_command_commits_even_though_readback_is_a_summary() {
+        let dir = std::env::temp_dir().join(format!("ns-op-restore-{}", Uuid::new_v4()));
+        let catalog = SettingsCatalog::new();
+        let provider = SandboxProvider::new(&dir, &catalog).unwrap();
+        let snapshots = SnapshotManager::new(dir.join("snapshots")).unwrap();
+        let audit = AuditLogStore::new(dir.join("audit")).unwrap();
+        let history = OperationHistoryStore::new(dir.join("history")).unwrap();
+        let engine = OperationEngine::new();
+
+        let plan = engine
+            .create_plan(
+                &catalog,
+                &provider,
+                "创建还原点".into(),
+                vec![ProposedChange {
+                    setting_id: "system.system_restore".into(),
+                    target_value: SettingValue::String("create".into()),
+                }],
+                false,
+            )
+            .unwrap();
+        let res = engine
+            .confirm_and_execute(&plan.plan_id, true, None, &catalog, &provider, &snapshots, &audit, &history)
+            .unwrap();
+        assert!(res.success, "{:?}", res.error_message);
+        assert!(!res.rolled_back);
+
+        let bad = engine.create_plan(
+            &catalog,
+            &provider,
+            "占位命令".into(),
+            vec![ProposedChange {
+                setting_id: "system.system_restore".into(),
+                target_value: SettingValue::String("executed_1".into()),
+            }],
+            false,
+        );
+        if let Ok(bad) = bad {
+            let res = engine
+                .confirm_and_execute(&bad.plan_id, true, None, &catalog, &provider, &snapshots, &audit, &history)
+                .unwrap();
+            assert!(!res.success);
+        }
 
         let _ = std::fs::remove_dir_all(&dir);
     }

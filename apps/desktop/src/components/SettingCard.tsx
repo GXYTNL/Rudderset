@@ -5,6 +5,7 @@ import {
   type SettingValue,
 } from "../types";
 import { IconExternal, IconStar } from "./Icons";
+import { actionCommandFor, parseDeviceSummary } from "../actionCommands";
 
 interface Props {
   detail: SettingDetail;
@@ -69,6 +70,13 @@ function friendlyCurrent(detail: SettingDetail): string {
     const inns = parsePipeList(takeField(s, "in")).map((x) => x.replace(/\*$/, ""));
     return "输出 " + outs.length + " · 输入 " + inns.length;
   }
+  if (id === "devices.device_manager") {
+    const rows = parseDeviceSummary(s);
+    if (rows.length) {
+      const off = rows.filter((r) => !r.enabled).length;
+      return "设备 " + rows.length + " · 已禁用 " + off;
+    }
+  }
   if (id === "devices.printers_uri") {
     const m = s.match(/printers \((\d+)\):/);
     return m ? "已安装 " + m[1] + " 台" : s;
@@ -90,6 +98,7 @@ const EndpointPanel: React.FC<{
   const [vpnNewName, setVpnNewName] = useState("");
   const [vpnNewServer, setVpnNewServer] = useState("");
   const [vpnNewType, setVpnNewType] = useState("sstp");
+  const [deviceFilter, setDeviceFilter] = useState("");
 
   const send = (command: string) =>
     onProposeChange(id, { type: "string", value: command });
@@ -429,6 +438,61 @@ const EndpointPanel: React.FC<{
     );
   }
 
+  if (id === "devices.device_manager") {
+    const rows = parseDeviceSummary(raw);
+    const q = deviceFilter.trim().toLowerCase();
+    const shown = q
+      ? rows.filter(
+          (r) => r.name.toLowerCase().includes(q) || r.instanceId.toLowerCase().includes(q)
+        )
+      : rows;
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <span className="meta-chip">设备 {rows.length}</span>
+          <button className="btn" onClick={() => send("refresh")}>刷新设备列表</button>
+          <input
+            className="fluent-input"
+            placeholder="筛选设备名称或实例 ID"
+            value={deviceFilter}
+            onChange={(e) => setDeviceFilter(e.target.value)}
+          />
+        </div>
+        {rows.length === 0 && (
+          <div className="endpoint-empty">
+            {raw ? "尚未读取到设备列表，请点击“刷新设备列表”" : "暂无设备"}
+          </div>
+        )}
+        {rows.length > 0 && shown.length === 0 && (
+          <div className="endpoint-empty">没有匹配的设备</div>
+        )}
+        {shown.map((r) => (
+          <div className="endpoint-row" key={r.instanceId}>
+            <span>
+              {r.name}
+              <span className="meta-chip">{r.enabled ? "已启用" : "已禁用"}</span>
+              <span className="endpoint-hint" style={{ display: "block" }}>{r.instanceId}</span>
+            </span>
+            <div className="endpoint-actions">
+              {r.enabled ? (
+                <button className="btn" onClick={() => send("disable:" + r.instanceId)}>
+                  禁用
+                </button>
+              ) : (
+                <button className="btn btn-primary" onClick={() => send("enable:" + r.instanceId)}>
+                  启用
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+        <div className="endpoint-hint">
+          启用/禁用经安全确认流程并记入操作历史；通常需要管理员权限。列表最多显示前 50 个当前存在的设备。
+        </div>
+      </div>
+    );
+  }
+
   return null;
 };
 
@@ -439,6 +503,7 @@ const ENDPOINT_IDS = new Set([
   "devices.printers_uri",
   "devices.bluetooth_uri",
   "apps.default_apps_uri",
+  "devices.device_manager",
 ]);
 
 export const SettingCard: React.FC<Props> = ({
@@ -448,8 +513,12 @@ export const SettingCard: React.FC<Props> = ({
   onToggleFavorite,
 }) => {
   const { item, current_value, is_favorite } = detail;
+  // The IP-printer field reads back the printer list, not the typed address,
+  // so never prefill it with that summary (the backend would reject it).
   const [textDraft, setTextDraft] = useState(
-    current_value.type === "string" ? current_value.value : ""
+    item.id !== "devices.printers_add_by_ip" && current_value.type === "string"
+      ? current_value.value
+      : ""
   );
   const st = statusLabel[item.status] ?? { text: item.status, cls: "badge-readonly" };
   const isEndpoint = ENDPOINT_IDS.has(item.id);
@@ -576,19 +645,24 @@ export const SettingCard: React.FC<Props> = ({
           </div>
         )}
 
-        {item.control.kind === "action" && (
-          <button
-            className="btn btn-primary"
-            onClick={() =>
-              onProposeChange(item.id, {
-                type: "string",
-                value: "executed_" + Date.now(),
-              })
-            }
-          >
-            {item.control.action_label}
-          </button>
-        )}
+        {item.control.kind === "action" && (() => {
+          const command = actionCommandFor(item.id);
+          if (command === null) {
+            return (
+              <span className="badge badge-readonly" title="此操作尚未绑定后端命令">
+                未绑定操作命令
+              </span>
+            );
+          }
+          return (
+            <button
+              className="btn btn-primary"
+              onClick={() => onProposeChange(item.id, { type: "string", value: command })}
+            >
+              {item.control.action_label}
+            </button>
+          );
+        })()}
 
         {item.control.kind === "uri_link" && item.ms_settings_uri && (
           <button className="btn" onClick={() => onOpenUri(item.ms_settings_uri!)}>
