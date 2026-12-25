@@ -607,7 +607,7 @@ export const App: React.FC = () => {
         <header className="topbar">
           <div className="topbar-title-group">
             <h1>{pageTitle.title}</h1>
-            <p>{pageTitle.sub}</p>
+            <p title={pageTitle.sub}>{pageTitle.sub}</p>
           </div>
           <div className="topbar-actions">
             <span className={`env-pill ${appState?.provider_mode === "windows_native" ? "native" : "sandbox"}`}>

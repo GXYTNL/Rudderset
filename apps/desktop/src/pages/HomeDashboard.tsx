@@ -69,7 +69,7 @@ export const HomeDashboard: React.FC<Props> = ({
           </div>
           <h2>欢迎使用 Rudderset</h2>
           <p>
-            比 Windows 原生设置更容易找到功能，比传统优化软件更安全、透明、可恢复。
+            比 Windows 原生设置更容易找到功能，比传统优化软件更安全、透明、<span className="nowrap-phrase">可恢复。</span>
             {overview
               ? ` 当前主机：${overview.hostname} · ${overview.os_name} · ${cpuCoreLabel(overview)}。`
               : ""}

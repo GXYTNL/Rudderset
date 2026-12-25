@@ -47,7 +47,7 @@ export const SetupDialog: React.FC<Props> = ({
           <h2 id="setup-title">{firstRun ? "欢迎使用 Rudderset" : "初始化设置"}</h2>
           <p>
             {firstRun
-              ? "先完成几项外观与模式的初始化配置。这些选择会保存下来，下次打开软件时自动沿用，之后也可以随时修改。"
+              ? <>先完成几项外观与模式的初始化配置。这些选择会保存下来，下次打开软件时自动沿用，之后也<span className="nowrap-phrase">可以随时修改。</span></>
               : "修改外观与模式偏好。保存后会立即生效，并在下次启动时沿用。"}
           </p>
         </div>

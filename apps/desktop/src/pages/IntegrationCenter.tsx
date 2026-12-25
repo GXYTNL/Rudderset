@@ -36,7 +36,7 @@ export const IntegrationCenter: React.FC<Props> = ({
             </span>
           </div>
           <h2>一键替代 Windows 11 原生设置中心</h2>
-          <p>{status.explanation_zh}</p>
+          <p>{status.explanation_zh.endsWith("一键还原默认。") ? <>{status.explanation_zh.slice(0, -"一键还原默认。".length)}<span className="nowrap-phrase">一键还原默认。</span></> : status.explanation_zh}</p>
         </div>
         <div className="hero-actions">
           <button

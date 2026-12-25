@@ -100,7 +100,7 @@ export const AdvancedManagement: React.FC<Props> = ({
         <div className="warning-box-text">
           <strong>安全边界声明：</strong>当前为{" "}
           <strong>{appMode === "ADVANCED" ? "高级模式 (Advanced)" : "标准模式 (Standard)"}</strong>。
-          开启高级模式<strong>绝不会自动提升管理员权限</strong>，也<strong>不会跳过</strong>风险预览、快照与 CRITICAL 二次确认。
+          开启高级模式<strong>绝不会自动提升管理员权限</strong>，也<strong>不会跳过</strong>风险预览、快照与 <span className="nowrap-phrase">CRITICAL 二次确认。</span>
         </div>
         <button
           className="btn btn-sm"
@@ -272,7 +272,7 @@ export const AdvancedManagement: React.FC<Props> = ({
           </div>
           <p className="advanced-note advanced-footnote">
             包含当前用户与本机的 Run / RunOnce 注册表项，以及当前用户和所有用户的“启动”文件夹。
-            “已禁用”依据 StartupApproved 记录判断；影响程度未评估。
+            “已禁用”依据 StartupApproved 记录判断；<span className="nowrap-phrase">影响程度未评估。</span>
           </p>
         </div>
       )}

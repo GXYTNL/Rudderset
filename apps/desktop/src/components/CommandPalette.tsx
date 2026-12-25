@@ -103,8 +103,9 @@ export const CommandPalette: React.FC<Props> = ({
                   onClose();
                 }}
               >
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                <div className="command-hit-main">
+                  <div className="command-hit-head">
+                  <div className="command-hit-title-row">
                     <span className="command-hit-title">{hit.item.title_zh}</span>
                     <span className={"badge " + badge.cls} style={{ fontSize: 10.5 }}>{badge.label}</span>
                     <span className={"badge risk-" + hit.item.risk_level.toLowerCase()} style={{ fontSize: 10.5 }}>
@@ -116,7 +117,11 @@ export const CommandPalette: React.FC<Props> = ({
                       </span>
                     )}
                   </div>
-                  <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 3 }}>
+                  <span className="command-hit-go">
+                    {hit.item.subcategory_zh} →
+                  </span>
+                  </div>
+                  <div className="command-hit-desc">
                     {hit.item.description_zh}
                   </div>
                   <div className="search-hit-live">
@@ -125,9 +130,6 @@ export const CommandPalette: React.FC<Props> = ({
                     {hit.value_source_hint_zh ? " · " + hit.value_source_hint_zh : ""}
                   </div>
                 </div>
-                <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-                  {hit.item.subcategory_zh} →
-                </span>
               </button>
             );
           })}
