@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./api/client";
 import type {
   AdvancedSnapshot,
@@ -307,8 +307,9 @@ export const App: React.FC = () => {
 
   const isRegularCategory = isRegularSettingCategory(currentCategory);
 
-  const regularCategories = (appState?.categories ?? []).filter((c) =>
-    isRegularSettingCategory(c.category)
+  const regularCategories = useMemo(
+    () => (appState?.categories ?? []).filter((c) => isRegularSettingCategory(c.category)),
+    [appState]
   );
 
   const effectiveSecondaryCategory =
@@ -318,15 +319,33 @@ export const App: React.FC = () => {
         : pickDefaultSplitCategory(currentCategory, regularCategories)
       : null;
 
-  const categorySettings = currentCategory
-    ? allSettings.filter((d) => d.item.category === currentCategory)
-    : [];
+  const categorySettings = useMemo(
+    () => (currentCategory ? allSettings.filter((d) => d.item.category === currentCategory) : []),
+    [allSettings, currentCategory]
+  );
 
-  const secondarySettings = effectiveSecondaryCategory
-    ? allSettings.filter((d) => d.item.category === effectiveSecondaryCategory)
-    : [];
+  const secondarySettings = useMemo(
+    () =>
+      effectiveSecondaryCategory
+        ? allSettings.filter((d) => d.item.category === effectiveSecondaryCategory)
+        : [],
+    [allSettings, effectiveSecondaryCategory]
+  );
 
-  const quickSettings = allSettings.filter((d) => d.item.tags.includes("quick")).slice(0, 6);
+  const primaryGroups = useMemo(
+    () => groupSettingsBySubcategory(categorySettings),
+    [categorySettings]
+  );
+
+  const secondaryGroups = useMemo(
+    () => groupSettingsBySubcategory(secondarySettings),
+    [secondarySettings]
+  );
+
+  const quickSettings = useMemo(
+    () => allSettings.filter((d) => d.item.tags.includes("quick")).slice(0, 6),
+    [allSettings]
+  );
 
   const pageTitle = (() => {
     if (activeView === "home") return { title: "系统概览", sub: "设备状态、快捷控制与一键替代总览" };
@@ -565,7 +584,7 @@ export const App: React.FC = () => {
                     <span className="settings-subcategory-count">{categorySettings.length} 项</span>
                   </div>
                 )}
-                {groupSettingsBySubcategory(categorySettings).map(([sub, items]) => (
+                {primaryGroups.map(([sub, items]) => (
                   <section key={sub} className="settings-subcategory">
                     <header className="settings-subcategory-header">
                       <h2>{sub}</h2>
@@ -611,7 +630,7 @@ export const App: React.FC = () => {
                       关闭
                     </button>
                   </div>
-                  {groupSettingsBySubcategory(secondarySettings).map(([sub, items]) => (
+                  {secondaryGroups.map(([sub, items]) => (
                     <section key={sub} className="settings-subcategory">
                       <header className="settings-subcategory-header">
                         <h2>{sub}</h2>

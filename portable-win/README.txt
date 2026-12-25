@@ -6,8 +6,8 @@ Rudderset portable Windows builds (cross-compiled on Linux)
 - Rudderset-Setup-0.1.0.exe — simple NSIS installer (makensis)
 
 Rebuilt 2026-12-25 Asia/Shanghai (local upgrade; not pushed).
-Catalog 366: Native 278 / Managed 64 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
-Desktop UX: compact density toggle (.density-compact, persisted), side-by-side category split view, enhanced operation history status filters & restore clarity.
-Added (+8 Native): gaming capture fps/quality/cursor/max-duration (QWORD 100ns); text cursor indicator size; mouse snap-to-default-button (SPI); multilingual text suggestions; space after suggestion.
+Catalog 373: Native 285 / Managed 64 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
+Hygiene: 0 Linux compiler warnings; chunked build_catalog_items() to prevent debug stack overflow; fixed duplicate/missing #[test] in history_restore.rs.
+Added (+7 Native): WU continuous innovation & metered download; Magnifier invert colors & smooth edges; Narrator UserVerbosityLevel; Privacy app launch tracking (Start_TrackProgs) & website language list access (HttpAcceptLanguageOptOut).
 URI remainders: focus assist / focus sessions / Xbox networking.
 Not run on real Windows. Never touches SystemSettings.exe / user PC.

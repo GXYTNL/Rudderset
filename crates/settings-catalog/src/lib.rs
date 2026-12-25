@@ -202,13 +202,35 @@ pub(crate) fn opt(value: &str, zh: &str, en: &str) -> SelectOption {
 }
 
 fn build_catalog_items() -> Vec<SettingItem> {
+
+    let mut items = Vec::with_capacity(389);
+    // catalog chunks
+    push_catalog_chunk_0(&mut items);
+    push_catalog_chunk_1(&mut items);
+    push_catalog_chunk_2(&mut items);
+    push_catalog_chunk_3(&mut items);
+    push_catalog_chunk_4(&mut items);
+    push_catalog_chunk_5(&mut items);
+    push_catalog_chunk_6(&mut items);
+    push_catalog_chunk_7(&mut items);
+    push_catalog_chunk_8(&mut items);
+    push_catalog_chunk_9(&mut items);
+    push_catalog_chunk_10(&mut items);
+    push_catalog_chunk_11(&mut items);
+    push_catalog_chunk_12(&mut items);
+    push_catalog_chunk_13(&mut items);
+    push_catalog_chunk_14(&mut items);
+    items
+}
+
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_0(items: &mut Vec<SettingItem>) {
     use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
     use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
     use RiskLevel::*;
     use SettingCategory::*;
-
-    vec![
-        // ======================== 1. PERSONALIZATION ========================
+    items.extend([
         ItemBuilder::new(
             "personalization.app_theme",
             "应用深色模式",
@@ -679,6 +701,17 @@ ItemBuilder::new(
         .source_hint("Explorer\\Advanced\\AutoCheckSelect")
         .build(),
 
+    ]);
+}
+
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_1(items: &mut Vec<SettingItem>) {
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
+    use RiskLevel::*;
+    use SettingCategory::*;
+    items.extend([
         ItemBuilder::new(
             "personalization.explorer_show_recent",
             "快速访问显示最近使用的文件",
@@ -1140,6 +1173,17 @@ ItemBuilder::new(
         .source_hint(r"Desktop Slideshow\Shuffle")
         .build(),
 
+    ]);
+}
+
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_2(items: &mut Vec<SettingItem>) {
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
+    use RiskLevel::*;
+    use SettingCategory::*;
+    items.extend([
         ItemBuilder::new(
             "personalization.background_solid_color",
             "桌面纯色背景颜色",
@@ -1618,6 +1662,17 @@ ItemBuilder::new(
         .build(),
 
 
+    ]);
+}
+
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_3(items: &mut Vec<SettingItem>) {
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
+    use RiskLevel::*;
+    use SettingCategory::*;
+    items.extend([
         ItemBuilder::new(
             "system.virtual_desktop_alttab",
             "按下 Alt+Tab 时显示窗口（虚拟桌面）",
@@ -2118,6 +2173,17 @@ ItemBuilder::new(
         .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings\ProxyServer")
         .build(),
 
+    ]);
+}
+
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_4(items: &mut Vec<SettingItem>) {
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
+    use RiskLevel::*;
+    use SettingCategory::*;
+    items.extend([
         ItemBuilder::new(
             "network.dns_profile",
             "首选 DNS 解析策略",
@@ -2580,6 +2646,17 @@ ItemBuilder::new(
         .hint(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\DeliveryOptimization\Config\DODownloadMode")
         .build(),
 
+    ]);
+}
+
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_5(items: &mut Vec<SettingItem>) {
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
+    use RiskLevel::*;
+    use SettingCategory::*;
+    items.extend([
         ItemBuilder::new(
             "update.windows_update_uri",
             "检查 Windows 更新与安全补丁",
@@ -3121,6 +3198,17 @@ ItemBuilder::new(
         .policy_may_lock()
         .build(),
 
+    ]);
+}
+
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_6(items: &mut Vec<SettingItem>) {
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
+    use RiskLevel::*;
+    use SettingCategory::*;
+    items.extend([
 ItemBuilder::new(
             "system.power_fast_startup",
             "快速启动",
@@ -3590,6 +3678,17 @@ ItemBuilder::new(
         .source_hint("PrecisionTouchPad\\ZoomEnabled")
         .build(),
 
+    ]);
+}
+
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_7(items: &mut Vec<SettingItem>) {
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
+    use RiskLevel::*;
+    use SettingCategory::*;
+    items.extend([
         ItemBuilder::new(
             "devices.touchpad_right_click_zone",
             "按触摸板右下角以右键单击",
@@ -4071,6 +4170,17 @@ ItemBuilder::new(
         .source_hint("HideDesktopIcons Network CLSID")
         .build(),
 
+    ]);
+}
+
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_8(items: &mut Vec<SettingItem>) {
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
+    use RiskLevel::*;
+    use SettingCategory::*;
+    items.extend([
         ItemBuilder::new(
             "personalization.desktop_icon_recycle_bin",
             "桌面图标：回收站",
@@ -4528,6 +4638,17 @@ ItemBuilder::new(
         .source_hint(r"GameDVR\VideoEncodingBitrateMode")
         .build(),
 
+    ]);
+}
+
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_9(items: &mut Vec<SettingItem>) {
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
+    use RiskLevel::*;
+    use SettingCategory::*;
+    items.extend([
         ItemBuilder::new(
             "gaming.capture_mouse_cursor",
             "游戏录制时捕获鼠标光标",
@@ -4682,6 +4803,35 @@ ItemBuilder::new(
         .build(),
 
         ItemBuilder::new(
+            "accessibility.narrator_verbosity",
+            "讲述人详细程度",
+            "Narrator verbosity level",
+            "控制讲述人朗读控件与文本详情的级别（1–5；Narrator\\NoRoam\\UserVerbosityLevel）",
+            Accessibility, "讲述人", "Narrator",
+        )
+        .pinyin("jiangshuren xiangxi chengdu", "jsrxx")
+        .aliases(&["讲述人详略", "UserVerbosityLevel", "narrator verbosity"])
+        .tags(&["accessibility", "narrator"])
+        .uri("ms-settings:easeofaccess-narrator")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("1", "1 — 仅文本", "1 - Text only"),
+                    opt("2", "2 — 部分控件详情（默认）", "2 - Some control details"),
+                    opt("3", "3 — 全部控件详情", "3 - All control details"),
+                    opt("4", "4 — 部分文本详情", "4 - Some text details"),
+                    opt("5", "5 — 全部文本详情", "5 - All text details"),
+                ],
+            },
+            SettingValue::String("2".to_string()),
+        )
+        .hint(r"HKCU\Software\Microsoft\Narrator\NoRoam\UserVerbosityLevel")
+        .note("Native：写入 UserVerbosityLevel（1–5）并回读。")
+        .source_hint(r"Narrator\NoRoam\UserVerbosityLevel")
+        .build(),
+
+        ItemBuilder::new(
             "accessibility.magnifier_uri",
             "放大镜",
             "Magnifier",
@@ -4813,6 +4963,42 @@ ItemBuilder::new(
         .build(),
 
         ItemBuilder::new(
+            "accessibility.magnifier_invert_colors",
+            "放大镜反转颜色",
+            "Invert colors while Magnifier is on",
+            "开启放大镜时反色显示屏幕内容以提高对比度（ScreenMagnifier\\Invert）",
+            Accessibility, "放大镜", "Magnifier",
+        )
+        .pinyin("fangdajing fanzhuan yanse", "fdjfz")
+        .aliases(&["放大镜反色", "Invert", "magnifier invert colors"])
+        .tags(&["accessibility", "magnifier"])
+        .uri("ms-settings:easeofaccess-magnifier")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\ScreenMagnifier\Invert")
+        .note("Native：写入 ScreenMagnifier\\Invert（0/1）并回读。")
+        .source_hint(r"ScreenMagnifier\Invert")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.magnifier_smooth_edges",
+            "放大镜平滑图像和文本边缘",
+            "Smooth edges of images and text (Magnifier)",
+            "放大时启用位图平滑以减轻锯齿（ScreenMagnifier\\UseBitmapSmoothing）",
+            Accessibility, "放大镜", "Magnifier",
+        )
+        .pinyin("fangdajing pinghua bianyuan", "fdjph")
+        .aliases(&["放大镜平滑", "UseBitmapSmoothing", "smooth edges magnifier"])
+        .tags(&["accessibility", "magnifier"])
+        .uri("ms-settings:easeofaccess-magnifier")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\ScreenMagnifier\UseBitmapSmoothing")
+        .note("Native：写入 ScreenMagnifier\\UseBitmapSmoothing（0/1）并回读。")
+        .source_hint(r"ScreenMagnifier\UseBitmapSmoothing")
+        .build(),
+
+        ItemBuilder::new(
             "accessibility.color_filters",
             "颜色滤镜",
             "Color filters",
@@ -4921,6 +5107,53 @@ ItemBuilder::new(
         .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager\SubscribedContent-338393Enabled etc.")
         .source_hint("用户设置；更新后可能被重置")
         .note("建议项：设置内不要放广告；Rudderset 自身也不展示订阅推销")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.app_launch_tracking",
+            "允许 Windows 跟踪应用启动以改进开始和搜索结果",
+            "Let Windows improve Start and search results by tracking app launches",
+            "控制是否记录应用启动频率以用于开始菜单和搜索排序（Explorer\\Advanced\\Start_TrackProgs）",
+            PrivacyAndSecurity, "常规隐私", "General",
+        )
+        .pinyin("genzong yingyong qidong kaishi sousuo", "gzyy")
+        .aliases(&["应用启动跟踪", "Start_TrackProgs", "app launch tracking"])
+        .tags(&["privacy", "no-ads"])
+        .uri("ms-settings:privacy-general")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\Start_TrackProgs")
+        .note("Native：写入 Start_TrackProgs（0/1）并回读。开始菜单「显示最常用的应用」独立使用 Start\\ShowFrequentList。")
+        .source_hint(r"Explorer\Advanced\Start_TrackProgs")
+        .build(),
+
+    ]);
+}
+
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_10(items: &mut Vec<SettingItem>) {
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
+    use RiskLevel::*;
+    use SettingCategory::*;
+    items.extend([
+        ItemBuilder::new(
+            "privacy.language_list_access",
+            "允许网站通过访问语言列表提供本地相关内容",
+            "Let websites show locally relevant content by accessing my language list",
+            "控制网站是否可读取 Windows 首选语言列表（HttpAcceptLanguageOptOut，0=允许/1=关闭）",
+            PrivacyAndSecurity, "常规隐私", "General",
+        )
+        .pinyin("wangzhan fangwen yuyan liebiao", "wzyy")
+        .aliases(&["语言列表访问", "HttpAcceptLanguageOptOut", "language list access"])
+        .tags(&["privacy"])
+        .uri("ms-settings:privacy-general")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Control Panel\International\User Profile\HttpAcceptLanguageOptOut")
+        .note("Native：写入 HttpAcceptLanguageOptOut（0=允许/1=退出）并回读为开关语义。")
+        .source_hint(r"User Profile\HttpAcceptLanguageOptOut")
         .build(),
 
         ItemBuilder::new(
@@ -5112,6 +5345,42 @@ ItemBuilder::new(
         .hint(r"HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings\RestartNotificationsAllowed2")
         .note("Native：写入 RestartNotificationsAllowed2 并回读")
         .source_hint("WindowsUpdate UX Settings")
+        .build(),
+
+        ItemBuilder::new(
+            "update.get_latest_updates_asap",
+            "在最新更新可用后立即获取（持续创新）",
+            "Get the latest updates as soon as they're available (CI opt-in)",
+            "开启 Win11 22H2+ 持续创新/非安全预览更新抢先获取（IsContinuousInnovationOptedIn；需管理员）",
+            WindowsUpdate, "其他选项", "More options",
+        )
+        .pinyin("zuixin gengxin liji huoqu chixu chuangxin", "zxgx")
+        .aliases(&["持续创新", "抢先更新", "IsContinuousInnovationOptedIn", "continuous innovation"])
+        .tags(&["update"])
+        .uri("ms-settings:windowsupdate")
+        .status(Native).risk(Medium).perm(Admin).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings\IsContinuousInnovationOptedIn")
+        .note("Native（Admin）：写入 IsContinuousInnovationOptedIn（0/1）并回读。与 IsExpedited（update.advanced_options_uri）不同。")
+        .source_hint(r"WindowsUpdate UX Settings\IsContinuousInnovationOptedIn")
+        .build(),
+
+        ItemBuilder::new(
+            "update.metered_download",
+            "通过按流量计费的连接下载更新",
+            "Download updates over metered connections",
+            "允许 Windows Update 在按流量计费网络上自动下载更新（AllowAutoWindowsUpdateDownloadOverMeteredNetwork；需管理员）",
+            WindowsUpdate, "高级选项", "Advanced options",
+        )
+        .pinyin("an liuliang jifei xiazai gengxin", "lljf")
+        .aliases(&["按流量计费更新", "metered updates", "AllowAutoWindowsUpdateDownloadOverMeteredNetwork"])
+        .tags(&["update", "network"])
+        .uri("ms-settings:windowsupdate-options")
+        .status(Native).risk(Medium).perm(Admin).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings\AllowAutoWindowsUpdateDownloadOverMeteredNetwork")
+        .note("Native（Admin）：写入 AllowAutoWindowsUpdateDownloadOverMeteredNetwork（0/1）并回读。")
+        .source_hint(r"WindowsUpdate UX Settings\AllowAutoWindowsUpdateDownloadOverMeteredNetwork")
         .build(),
 
         ItemBuilder::new(
@@ -5322,6 +5591,17 @@ ItemBuilder::new(
         .note("受控启动系统诊断包；不是把 ms-settings 跳转伪装成应用内实现")
         .build(),
 
+    ]);
+}
+
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_11(items: &mut Vec<SettingItem>) {
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
+    use RiskLevel::*;
+    use SettingCategory::*;
+    items.extend([
         ItemBuilder::new(
             "system.recovery_advanced_startup",
             "高级启动（重启到 WinRE）",
@@ -5802,6 +6082,17 @@ ItemBuilder::new(
         .build(),
 
 
+    ]);
+}
+
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_12(items: &mut Vec<SettingItem>) {
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
+    use RiskLevel::*;
+    use SettingCategory::*;
+    items.extend([
         ItemBuilder::new(
             "accessibility.filter_keys_hotkey",
             "筛选键快捷键",
@@ -6257,6 +6548,17 @@ ItemBuilder::new(
         .hint(r"ConsentStore\radios")
         .build(),
 
+    ]);
+}
+
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_13(items: &mut Vec<SettingItem>) {
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
+    use RiskLevel::*;
+    use SettingCategory::*;
+    items.extend([
         ItemBuilder::new(
             "privacy.documents",
             "文档库",
@@ -6697,6 +6999,17 @@ ItemBuilder::new(
         .source_hint(r"SearchSettings\IsDynamicSearchBoxEnabled")
         .build(),
 
+    ]);
+}
+
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_14(items: &mut Vec<SettingItem>) {
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
+    use RiskLevel::*;
+    use SettingCategory::*;
+    items.extend([
         ItemBuilder::new(
             "privacy.search_web_results",
             "在 Windows 搜索中显示网页结果",
@@ -7127,7 +7440,7 @@ ItemBuilder::new(
         .build(),
 
 
-    ]
+    ]);
 }
 #[cfg(test)]
 mod tests {
@@ -7585,6 +7898,13 @@ mod tests {
             "devices.mouse_snap_to_default_button",
             "time.typing_multilingual_suggestions",
             "time.typing_space_after_suggestion",
+            "update.get_latest_updates_asap",
+            "update.metered_download",
+            "accessibility.magnifier_invert_colors",
+            "accessibility.magnifier_smooth_edges",
+            "accessibility.narrator_verbosity",
+            "privacy.app_launch_tracking",
+            "privacy.language_list_access",
         ] {
 
             let item = catalog.get(id).expect(id);

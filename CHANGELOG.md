@@ -1,3 +1,26 @@
+## Unreleased — local upgrade (0-warning Rust hygiene + catalog chunking + 7 Native settings + UI memoization + docs sync, 2026-12-25 Asia/Shanghai)
+
+- **Rust test & warning hygiene**:
+  - Fixed duplicate `#[test]` on `volume_mixer_restores_previous_volume_and_mute` and added missing `#[test]` on `bluetooth_discover_is_not_restorable` in `crates/windows-integration/src/history_restore.rs` (now 69 distinct passing tests instead of 68 + 1 duplicate).
+  - Added `#![cfg_attr(not(windows), allow(dead_code))]` in `crates/windows-integration/src/windows_tethering.rs` and moved test-only `uuid` to `[dev-dependencies]` in `crates/audit-log/Cargo.toml` → **0 warnings** on Linux `cargo test --workspace --offline`.
+  - Chunked `build_catalog_items()` into `#[inline(never)]` 25-item helpers in `crates/settings-catalog/src/lib.rs` to eliminate debug-build stack overflow as catalog grew past 370 items.
+- **Catalog +7 Native** (total **373**): Native **285** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `update.get_latest_updates_asap` — `HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings\IsContinuousInnovationOptedIn` (Admin), readback
+  - `update.metered_download` — `HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings\AllowAutoWindowsUpdateDownloadOverMeteredNetwork` (Admin), readback
+  - `accessibility.magnifier_invert_colors` — `HKCU\Software\Microsoft\ScreenMagnifier\Invert`, readback
+  - `accessibility.magnifier_smooth_edges` — `HKCU\Software\Microsoft\ScreenMagnifier\UseBitmapSmoothing`, readback
+  - `accessibility.narrator_verbosity` — `HKCU\Software\Microsoft\Narrator\NoRoam\UserVerbosityLevel` (1–5 select), readback
+  - `privacy.app_launch_tracking` — `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\Start_TrackProgs`, readback
+  - `privacy.language_list_access` — `HKCU\Control Panel\International\User Profile\HttpAcceptLanguageOptOut` (inverted), readback
+- **UI & Docs**:
+  - Memoized category filtering, subcategory grouping, and quick-settings derivation with `useMemo` in `apps/desktop/src/App.tsx`.
+  - Synced `docs/WINDOWS_SETTINGS_CATALOG.md` with exact catalog counts (373) and recent additions.
+- Skipped (honesty): `update.receive_other_ms_products` (requires `Microsoft.Update.ServiceManager` COM); `update.restart_asap` (already covered by `IsExpedited` / `RestartNotificationsAllowed2`); `accessibility.text_cursor_indicator_color` (`IndicatorColor` byte order not verified from primary `.reg`); `accessibility.narrator_cursor_highlight` (unconfirmed); `personalization.taskbar_copilot` (obsolete across 24H2); `privacy.settings_suggested_content` (already in catalog).
+- Remaining honest URI: `system.focus_assist`, `system.focus_session_duration`, `gaming.xbox_networking`.
+- Tests: `cargo test --workspace --offline` **69 passed, 0 warnings**; desktop `vitest` **20 passed**; `tsc --noEmit && vite build` clean.
+- Artifacts rebuilt: `portable-win/Rudderset.exe`, `WebView2Loader.dll`, `rudderset-server.exe`, NSIS `Rudderset-Setup-0.1.0.exe` (22:55 Asia/Shanghai).
+- Not pushed. Not run on real Windows. Never touches `SystemSettings.exe` / user PC.
+
 ## Unreleased — local upgrade (desktop compact density + split view + history filters + 8 Native settings, 2026-12-25 Asia/Shanghai)
 
 - **Desktop UX (`apps/desktop`)**:

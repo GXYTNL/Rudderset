@@ -1694,6 +1694,158 @@ impl WindowsNativeProvider {
         Ok(())
     }
 
+    fn wu_continuous_innovation() -> bool {
+        Self::read_hklm_dword(
+            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+            "IsContinuousInnovationOptedIn",
+            0,
+        ) != 0
+    }
+
+    fn set_wu_continuous_innovation(on: bool) -> Result<(), DomainError> {
+        let path = r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";
+        Self::write_hklm_dword(path, "IsContinuousInnovationOptedIn", if on { 1 } else { 0 })?;
+        let got = Self::wu_continuous_innovation();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "IsContinuousInnovationOptedIn mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn wu_metered_download() -> bool {
+        Self::read_hklm_dword(
+            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+            "AllowAutoWindowsUpdateDownloadOverMeteredNetwork",
+            0,
+        ) != 0
+    }
+
+    fn set_wu_metered_download(on: bool) -> Result<(), DomainError> {
+        let path = r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";
+        Self::write_hklm_dword(
+            path,
+            "AllowAutoWindowsUpdateDownloadOverMeteredNetwork",
+            if on { 1 } else { 0 },
+        )?;
+        let got = Self::wu_metered_download();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "AllowAutoWindowsUpdateDownloadOverMeteredNetwork mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn magnifier_invert_colors() -> bool {
+        Self::read_hkcu_dword(r"Software\Microsoft\ScreenMagnifier", "Invert", 0) != 0
+    }
+
+    fn set_magnifier_invert_colors(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\ScreenMagnifier";
+        Self::write_hkcu_dword(path, "Invert", if on { 1 } else { 0 })?;
+        let got = Self::magnifier_invert_colors();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "ScreenMagnifier Invert mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn magnifier_smooth_edges() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\ScreenMagnifier",
+            "UseBitmapSmoothing",
+            1,
+        ) != 0
+    }
+
+    fn set_magnifier_smooth_edges(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\ScreenMagnifier";
+        Self::write_hkcu_dword(path, "UseBitmapSmoothing", if on { 1 } else { 0 })?;
+        let got = Self::magnifier_smooth_edges();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "ScreenMagnifier UseBitmapSmoothing mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn narrator_verbosity() -> String {
+        // UserVerbosityLevel: 1=text_only, 2=some_control, 3=all_control, 4=some_text, 5=all_text.
+        let v = Self::read_hkcu_dword(
+            r"Software\Microsoft\Narrator\NoRoam",
+            "UserVerbosityLevel",
+            2,
+        )
+        .clamp(1, 5);
+        v.to_string()
+    }
+
+    fn set_narrator_verbosity(mode: &str) -> Result<(), DomainError> {
+        let v: u32 = mode.parse().map_err(|_| {
+            DomainError::ValidationFailed(format!("narrator_verbosity must be 1-5, got {mode}"))
+        })?;
+        if !(1..=5).contains(&v) {
+            return Err(DomainError::ValidationFailed(format!(
+                "narrator_verbosity out of range 1-5: {v}"
+            )));
+        }
+        let path = r"Software\Microsoft\Narrator\NoRoam";
+        Self::write_hkcu_dword(path, "UserVerbosityLevel", v)?;
+        let got = Self::narrator_verbosity();
+        if got != v.to_string() {
+            return Err(DomainError::ProviderError(format!(
+                "UserVerbosityLevel mismatch: want={v} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn privacy_app_launch_tracking() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+            "Start_TrackProgs",
+            1,
+        ) != 0
+    }
+
+    fn set_privacy_app_launch_tracking(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+        Self::write_hkcu_dword(path, "Start_TrackProgs", if on { 1 } else { 0 })?;
+        let got = Self::privacy_app_launch_tracking();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "Start_TrackProgs mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn privacy_language_list_access() -> bool {
+        // HttpAcceptLanguageOptOut: 0 = allow websites to access language list (ON), 1 = opt-out (OFF).
+        Self::read_hkcu_dword(
+            r"Control Panel\International\User Profile",
+            "HttpAcceptLanguageOptOut",
+            0,
+        ) == 0
+    }
+
+    fn set_privacy_language_list_access(on: bool) -> Result<(), DomainError> {
+        let path = r"Control Panel\International\User Profile";
+        Self::write_hkcu_dword(path, "HttpAcceptLanguageOptOut", if on { 0 } else { 1 })?;
+        let got = Self::privacy_language_list_access();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "HttpAcceptLanguageOptOut mismatch: want_on={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
     fn live_captions_profanity_filter() -> bool {
         Self::read_hkcu_dword(r"Software\Microsoft\LiveCaptions\UI", "ProfanityFilterOn", 0) != 0
     }
@@ -3163,6 +3315,23 @@ impl SystemProvider for WindowsNativeProvider {
             }
             "time.typing_space_after_suggestion" => {
                 SettingValue::Bool(Self::typing_space_after_suggestion())
+            }
+            "update.get_latest_updates_asap" => {
+                SettingValue::Bool(Self::wu_continuous_innovation())
+            }
+            "update.metered_download" => SettingValue::Bool(Self::wu_metered_download()),
+            "accessibility.magnifier_invert_colors" => {
+                SettingValue::Bool(Self::magnifier_invert_colors())
+            }
+            "accessibility.magnifier_smooth_edges" => {
+                SettingValue::Bool(Self::magnifier_smooth_edges())
+            }
+            "accessibility.narrator_verbosity" => SettingValue::String(Self::narrator_verbosity()),
+            "privacy.app_launch_tracking" => {
+                SettingValue::Bool(Self::privacy_app_launch_tracking())
+            }
+            "privacy.language_list_access" => {
+                SettingValue::Bool(Self::privacy_language_list_access())
             }
             "accessibility.captions" => SettingValue::Bool(Self::read_hkcu_dword(
                 r"Software\Microsoft\Windows\CurrentVersion\Accessibility",
@@ -5251,6 +5420,27 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("time.typing_space_after_suggestion", SettingValue::Bool(on)) => {
                 Self::set_typing_space_after_suggestion(*on)?;
+            }
+            ("update.get_latest_updates_asap", SettingValue::Bool(on)) => {
+                Self::set_wu_continuous_innovation(*on)?;
+            }
+            ("update.metered_download", SettingValue::Bool(on)) => {
+                Self::set_wu_metered_download(*on)?;
+            }
+            ("accessibility.magnifier_invert_colors", SettingValue::Bool(on)) => {
+                Self::set_magnifier_invert_colors(*on)?;
+            }
+            ("accessibility.magnifier_smooth_edges", SettingValue::Bool(on)) => {
+                Self::set_magnifier_smooth_edges(*on)?;
+            }
+            ("accessibility.narrator_verbosity", SettingValue::String(mode)) => {
+                Self::set_narrator_verbosity(mode)?;
+            }
+            ("privacy.app_launch_tracking", SettingValue::Bool(on)) => {
+                Self::set_privacy_app_launch_tracking(*on)?;
+            }
+            ("privacy.language_list_access", SettingValue::Bool(on)) => {
+                Self::set_privacy_language_list_access(*on)?;
             }
             ("accessibility.captions", SettingValue::Bool(on)) => {
                 let path = r"Software\Microsoft\Windows\CurrentVersion\Accessibility";

@@ -1094,8 +1094,6 @@ mod tests {
     }
 
     #[test]
-
-    #[test]
     fn volume_mixer_restores_previous_volume_and_mute() {
         let prev = s(
             "mixer sessions=2 ; session pid=0 name=SystemSounds vol=100 mute=0 || session pid=4242 name=chrome.exe vol=55 mute=1",
@@ -1141,6 +1139,7 @@ mod tests {
         }
     }
 
+    #[test]
     fn bluetooth_discover_is_not_restorable() {
         let prev = s("bluetooth: power=on radio=Intel devices=(none) nearby=(none)");
         let plan = plan_history_restore("devices.bluetooth_uri", &prev, &s("discover"));

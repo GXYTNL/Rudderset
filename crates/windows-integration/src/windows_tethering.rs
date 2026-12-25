@@ -1,6 +1,8 @@
 //! Mobile hotspot via WinRT NetworkOperatorTetheringManager.
 //! Start/stop with TetheringOperationalState readback. No fake registry toggles.
 
+#![cfg_attr(not(windows), allow(dead_code))]
+
 use new_settings_domain::DomainError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
