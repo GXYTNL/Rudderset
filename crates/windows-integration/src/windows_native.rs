@@ -507,6 +507,32 @@ impl SystemProvider for WindowsNativeProvider {
             "system.startup_recovery" => {
                 SettingValue::Bool(Self::read_hklm_dword(r"SYSTEM\CurrentControlSet\Control\CrashControl", "AutoReboot", 1) != 0)
             }
+            "advanced.flush_dns_cache" => SettingValue::String("ready".into()),
+            "advanced.restart_explorer" => SettingValue::String("running".into()),
+            "advanced.cleanmgr" => SettingValue::String("ready".into()),
+            "update.pause_restore" => {
+                let end = Self::read_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseFeatureUpdatesEndTime", "");
+                if end.is_empty() {
+                    SettingValue::String("off".into())
+                } else if let Ok(end_t) = chrono::DateTime::parse_from_rfc3339(&end.replace('Z', "+00:00")) {
+                    let days = (end_t.with_timezone(&chrono::Utc) - chrono::Utc::now()).num_days();
+                    SettingValue::String(if days > 1000 {
+                        "indefinite".into()
+                    } else if days > 60 {
+                        "90d".into()
+                    } else if days > 20 {
+                        "35d".into()
+                    } else if days > 10 {
+                        "14d".into()
+                    } else if days > 0 {
+                        "7d".into()
+                    } else {
+                        "off".into()
+                    })
+                } else {
+                    SettingValue::String("paused".into())
+                }
+            }
             "system.system_restore" => SettingValue::String(crate::windows_managed_ops::system_restore_summary()),
             "devices.autoplay_uri" => {
                 SettingValue::Bool(Self::read_hkcu_dword(
@@ -1181,6 +1207,15 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("system.startup_recovery", SettingValue::Bool(on)) => {
                 Self::write_hklm_dword(r"SYSTEM\CurrentControlSet\Control\CrashControl", "AutoReboot", if *on { 1 } else { 0 })?;
+            }
+            ("advanced.flush_dns_cache", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::flush_dns_cache(cmd)?;
+            }
+            ("advanced.restart_explorer", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::restart_explorer(cmd)?;
+            }
+            ("advanced.cleanmgr", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::open_disk_cleanup(cmd)?;
             }
             ("system.system_restore", SettingValue::String(cmd)) => {
                 let _result = crate::windows_managed_ops::apply_system_restore_command(cmd)?;

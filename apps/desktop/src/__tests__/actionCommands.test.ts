@@ -22,10 +22,10 @@ describe("action commands", () => {
     }
   });
 
-  it("returns null for unbound actions so the UI does not send a fake command", () => {
-    expect(actionCommandFor("advanced.flush_dns_cache")).toBeNull();
-    expect(actionCommandFor("advanced.restart_explorer")).toBeNull();
-    expect(actionCommandFor("advanced.cleanmgr")).toBeNull();
+  it("sends the backend commands for DNS flush, Explorer restart, and disk cleanup", () => {
+    expect(actionCommandFor("advanced.flush_dns_cache")).toBe("flush");
+    expect(actionCommandFor("advanced.restart_explorer")).toBe("restart");
+    expect(actionCommandFor("advanced.cleanmgr")).toBe("open");
   });
 });
 

@@ -260,17 +260,7 @@ impl OperationEngine {
             rolled_back = true;
             let mut all_restored = true;
             for item in applied.iter().rev() {
-                if provider
-                    .write_setting(&item.setting_id, &item.previous_value)
-                    .is_ok()
-                {
-                    let recheck = provider
-                        .read_setting(&item.setting_id)
-                        .unwrap_or(SettingValue::None);
-                    if recheck != item.previous_value {
-                        all_restored = false;
-                    }
-                } else {
+                if !rollback_applied_change(provider, item) {
                     all_restored = false;
                 }
             }
@@ -331,6 +321,8 @@ impl OperationEngine {
                     success: true,
                     rolled_back: false,
                     restored_from_history: false,
+                    restore_available: true,
+                    restore_unavailable_reason_zh: None,
                     snapshot_id: pre_snapshot_id.clone(),
                     provider_mode: provider.mode(),
                     details_zh: format!(
@@ -355,6 +347,39 @@ impl OperationEngine {
             error_message: failure_reason,
             audit_entry_id,
         })
+    }
+}
+
+
+/// Roll back one applied change. Command settings must not be "restored" by
+/// writing the earlier status summary back.
+fn rollback_applied_change(provider: &dyn SystemProvider, item: &AppliedChange) -> bool {
+    use new_settings_windows_integration::history_restore::{plan_history_restore, HistoryRestore};
+    match plan_history_restore(&item.setting_id, &item.previous_value, &item.target_value) {
+        HistoryRestore::PreviousValue => {
+            if provider
+                .write_setting(&item.setting_id, &item.previous_value)
+                .is_err()
+            {
+                return false;
+            }
+            let recheck = provider
+                .read_setting(&item.setting_id)
+                .unwrap_or(SettingValue::None);
+            recheck == item.previous_value
+        }
+        HistoryRestore::Commands(commands) => {
+            for (setting_id, command) in commands {
+                if provider
+                    .write_setting(&setting_id, &SettingValue::String(command))
+                    .is_err()
+                {
+                    return false;
+                }
+            }
+            true
+        }
+        HistoryRestore::Unavailable(_) => false,
     }
 }
 

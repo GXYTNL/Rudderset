@@ -1,4 +1,5 @@
 pub mod sandbox;
+pub mod history_restore;
 #[cfg(windows)]
 pub mod windows_native;
 #[cfg(windows)]
@@ -72,6 +73,9 @@ pub fn is_command_setting(setting_id: &str) -> bool {
             | "devices.printers_uri"
             | "apps.default_apps_uri"
             | "system.sound_endpoints"
+            | "advanced.flush_dns_cache"
+            | "advanced.restart_explorer"
+            | "advanced.cleanmgr"
     )
 }
 

@@ -357,6 +357,11 @@ impl AppCore {
             if !entry.recoverable {
                 continue;
             }
+            // Snapshots store the status summary of command settings, not a command.
+            // Writing that summary back is not a restore.
+            if new_settings_windows_integration::is_command_setting(&entry.setting_id) {
+                continue;
+            }
             if let Some(ref filter) = selected_ids {
                 if !filter.contains(&entry.setting_id) {
                     continue;
@@ -389,7 +394,25 @@ impl AppCore {
         &self,
         limit: usize,
     ) -> Result<Vec<OperationHistoryEntry>, DomainError> {
-        self.history.list_recent(limit)
+        let mut entries = self.history.list_recent(limit)?;
+        for entry in &mut entries {
+            let (available, reason) = new_settings_windows_integration::history_restore::restore_availability(
+                &entry.setting_id,
+                &entry.previous_value,
+                &entry.new_value,
+            );
+            entry.restore_available = available && !entry.rolled_back && entry.success;
+            entry.restore_unavailable_reason_zh = if entry.restore_available {
+                None
+            } else if entry.rolled_back {
+                Some("该历史记录已回滚，无需再次恢复".into())
+            } else if !entry.success {
+                Some("该操作没有成功，不能从历史恢复".into())
+            } else {
+                reason
+            };
+        }
+        Ok(entries)
     }
 
     /// Restore a single setting to the previous_value recorded in operation history.
@@ -404,7 +427,34 @@ impl AppCore {
                 "该历史记录已回滚，无需再次恢复".into(),
             ));
         }
-        self.create_operation_plan(&entry.setting_id, entry.previous_value, false)
+        if !entry.success {
+            return Err(DomainError::ValidationFailed(
+                "该操作没有成功，不能从历史恢复".into(),
+            ));
+        }
+        use new_settings_windows_integration::history_restore::{plan_history_restore, HistoryRestore};
+        match plan_history_restore(&entry.setting_id, &entry.previous_value, &entry.new_value) {
+            HistoryRestore::PreviousValue => {
+                self.create_operation_plan(&entry.setting_id, entry.previous_value, false)
+            }
+            HistoryRestore::Commands(commands) => {
+                let proposals = commands
+                    .into_iter()
+                    .map(|(setting_id, command)| ProposedChange {
+                        setting_id,
+                        target_value: SettingValue::String(command),
+                    })
+                    .collect();
+                self.engine.create_plan(
+                    &self.catalog,
+                    self.provider.as_ref(),
+                    format!("从操作历史恢复「{}」", entry.title_zh),
+                    proposals,
+                    false,
+                )
+            }
+            HistoryRestore::Unavailable(reason) => Err(DomainError::ValidationFailed(reason)),
+        }
     }
 
     pub fn get_system_overview(&self) -> Result<SystemOverview, DomainError> {
@@ -489,5 +539,80 @@ mod tests {
         assert!(hist_restore_res.success);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn history_restore_reverses_device_disable_and_rejects_dns_flush() {
+        let dir = std::env::temp_dir().join(format!("rudderset-hist-{}", uuid_like()));
+        let core = AppCore::new(&dir).unwrap();
+
+        let refresh = core
+            .create_operation_plan(
+                "devices.device_manager",
+                SettingValue::String("refresh".into()),
+                false,
+            )
+            .unwrap();
+        assert!(core.confirm_and_execute_plan(&refresh.plan_id, true, None).unwrap().success);
+
+        let disable = core
+            .create_operation_plan(
+                "devices.device_manager",
+                SettingValue::String("disable:SANDBOX/DEV/1".into()),
+                false,
+            )
+            .unwrap();
+        assert!(core.confirm_and_execute_plan(&disable.plan_id, true, None).unwrap().success);
+        let disabled = core.provider.read_setting("devices.device_manager").unwrap();
+        assert!(matches!(disabled, SettingValue::String(ref s) if s.contains("off|Sandbox Audio|SANDBOX/DEV/1")));
+
+        let hist = core.list_operation_history(20).unwrap();
+        let disable_entry = hist
+            .iter()
+            .find(|e| e.setting_id == "devices.device_manager" && e.new_value == SettingValue::String("disable:SANDBOX/DEV/1".into()))
+            .expect("disable history");
+        assert!(disable_entry.restore_available, "{:?}", disable_entry.restore_unavailable_reason_zh);
+        let plan = core.plan_restore_from_history(&disable_entry.id).unwrap();
+        assert_eq!(plan.changes[0].target_value, SettingValue::String("enable:SANDBOX/DEV/1".into()));
+        let restored = core.confirm_and_execute_plan(&plan.plan_id, true, None).unwrap();
+        assert!(restored.success, "{:?}", restored.error_message);
+        let after = core.provider.read_setting("devices.device_manager").unwrap();
+        assert!(matches!(after, SettingValue::String(ref s) if s.contains("on|Sandbox Audio|SANDBOX/DEV/1")));
+
+        let flush = core
+            .create_operation_plan(
+                "advanced.flush_dns_cache",
+                SettingValue::String("flush".into()),
+                false,
+            )
+            .unwrap();
+        assert!(core.confirm_and_execute_plan(&flush.plan_id, true, None).unwrap().success);
+        let hist = core.list_operation_history(20).unwrap();
+        let flush_entry = hist
+            .iter()
+            .find(|e| e.setting_id == "advanced.flush_dns_cache")
+            .expect("flush history");
+        assert!(!flush_entry.restore_available);
+        let err = core.plan_restore_from_history(&flush_entry.id).unwrap_err().to_string();
+        assert!(err.contains("无法恢复") || err.contains("DNS"), "{err}");
+
+        let bad = core.create_operation_plan(
+            "advanced.cleanmgr",
+            SettingValue::String("ready".into()),
+            false,
+        );
+        if let Ok(bad) = bad {
+            let res = core.confirm_and_execute_plan(&bad.plan_id, true, None).unwrap();
+            assert!(!res.success, "status summary must not count as disk cleanup");
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn uuid_like() -> u128 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
     }
 }

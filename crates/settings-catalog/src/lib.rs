@@ -1192,6 +1192,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Managed).risk(Low).perm(User).recoverable(false).advanced()
         .control(SettingControl::Action { action_label: "立即刷新 DNS 缓存".to_string() }, SettingValue::String("ready".to_string()))
         .hint("DnsFlushResolverCache (dnsapi.dll)")
+        .note("Managed：调用 DnsFlushResolverCache。失败会返回错误。刷新后的缓存内容无法从操作历史恢复。")
         .build(),
 
         ItemBuilder::new(
@@ -1206,7 +1207,8 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .tags(&["explorer", "advanced"])
         .status(Managed).risk(Medium).perm(User).recoverable(false).advanced()
         .control(SettingControl::Action { action_label: "重启 Explorer.exe".to_string() }, SettingValue::String("running".to_string()))
-        .hint("WM_CLOSE / Terminate & ShellExecuteW explorer.exe")
+        .hint("taskkill explorer.exe of current user, then start explorer.exe and verify")
+        .note("Managed：只重启当前用户的 explorer.exe，并确认它重新运行。重启不能从操作历史撤销。")
         .build(),
 
         // ======================== 13. INTEGRATION CENTER (ONE-CLICK WIN11 REPLACEMENT) ========================
@@ -2512,7 +2514,8 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .aliases(&["磁盘清理", "cleanmgr"])
         .status(Managed).risk(Medium).perm(Admin).advanced()
         .control(SettingControl::Action { action_label: "启动清理计划".to_string() }, SettingValue::String("ready".to_string()))
-        .hint("cleanmgr / Storage Sense APIs")
+        .hint("cleanmgr.exe interactive window")
+        .note("Managed：只启动系统磁盘清理窗口，由用户选择要清理的项目。Rudderset 不会静默删除文件，也不会把启动窗口说成已经清理完成。")
         .build(),
 
         // ======================== WIN11 IA COVERAGE PASS ========================

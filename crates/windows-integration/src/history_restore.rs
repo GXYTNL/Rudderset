@@ -1,0 +1,486 @@
+//! Decide how an operation-history entry can be restored.
+//!
+//! Command settings read back a live status summary, not the command that was
+//! sent. Writing that summary back is not a restore. Reversible commands are
+//! translated into the command that returns the previous real state. Commands
+//! that cannot be undone stay in history and are marked restore-unavailable.
+
+use new_settings_domain::SettingValue;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum HistoryRestore {
+    /// Non-command setting: write the recorded previous value.
+    PreviousValue,
+    /// Reversible command: apply these (setting_id, command) writes in order.
+    Commands(Vec<(String, String)>),
+    /// Keep the history record, but do not offer a restore that would fail or pretend.
+    Unavailable(String),
+}
+
+pub fn plan_history_restore(
+    setting_id: &str,
+    previous: &SettingValue,
+    recorded_command: &SettingValue,
+) -> HistoryRestore {
+    if !crate::is_command_setting(setting_id) {
+        return HistoryRestore::PreviousValue;
+    }
+    let cmd = match recorded_command {
+        SettingValue::String(s) => s.trim().to_string(),
+        SettingValue::Bool(on) if setting_id == "devices.bluetooth_uri" => {
+            if *on { "power:on".into() } else { "power:off".into() }
+        }
+        _ => {
+            return HistoryRestore::Unavailable(
+                "该命令操作没有可识别的命令，无法从历史恢复。".into(),
+            )
+        }
+    };
+    if crate::is_placeholder_executed_value(recorded_command) {
+        return HistoryRestore::Unavailable("占位命令不能作为恢复目标。".into());
+    }
+    let prev = match previous {
+        SettingValue::String(s) => s.as_str(),
+        _ => "",
+    };
+
+    match setting_id {
+        "devices.device_manager" => restore_device(prev, &cmd),
+        "system.sound_endpoints" => restore_audio(prev, &cmd),
+        "devices.bluetooth_uri" => restore_bluetooth(prev, &cmd),
+        "devices.printers_uri" => restore_printer_default(prev, &cmd),
+        "network.vpn_uri" => restore_vpn(prev, &cmd),
+        "network.wifi_uri" => restore_wifi(prev, &cmd),
+        "update.pause_restore" => restore_pause(previous, &cmd),
+        "advanced.flush_dns_cache" => HistoryRestore::Unavailable(
+            "刷新 DNS 缓存会丢弃已缓存的解析结果，无法恢复刷新前的缓存内容。".into(),
+        ),
+        "advanced.restart_explorer" => HistoryRestore::Unavailable(
+            "重启资源管理器不能撤销。历史记录会保留，但不能把已重启的外壳恢复成操作前的进程状态。".into(),
+        ),
+        "advanced.cleanmgr" => HistoryRestore::Unavailable(
+            "磁盘清理只启动系统清理窗口，由用户选择项目。Rudderset 不会静默删除文件，也无法撤销用户在清理窗口中的删除。".into(),
+        ),
+        "system.system_restore" => HistoryRestore::Unavailable(
+            "创建还原点不能通过写回还原点列表来撤销。".into(),
+        ),
+        "devices.printers_add_by_ip" => HistoryRestore::Unavailable(
+            "按地址添加的打印机不会在历史恢复时自动删除。".into(),
+        ),
+        "system.recovery_advanced_startup" => HistoryRestore::Unavailable(
+            "高级启动会安排重启，不能从历史恢复撤销。".into(),
+        ),
+        "personalization.fonts_folder" | "network.advanced_sharing" | "privacy.search_windows" => {
+            HistoryRestore::Unavailable("该操作只打开界面，没有可恢复的设置变更。".into())
+        }
+        "apps.installed_apps_uri"
+        | "apps.optional_features"
+        | "privacy.windows_security_uri"
+        | "update.windows_update_uri"
+        | "apps.default_apps_uri" => HistoryRestore::Unavailable(
+            "该操作只刷新或读取状态，没有可恢复的设置变更。".into(),
+        ),
+        _ => HistoryRestore::Unavailable("该命令操作不能从历史记录自动恢复。".into()),
+    }
+}
+
+pub fn restore_availability(
+    setting_id: &str,
+    previous: &SettingValue,
+    recorded_command: &SettingValue,
+) -> (bool, Option<String>) {
+    match plan_history_restore(setting_id, previous, recorded_command) {
+        HistoryRestore::Unavailable(reason) => (false, Some(reason)),
+        _ => (true, None),
+    }
+}
+
+fn is_refresh(cmd: &str) -> bool {
+    matches!(
+        cmd.to_ascii_lowercase().as_str(),
+        "" | "refresh" | "idle" | "list" | "scan" | "ready" | "running"
+    )
+}
+
+fn restore_device(prev: &str, cmd: &str) -> HistoryRestore {
+    if is_refresh(cmd) {
+        return HistoryRestore::Unavailable("刷新设备列表没有改变设备状态。".into());
+    }
+    let (want_enable, id) = if let Some(id) = cmd.strip_prefix("enable:") {
+        (true, id.trim())
+    } else if let Some(id) = cmd.strip_prefix("disable:") {
+        (false, id.trim())
+    } else {
+        return HistoryRestore::Unavailable(format!("无法识别的设备命令「{cmd}」，不能恢复。"));
+    };
+    if id.is_empty() {
+        return HistoryRestore::Unavailable("设备实例 ID 为空，不能恢复。".into());
+    }
+    let Some(was_enabled) = device_was_enabled(prev, id) else {
+        return HistoryRestore::Unavailable(
+            "操作前的设备列表里没有这台设备的启用状态，不能可靠恢复。".into(),
+        );
+    };
+    let restore_cmd = if was_enabled {
+        format!("enable:{id}")
+    } else {
+        format!("disable:{id}")
+    };
+    let _ = want_enable;
+    HistoryRestore::Commands(vec![("devices.device_manager".into(), restore_cmd)])
+}
+
+fn device_was_enabled(prev: &str, id: &str) -> Option<bool> {
+    let body = prev.split_once("): ").map(|(_, b)| b).unwrap_or(prev);
+    for row in body.split("||") {
+        let parts: Vec<&str> = row.trim().split('|').collect();
+        if parts.len() < 3 {
+            continue;
+        }
+        if parts[parts.len() - 1].trim() == id {
+            return match parts[0].trim() {
+                "on" => Some(true),
+                "off" => Some(false),
+                _ => None,
+            };
+        }
+    }
+    None
+}
+
+fn restore_audio(prev: &str, cmd: &str) -> HistoryRestore {
+    if is_refresh(cmd) {
+        return HistoryRestore::Unavailable("刷新音频设备没有改变默认设备。".into());
+    }
+    let (input, _) = if let Some(name) = cmd.strip_prefix("default_in:") {
+        (true, name)
+    } else if cmd.strip_prefix("default_out:").is_some() || cmd.strip_prefix("default:").is_some() {
+        (false, "")
+    } else {
+        return HistoryRestore::Unavailable(format!("无法识别的音频命令「{cmd}」，不能恢复。"));
+    };
+    let Some(previous_default) = audio_default_name(prev, input) else {
+        return HistoryRestore::Unavailable(
+            "操作前的音频列表没有标出默认设备，不能恢复到原来的默认设备。".into(),
+        );
+    };
+    let restore_cmd = if input {
+        format!("default_in:{previous_default}")
+    } else {
+        format!("default_out:{previous_default}")
+    };
+    HistoryRestore::Commands(vec![("system.sound_endpoints".into(), restore_cmd)])
+}
+
+fn audio_default_name(prev: &str, input: bool) -> Option<String> {
+    if !prev.starts_with("audio ") {
+        return None;
+    }
+    let section = if input {
+        prev.split(" ; in=").nth(1)?.split(" ; ").next()?
+    } else {
+        prev.split("out=").nth(1)?.split(" ; in=").next()?
+    };
+    for name in section.split("||") {
+        let name = name.trim();
+        if let Some(stripped) = name.strip_suffix('*') {
+            let stripped = stripped.trim();
+            if !stripped.is_empty() && stripped != "(none)" {
+                return Some(stripped.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn restore_bluetooth(prev: &str, cmd: &str) -> HistoryRestore {
+    if is_refresh(cmd) {
+        return HistoryRestore::Unavailable("刷新蓝牙状态没有改变蓝牙设置。".into());
+    }
+    let lower = cmd.to_ascii_lowercase();
+    if lower == "power:on" || lower == "on" || lower == "power:off" || lower == "off" {
+        let power = field(prev, "power").unwrap_or("");
+        let restore = match power {
+            "on" => "power:on",
+            "off" => "power:off",
+            _ => {
+                return HistoryRestore::Unavailable(
+                    "操作前的蓝牙电源状态未知，不能恢复。".into(),
+                )
+            }
+        };
+        return HistoryRestore::Commands(vec![("devices.bluetooth_uri".into(), restore.into())]);
+    }
+    if lower.starts_with("discovery:") {
+        let discoverable = field(prev, "discoverable").unwrap_or("");
+        let restore = match discoverable {
+            "true" => "discovery:on",
+            "false" => "discovery:off",
+            _ => {
+                return HistoryRestore::Unavailable(
+                    "操作前的蓝牙可发现状态未知，不能恢复。".into(),
+                )
+            }
+        };
+        return HistoryRestore::Commands(vec![("devices.bluetooth_uri".into(), restore.into())]);
+    }
+    HistoryRestore::Unavailable(format!("蓝牙命令「{cmd}」不能从历史恢复。"))
+}
+
+fn restore_printer_default(prev: &str, cmd: &str) -> HistoryRestore {
+    if is_refresh(cmd) {
+        return HistoryRestore::Unavailable("刷新打印机列表没有改变默认打印机。".into());
+    }
+    if cmd.strip_prefix("default:").is_none() {
+        return HistoryRestore::Unavailable(format!("打印机命令「{cmd}」不能从历史恢复。"));
+    }
+    let Some(previous_default) = trailing_field(prev, "default") else {
+        return HistoryRestore::Unavailable(
+            "操作前没有记录默认打印机，不能恢复。".into(),
+        );
+    };
+    if previous_default.is_empty() || previous_default == "(none)" || previous_default == "(unknown)" {
+        return HistoryRestore::Unavailable("操作前没有可恢复的默认打印机。".into());
+    }
+    HistoryRestore::Commands(vec![(
+        "devices.printers_uri".into(),
+        format!("default:{previous_default}"),
+    )])
+}
+
+fn restore_vpn(prev: &str, cmd: &str) -> HistoryRestore {
+    if is_refresh(cmd) {
+        return HistoryRestore::Unavailable("刷新 VPN 列表没有改变连接。".into());
+    }
+    if cmd.starts_with("create:") {
+        return HistoryRestore::Unavailable("新建 VPN 条目不会在历史恢复时自动删除。".into());
+    }
+    let Some(previous_active) = vpn_active(prev) else {
+        return HistoryRestore::Unavailable("操作前的 VPN 连接状态没有记录，不能恢复。".into());
+    };
+
+    if cmd == "disconnect" || cmd.starts_with("hangup:") {
+        if previous_active.is_empty() {
+            return HistoryRestore::Unavailable("断开前没有已连接的 VPN，无需恢复连接。".into());
+        }
+        let commands = previous_active
+            .iter()
+            .map(|name| ("network.vpn_uri".into(), format!("connect:{name}")))
+            .collect();
+        return HistoryRestore::Commands(commands);
+    }
+
+    let connected_name = cmd
+        .strip_prefix("connect:")
+        .or_else(|| cmd.strip_prefix("connect_auth:").map(|rest| rest.split('\u{1f}').next().unwrap_or(rest)))
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let Some(name) = connected_name else {
+        return HistoryRestore::Unavailable(format!("VPN 命令「{cmd}」不能从历史恢复。"));
+    };
+    if previous_active.iter().any(|n| n == name) && previous_active.len() == 1 {
+        return HistoryRestore::Unavailable("操作前已经连接该 VPN，连接操作没有可撤销的变化。".into());
+    }
+    let mut commands = Vec::new();
+    if !previous_active.iter().any(|n| n == name) {
+        commands.push(("network.vpn_uri".into(), format!("hangup:{name}")));
+    }
+    for prev_name in &previous_active {
+        if prev_name != name {
+            commands.push(("network.vpn_uri".into(), format!("connect:{prev_name}")));
+        }
+    }
+    if commands.is_empty() {
+        return HistoryRestore::Unavailable("没有可执行的 VPN 恢复命令。".into());
+    }
+    HistoryRestore::Commands(commands)
+}
+
+fn vpn_active(prev: &str) -> Option<Vec<String>> {
+    let active = prev.split("active=").nth(1)?;
+    let active = active.split(" ; ").next()?.trim();
+    if active == "(none)" || active.is_empty() {
+        return Some(Vec::new());
+    }
+    Some(
+        active
+            .split("||")
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect(),
+    )
+}
+
+fn restore_wifi(prev: &str, cmd: &str) -> HistoryRestore {
+    if is_refresh(cmd) {
+        return HistoryRestore::Unavailable("扫描 Wi-Fi 没有改变连接。".into());
+    }
+    if cmd.starts_with("join:") {
+        return HistoryRestore::Unavailable(
+            "加入新网络会保存配置文件，历史恢复不会删除该配置，也不能假装已撤销。".into(),
+        );
+    }
+    let Some(previous) = wifi_connected(prev) else {
+        return HistoryRestore::Unavailable(
+            "操作前没有记录当前连接的 Wi-Fi 配置，不能恢复连接。".into(),
+        );
+    };
+    if cmd == "disconnect" {
+        if previous.is_empty() {
+            return HistoryRestore::Unavailable("断开前没有已连接的 Wi-Fi，无需恢复。".into());
+        }
+        return HistoryRestore::Commands(vec![(
+            "network.wifi_uri".into(),
+            format!("connect:{}", previous[0]),
+        )]);
+    }
+    let Some(target) = cmd.strip_prefix("connect:").map(str::trim).filter(|s| !s.is_empty()) else {
+        return HistoryRestore::Unavailable(format!("Wi-Fi 命令「{cmd}」不能从历史恢复。"));
+    };
+    if previous.is_empty() {
+        return HistoryRestore::Commands(vec![("network.wifi_uri".into(), "disconnect".into())]);
+    }
+    if previous.iter().any(|p| p == target) {
+        return HistoryRestore::Unavailable("操作前已经连接该 Wi-Fi，没有可撤销的变化。".into());
+    }
+    HistoryRestore::Commands(vec![(
+        "network.wifi_uri".into(),
+        format!("connect:{}", previous[0]),
+    )])
+}
+
+fn wifi_connected(prev: &str) -> Option<Vec<String>> {
+    if !prev.contains("connected=") {
+        return None;
+    }
+    let mut found = Vec::new();
+    let mut saw = false;
+    for part in prev.split("connected=").skip(1) {
+        saw = true;
+        let value = part.split(" ;; ").next().unwrap_or(part).trim();
+        if value.is_empty() || value == "(none)" || value == "(unknown)" {
+            continue;
+        }
+        for name in value.split("||") {
+            let name = name.trim();
+            if !name.is_empty() && name != "(none)" && name != "(unknown)" {
+                found.push(name.to_string());
+            }
+        }
+    }
+    if saw { Some(found) } else { None }
+}
+
+fn restore_pause(previous: &SettingValue, cmd: &str) -> HistoryRestore {
+    if is_refresh(cmd) {
+        return HistoryRestore::Unavailable("该操作没有恢复更新暂停状态。".into());
+    }
+    let prev = match previous {
+        SettingValue::String(s) => s.trim(),
+        _ => "",
+    };
+    match prev {
+        "7d" | "14d" | "35d" | "90d" | "indefinite" | "paused" => HistoryRestore::Commands(vec![(
+            "update.pause_updates".into(),
+            if prev == "paused" { "indefinite".into() } else { prev.into() },
+        )]),
+        "off" => HistoryRestore::Unavailable("恢复更新前本来就没有暂停，无需再恢复暂停。".into()),
+        _ => HistoryRestore::Unavailable(
+            "操作前的暂停状态没有记录，不能把更新重新暂停到原来的时长。".into(),
+        ),
+    }
+}
+
+fn trailing_field<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+    let needle = format!("{key}=");
+    let start = text.rfind(&needle)? + needle.len();
+    Some(text[start..].trim())
+}
+
+fn field<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+    let needle = format!("{key}=");
+    let start = text.find(&needle)? + needle.len();
+    let rest = &text[start..];
+    let end = rest
+        .find(|c: char| c == ' ' || c == ';')
+        .unwrap_or(rest.len());
+    Some(rest[..end].trim())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(v: &str) -> SettingValue {
+        SettingValue::String(v.into())
+    }
+
+    #[test]
+    fn device_disable_restores_previous_enabled_state() {
+        let prev = s("devices (2): on|Sandbox Audio|SANDBOX/DEV/1 || off|Sandbox Modem|SANDBOX/DEV/2");
+        let plan = plan_history_restore("devices.device_manager", &prev, &s("disable:SANDBOX/DEV/1"));
+        assert_eq!(
+            plan,
+            HistoryRestore::Commands(vec![(
+                "devices.device_manager".into(),
+                "enable:SANDBOX/DEV/1".into()
+            )])
+        );
+    }
+
+    #[test]
+    fn dns_flush_is_recorded_but_not_restorable() {
+        let plan = plan_history_restore(
+            "advanced.flush_dns_cache",
+            &s("ready"),
+            &s("flush"),
+        );
+        assert!(matches!(plan, HistoryRestore::Unavailable(_)));
+    }
+
+    #[test]
+    fn audio_default_restores_starred_previous_device() {
+        let prev = s("audio out=Speakers*||Headphones ; in=Mic* ; default_out_id=1 ; default_in_id=2");
+        let plan = plan_history_restore(
+            "system.sound_endpoints",
+            &prev,
+            &s("default_out:Headphones"),
+        );
+        assert_eq!(
+            plan,
+            HistoryRestore::Commands(vec![(
+                "system.sound_endpoints".into(),
+                "default_out:Speakers".into()
+            )])
+        );
+    }
+
+    #[test]
+    fn bluetooth_power_restores_previous_power() {
+        let prev = s("bluetooth: power=on radio=Intel connectable=true discoverable=false devices=(none)");
+        let plan = plan_history_restore("devices.bluetooth_uri", &prev, &s("power:off"));
+        assert_eq!(
+            plan,
+            HistoryRestore::Commands(vec![("devices.bluetooth_uri".into(), "power:on".into())])
+        );
+    }
+
+    #[test]
+    fn pause_resume_restores_previous_pause_mode() {
+        let plan = plan_history_restore("update.pause_restore", &s("14d"), &s("resume"));
+        assert_eq!(
+            plan,
+            HistoryRestore::Commands(vec![("update.pause_updates".into(), "14d".into())])
+        );
+    }
+
+    #[test]
+    fn normal_setting_keeps_previous_value() {
+        let plan = plan_history_restore(
+            "personalization.app_theme",
+            &SettingValue::Bool(false),
+            &SettingValue::Bool(true),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+    }
+}

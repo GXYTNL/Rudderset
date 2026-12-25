@@ -5,6 +5,9 @@
  */
 export const ACTION_COMMANDS: Record<string, string> = {
   "system.system_restore": "create",
+  "advanced.flush_dns_cache": "flush",
+  "advanced.restart_explorer": "restart",
+  "advanced.cleanmgr": "open",
   "apps.installed_apps_uri": "refresh",
   "apps.optional_features": "refresh",
   "privacy.windows_security_uri": "refresh",

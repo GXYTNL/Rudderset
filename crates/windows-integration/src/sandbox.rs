@@ -148,6 +148,36 @@ impl SandboxProvider {
     }
 }
 
+
+fn sandbox_command(
+    provider: &SandboxProvider,
+    setting_id: &str,
+    value: &SettingValue,
+    accepted: &[&str],
+    stored: &str,
+) -> Result<(), DomainError> {
+    let SettingValue::String(cmd) = value else {
+        return Err(DomainError::ValidationFailed(format!(
+            "{setting_id} 需要明确的操作命令"
+        )));
+    };
+    let c = cmd.trim();
+    if !accepted.iter().any(|a| c.eq_ignore_ascii_case(a)) {
+        return Err(DomainError::ValidationFailed(format!(
+            "未知命令 '{c}'（{setting_id} 支持: {}）",
+            accepted.join("|")
+        )));
+    }
+    let mut guard = provider
+        .state
+        .write()
+        .map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+    guard
+        .values
+        .insert(setting_id.to_string(), SettingValue::String(stored.to_string()));
+    provider.persist(&guard)
+}
+
 impl SystemProvider for SandboxProvider {
     fn mode(&self) -> ProviderMode {
         ProviderMode::SandboxSimulation
@@ -184,6 +214,21 @@ impl SystemProvider for SandboxProvider {
                 }
                 _ => {}
             }
+        }
+        if setting_id == "advanced.flush_dns_cache" {
+            return sandbox_command(self, setting_id, value, &["flush", "flush_dns"], "dns_cache: flushed (sandbox)");
+        }
+        if setting_id == "advanced.restart_explorer" {
+            return sandbox_command(self, setting_id, value, &["restart"], "explorer: restarted (sandbox)");
+        }
+        if setting_id == "advanced.cleanmgr" {
+            return sandbox_command(
+                self,
+                setting_id,
+                value,
+                &["open", "launch"],
+                "disk_cleanup: opened_ui (sandbox); no files deleted",
+            );
         }
         if setting_id == "system.system_restore" {
             if let SettingValue::String(cmd) = value {

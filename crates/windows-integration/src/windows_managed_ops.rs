@@ -601,3 +601,133 @@ pub fn eye_control_summary() -> String {
     format!("eye_control: package_hint={hit}; hardware setup remains system eye-control page")
 }
 
+
+#[link(name = "dnsapi")]
+extern "system" {
+    fn DnsFlushResolverCache() -> i32;
+}
+
+/// Flush the Windows DNS resolver cache. Failure is returned, never reported as success.
+pub fn flush_dns_cache(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim();
+    if !(c.eq_ignore_ascii_case("flush") || c.eq_ignore_ascii_case("flush_dns")) {
+        return Err(DomainError::ValidationFailed(format!(
+            "未知 DNS 命令 '{c}'（支持: flush）"
+        )));
+    }
+    let ok = unsafe { DnsFlushResolverCache() };
+    if ok == 0 {
+        let code = std::io::Error::last_os_error();
+        return Err(DomainError::ProviderError(format!(
+            "DnsFlushResolverCache 失败: {code}"
+        )));
+    }
+    Ok("dns_cache: flushed".into())
+}
+
+fn explorer_running() -> bool {
+    let output = std::process::Command::new("tasklist")
+        .args(["/FI", "IMAGENAME eq explorer.exe", "/FO", "CSV", "/NH"])
+        .output();
+    match output {
+        Ok(o) => {
+            let text = String::from_utf8_lossy(&o.stdout).to_ascii_lowercase();
+            text.contains("explorer.exe")
+        }
+        Err(_) => false,
+    }
+}
+
+fn taskkill_explorer(force: bool) -> Result<(), DomainError> {
+    let mut cmd = std::process::Command::new("taskkill");
+    cmd.args(["/IM", "explorer.exe"]);
+    if let Ok(user) = std::env::var("USERNAME") {
+        if !user.trim().is_empty() {
+            cmd.args(["/FI", &format!("USERNAME eq {}", user.trim())]);
+        }
+    }
+    if force {
+        cmd.arg("/F");
+    }
+    let output = cmd
+        .output()
+        .map_err(|e| DomainError::ProviderError(format!("启动 taskkill 失败: {e}")))?;
+    if !output.status.success() && explorer_running() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let detail = if !stderr.is_empty() { stderr } else { stdout };
+        return Err(DomainError::ProviderError(format!(
+            "结束 explorer.exe 失败: {detail}"
+        )));
+    }
+    Ok(())
+}
+
+/// Restart the current user's Explorer shell, then verify explorer.exe is running again.
+pub fn restart_explorer(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim();
+    if !c.eq_ignore_ascii_case("restart") {
+        return Err(DomainError::ValidationFailed(format!(
+            "未知 Explorer 命令 '{c}'（支持: restart）"
+        )));
+    }
+    if explorer_running() {
+        let _ = taskkill_explorer(false);
+        for _ in 0..20 {
+            if !explorer_running() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(150));
+        }
+        if explorer_running() {
+            taskkill_explorer(true)?;
+            for _ in 0..20 {
+                if !explorer_running() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+        }
+        if explorer_running() {
+            return Err(DomainError::ProviderError(
+                "explorer.exe 仍在运行，未重启".into(),
+            ));
+        }
+    }
+    if !explorer_running() {
+        std::process::Command::new("explorer.exe")
+            .spawn()
+            .map_err(|e| DomainError::ProviderError(format!("启动 explorer.exe 失败: {e}")))?;
+    }
+    for _ in 0..30 {
+        if explorer_running() {
+            return Ok("explorer: restarted".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(150));
+    }
+    Err(DomainError::ProviderError(
+        "已尝试重启 Explorer，但随后没有检测到 explorer.exe".into(),
+    ))
+}
+
+/// Open the interactive Disk Cleanup window. Does not delete files itself.
+pub fn open_disk_cleanup(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim();
+    if !(c.eq_ignore_ascii_case("open") || c.eq_ignore_ascii_case("launch")) {
+        return Err(DomainError::ValidationFailed(format!(
+            "未知磁盘清理命令 '{c}'（支持: open）。不会静默删除文件"
+        )));
+    }
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+    let exe = std::path::PathBuf::from(&root).join("System32").join("cleanmgr.exe");
+    if !exe.is_file() {
+        return Err(DomainError::ProviderError(format!(
+            "找不到磁盘清理程序 {}，未执行任何删除",
+            exe.display()
+        )));
+    }
+    std::process::Command::new(&exe)
+        .spawn()
+        .map_err(|e| DomainError::ProviderError(format!("启动磁盘清理失败: {e}")))?;
+    Ok("disk_cleanup: opened_ui; no files deleted by Rudderset".into())
+}

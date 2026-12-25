@@ -52,6 +52,29 @@ fn copy_to_fixed(dst: &mut [u16], src: &str) {
 
 // -------------------- Printers (winspool) --------------------
 
+
+fn default_printer_name() -> String {
+    use windows_sys::Win32::Graphics::Printing::GetDefaultPrinterW;
+    unsafe {
+        let mut len = 0u32;
+        GetDefaultPrinterW(ptr::null_mut(), &mut len);
+        if len == 0 {
+            return "(none)".into();
+        }
+        let mut buf = vec![0u16; len as usize];
+        let ok = GetDefaultPrinterW(buf.as_mut_ptr(), &mut len);
+        if ok == 0 {
+            return "(unknown)".into();
+        }
+        let name = from_wide(&buf);
+        if name.is_empty() {
+            "(none)".into()
+        } else {
+            name
+        }
+    }
+}
+
 pub fn printers_summary() -> String {
     use windows_sys::Win32::Graphics::Printing::{
         EnumPrintersW, PRINTER_ENUM_CONNECTIONS, PRINTER_ENUM_LOCAL, PRINTER_INFO_4W,
@@ -69,7 +92,7 @@ pub fn printers_summary() -> String {
             &mut returned,
         );
         if needed == 0 {
-            return "printers: none".into();
+            return format!("printers: none ; default={}", default_printer_name());
         }
         let mut buf = vec![0u8; needed as usize];
         let ok = EnumPrintersW(
@@ -93,10 +116,16 @@ pub fn printers_summary() -> String {
                 names.push(name);
             }
         }
+        let default_name = default_printer_name();
         if names.is_empty() {
-            "printers: none".into()
+            format!("printers: none ; default={default_name}")
         } else {
-            format!("printers ({}): {}", names.len(), names.join("||"))
+            format!(
+                "printers ({}): {} ; default={}",
+                names.len(),
+                names.join("||"),
+                default_name
+            )
         }
     }
 }
@@ -150,6 +179,46 @@ fn wlan_state_name(state: i32) -> &'static str {
         x if x == wlan_interface_state_discovering => "discovering",
         x if x == wlan_interface_state_authenticating => "authenticating",
         _ => "unknown",
+    }
+}
+
+
+fn wlan_connected_profile(
+    handle: HANDLE,
+    guid: &windows_sys::core::GUID,
+    state: &str,
+) -> String {
+    use windows_sys::Win32::NetworkManagement::WiFi::{
+        wlan_intf_opcode_current_connection, WlanFreeMemory, WlanQueryInterface,
+        WLAN_CONNECTION_ATTRIBUTES,
+    };
+    if state != "connected" {
+        return "(none)".into();
+    }
+    unsafe {
+        let mut size = 0u32;
+        let mut data: *mut core::ffi::c_void = ptr::null_mut();
+        let mut opcode_type = 0i32;
+        let e = WlanQueryInterface(
+            handle,
+            guid,
+            wlan_intf_opcode_current_connection,
+            ptr::null(),
+            &mut size,
+            &mut data,
+            &mut opcode_type,
+        );
+        if e != 0 || data.is_null() {
+            return "(unknown)".into();
+        }
+        let attrs = &*(data as *const WLAN_CONNECTION_ATTRIBUTES);
+        let profile = from_wide(&attrs.strProfileName);
+        WlanFreeMemory(data as *const _);
+        if profile.is_empty() {
+            "(unknown)".into()
+        } else {
+            profile
+        }
     }
 }
 
@@ -219,10 +288,12 @@ pub fn wifi_summary() -> String {
                 WlanFreeMemory(prof_ptr as *const _);
             }
 
+            let connected = wlan_connected_profile(handle, &iface.InterfaceGuid, state);
             parts.push(format!(
-                "iface={} state={} ssids={} profiles={}",
+                "iface={} state={} connected={} ssids={} profiles={}",
                 desc,
                 state,
+                connected,
                 if ssids.is_empty() {
                     "(none)".into()
                 } else {

@@ -162,6 +162,8 @@ mod tests {
             success: true,
             rolled_back: false,
             restored_from_history: false,
+                    restore_available: true,
+                    restore_unavailable_reason_zh: None,
             snapshot_id: Some("snap-1".into()),
             provider_mode: ProviderMode::SandboxSimulation,
             details_zh: "暂停更新已应用".into(),

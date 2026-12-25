@@ -431,6 +431,15 @@ pub struct OperationHistoryEntry {
     pub snapshot_id: Option<String>,
     pub provider_mode: ProviderMode,
     pub details_zh: String,
+    /// Filled when history is listed. False means the record stays, but restore is not offered.
+    #[serde(default = "default_restore_available")]
+    pub restore_available: bool,
+    #[serde(default)]
+    pub restore_unavailable_reason_zh: Option<String>,
+}
+
+fn default_restore_available() -> bool {
+    true
 }
 
 /// Structured append-only audit log entry.

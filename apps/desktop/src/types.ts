@@ -236,6 +236,8 @@ export interface OperationHistoryEntry {
   snapshot_id: string | null;
   provider_mode: ProviderMode;
   details_zh: string;
+  restore_available?: boolean;
+  restore_unavailable_reason_zh?: string | null;
 }
 
 export interface AuditEntry {

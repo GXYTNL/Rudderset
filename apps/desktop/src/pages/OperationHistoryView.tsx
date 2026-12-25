@@ -61,14 +61,23 @@ export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) =>
                 <div className="history-id">{e.setting_id}</div>
               </div>
               <div className="history-actions">
-                <button
-                  className="btn btn-secondary"
-                  disabled={e.rolled_back || !e.success}
-                  onClick={() => onRestore(e.id)}
-                  title="恢复到变更前的值"
-                >
-                  恢复此项
-                </button>
+                {e.restore_available === false ? (
+                  <span className="badge badge-readonly" title={e.restore_unavailable_reason_zh ?? "此操作无法从历史恢复"}>
+                    无法恢复
+                  </span>
+                ) : (
+                  <button
+                    className="btn btn-secondary"
+                    disabled={e.rolled_back || !e.success}
+                    onClick={() => onRestore(e.id)}
+                    title="恢复到变更前的值"
+                  >
+                    恢复此项
+                  </button>
+                )}
+                {e.restore_available === false && e.restore_unavailable_reason_zh ? (
+                  <div className="history-details">{e.restore_unavailable_reason_zh}</div>
+                ) : null}
               </div>
             </div>
           ))}
