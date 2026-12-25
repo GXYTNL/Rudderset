@@ -5,9 +5,14 @@ Rudderset portable Windows builds (cross-compiled on Linux)
   Target: x86_64-pc-windows-gnu
   Built with rustc 1.101 / tauri 2.13.1
 
+- WebView2Loader.dll
+  Companion loader copied next to the GUI when present.
+
 - rudderset-server.exe
   Console HTTP backend only. Not the GUI.
 
-Installer (NSIS/MSI): not produced here — makensis is not installed on this build host.
+- Rudderset-Setup-0.1.0.exe
+  Simple NSIS installer (current-user, Start Menu + Desktop shortcuts).
+  Built with makensis on Linux; not the full Tauri/WiX MSI pipeline.
 
 Run Rudderset.exe on Windows 11 x64. WebView2 runtime is required (usually preinstalled on Win11).

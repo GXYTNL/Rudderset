@@ -852,7 +852,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
         .control(SettingControl::ReadOnly, SettingValue::String("local_user".into()))
         .hint(r"GetUserNameEx / WHOAMI; Microsoft 账户登录向导必须走系统页")
-        .note("只读展示本地用户/设备名。切换 Microsoft 账户登录不能在应用内伪造")
+        .note("ReadOnly：显示本机用户名、域、MSA 存储线索与 SID；不打开微软账户向导")
         .source_hint("本地账户信息")
         .build(),
 
@@ -3717,36 +3717,108 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "system.computer_name",
             "设备名称（计算机名）",
             "Device / computer name",
-            "只读显示当前计算机名；重命名请用系统关于页（需重启）",
+            "显示当前/待生效计算机名；可 rename:<新名> 重命名（需管理员，重启后生效，本应用不会自动重启）",
             System, "关于", "About",
         )
         .pinyin("shebei mingcheng jisuanji ming", "sbmc")
-        .aliases(&["计算机名", "设备名称", "rename pc", "computer name"])
+        .aliases(&["计算机名", "设备名称", "改电脑名", "rename pc", "computer name", "jisuanjiming"])
         .tags(&["system", "about"])
         .uri("ms-settings:about")
-        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
-        .control(SettingControl::ReadOnly, SettingValue::String("computer_name".into()))
-        .hint(r"HKLM\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName")
-        .note("ReadOnly：应用内显示名称。重命名会触发重启且本应用不执行 Rename-Computer。")
-        .source_hint("ComputerName 注册表")
+        .status(Managed).risk(High).perm(Admin).recoverable(true).requires_restart()
+        .control(SettingControl::Text { placeholder: "rename:NEW-NAME".into() }, SettingValue::String("refresh".into()))
+        .hint(r"Rename-Computer + HKLM\SYSTEM\CurrentControlSet\Control\ComputerName")
+        .note("Managed：Rename-Computer -Force，不带 -Restart；历史可再 rename 回旧名。读回区分 active/configured。")
+        .source_hint("ComputerName / ActiveComputerName")
         .build(),
 
         ItemBuilder::new(
             "accounts.passkeys",
             "通行密钥 / Passkeys",
             "Passkeys",
-            "只读探测 WebAuthn/Windows Hello 相关线索；管理仍走系统登录选项",
+            "列出本机 WebAuthn/Ngc 等可读线索；创建或删除通行密钥仍走系统登录选项",
             Accounts, "登录选项", "Sign-in options",
         )
         .pinyin("tongxing miyue passkey", "txmy")
-        .aliases(&["通行密钥", "passkey", "无Authn"])
+        .aliases(&["通行密钥", "passkey", "WebAuthn", "无密码"])
         .tags(&["accounts", "security"])
         .uri("ms-settings:signinoptions")
         .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
         .control(SettingControl::ReadOnly, SettingValue::String("passkeys".into()))
-        .hint(r"WebAuthn / Ngc presence probe")
-        .note("ReadOnly：不在应用内创建或删除通行密钥")
-        .source_hint("本地线索探测")
+        .hint(r"WebAuthn registry + Ngc container listing")
+        .note("ReadOnly：可列出本地线索与条目名；不在应用内创建或删除通行密钥")
+        .source_hint("本地可读存储线索")
+        .build(),
+
+        ItemBuilder::new(
+            "apps.app_execution_aliases",
+            "应用执行别名",
+            "App execution aliases",
+            r"列出 %LOCALAPPDATA%\Microsoft\WindowsApps 下的别名桩；启用/禁用仍走系统页（无稳定可验证写路径）",
+            Apps, "高级应用设置", "Advanced app settings",
+        )
+        .pinyin("yingyong zhixing bieming", "yyzxbm")
+        .aliases(&["应用执行别名", "execution alias", "WindowsApps", "python.exe 别名"])
+        .tags(&["apps"])
+        .uri("ms-settings:appsfeatures-app")
+        .status(Managed).risk(Low).perm(User)
+        .control(SettingControl::Action { action_label: "刷新别名列表".into() }, SettingValue::String("refresh".into()))
+        .hint(r"%LOCALAPPDATA%\Microsoft\WindowsApps\*.exe")
+        .note("Managed：仅 refresh 列举；不假装能可靠开关别名")
+        .source_hint("WindowsApps 目录")
+        .build(),
+
+        ItemBuilder::new(
+            "accounts.linked_devices",
+            "已链接的设备",
+            "Linked devices",
+            "只读探测 Phone Link / CDP / CrossDevice 本地线索；配对向导仍走系统",
+            Accounts, "已链接的设备", "Linked devices",
+        )
+        .pinyin("yilianjie de shebei", "yljsb")
+        .aliases(&["已链接的设备", "手机连接", "linked devices", "continuity"])
+        .tags(&["accounts", "phone"])
+        .uri("ms-settings:mobile-devices")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("linked_devices".into()))
+        .hint("PhoneExperienceHost / CDP / CrossDevice / TaskFlow")
+        .note("ReadOnly：本地线索；不假装完成云端配对")
+        .source_hint("本地包与 CDP 线索")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.presence_sensing",
+            "状态感知 / 人体存在感应",
+            "Presence sensing",
+            "读写 CapabilityAccessManager humanPresence 同意值（Allow/Deny）",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("zhuangtai ganzhi renti cunzai", "ztgz")
+        .aliases(&["状态感知", "人体感应", "presence sensing", "human presence"])
+        .tags(&["privacy", "sensors"])
+        .uri("ms-settings:privacy-presence")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\...\ConsentStore\humanPresence\Value")
+        .note("Native：Allow/Deny 同意存储；具体传感器硬件能力因设备而异")
+        .source_hint("ConsentStore humanPresence")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.keyboard_page",
+            "辅助功能键盘汇总",
+            "Accessibility keyboard",
+            "汇总粘滞键/筛选键/切换键等已在目录中的键盘辅助项；完整页可回落系统",
+            Accessibility, "键盘", "Keyboard",
+        )
+        .pinyin("fuzhu gongneng jianpan", "fzgjp")
+        .aliases(&["辅助功能键盘", "键盘辅助", "sticky keys page", "accessibility keyboard"])
+        .tags(&["accessibility", "keyboard"])
+        .uri("ms-settings:easeofaccess-keyboard")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("see sticky_keys / filter_keys / toggle_keys".into()))
+        .hint("Catalog cross-ref: accessibility.sticky_keys, filter_keys, toggle_keys")
+        .note("ReadOnly 导航说明：具体开关已在同分类下分项实现为 Native")
+        .source_hint("目录交叉引用")
         .build(),
 
         ItemBuilder::new(
@@ -3887,6 +3959,8 @@ mod tests {
             "network.dialup_uri",
             "devices.connected_devices",
             "time.language_features",
+            "system.computer_name",
+            "apps.app_execution_aliases",
         ];
         for id in managed_ids {
             let item = catalog.get(id).expect(id);
@@ -3998,9 +4072,10 @@ mod tests {
             "apps.apps_for_websites_uri",
             "accounts.work_school_uri",
             "privacy.device_encryption_uri",
-            "system.computer_name",
             "accounts.passkeys",
             "system.display_brightness_content",
+            "accounts.linked_devices",
+            "accessibility.keyboard_page",
         ];
         for id in readonly_now {
             let item = catalog.get(id).expect(id);
@@ -4012,6 +4087,7 @@ mod tests {
             "system.notifications_settings",
             "privacy.search_permissions",
             "apps.advanced_app_settings",
+            "privacy.presence_sensing",
         ] {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Native, "{} should be Native", id);

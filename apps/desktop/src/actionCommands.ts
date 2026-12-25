@@ -31,6 +31,8 @@ export const ACTION_COMMANDS: Record<string, string> = {
   "accounts.other_users": "refresh",
   "network.metered_connection": "refresh",
   "system.battery_saver": "refresh",
+  "apps.app_execution_aliases": "refresh",
+  "system.computer_name": "refresh",
 };
 
 export function actionCommandFor(settingId: string): string | null {

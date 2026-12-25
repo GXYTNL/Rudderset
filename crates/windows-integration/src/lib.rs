@@ -89,6 +89,8 @@ pub fn is_command_setting(setting_id: &str) -> bool {
             | "time.language_features"
             | "accessibility.voice_uri"
             | "accessibility.eye_control"
+            | "system.computer_name"
+            | "apps.app_execution_aliases"
     )
 }
 

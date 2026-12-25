@@ -794,6 +794,75 @@ const EndpointPanel: React.FC<{
     );
   }
 
+
+  if (id === "system.computer_name") {
+    const active = takeField(raw, "active") ?? "?";
+    const configured = takeField(raw, "configured") ?? "?";
+    const pending = /reboot_pending\s*=\s*yes/i.test(raw);
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <span className="meta-chip">当前活动 {active}</span>
+          <span className="meta-chip">已配置 {configured}</span>
+          {pending ? <span className="meta-chip warn">待重启生效</span> : null}
+          <button className="btn" onClick={() => send("refresh")}>刷新</button>
+        </div>
+        <div className="endpoint-row">
+          <input
+            className="text-input"
+            placeholder="新计算机名（最多15字符）"
+            id="rudderset-computer-name-input"
+            defaultValue=""
+            style={{ flex: 1, minWidth: 160 }}
+          />
+          <button
+            className="btn btn-primary"
+            onClick={() => {
+              const el = document.getElementById("rudderset-computer-name-input") as HTMLInputElement | null;
+              const name = (el?.value || "").trim();
+              if (!name) return;
+              send(name.startsWith("rename:") ? name : "rename:" + name);
+            }}
+          >
+            重命名（需重启）
+          </button>
+        </div>
+        <div className="endpoint-hint">
+          调用 Rename-Computer，不会自动重启。历史恢复会写回旧名。需管理员权限。
+        </div>
+      </div>
+    );
+  }
+
+  if (id === "apps.app_execution_aliases") {
+    const m = raw.match(/app_aliases\s*\((\d+)\):\s*([^;]*)/i);
+    const count = m?.[1] ?? "0";
+    const names = (m?.[2] ?? "")
+      .split("||")
+      .map((s) => s.trim())
+      .filter((s) => s && s !== "(none)");
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <span className="meta-chip">别名 {count}</span>
+          <button className="btn" onClick={() => send("refresh")}>刷新列表</button>
+          {detail.item.ms_settings_uri && (
+            <button className="btn" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>
+              系统应用执行别名页 <IconExternal size={14} />
+            </button>
+          )}
+        </div>
+        {names.length === 0 && <div className="endpoint-empty">未找到 WindowsApps 别名桩</div>}
+        {names.map((n) => (
+          <div className="endpoint-row" key={n}>
+            <span>{n}</span>
+          </div>
+        ))}
+        <div className="endpoint-hint">仅列举本地别名桩；启用/禁用仍走系统页（无稳定可验证写路径）。</div>
+      </div>
+    );
+  }
+
     return null;
 };
 

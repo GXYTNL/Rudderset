@@ -858,7 +858,7 @@ impl SystemProvider for WindowsNativeProvider {
             }
             "network.vpn_uri" => SettingValue::String(crate::windows_endpoints::vpn_summary()),
             "accounts.your_info_uri" => {
-                SettingValue::String(std::env::var("USERNAME").unwrap_or_else(|_| "local_user".into()))
+                SettingValue::String(crate::windows_managed_ops::your_info_summary())
             }
             "time.language_uri" => {
                 SettingValue::String(Self::read_hkcu_string(r"Control Panel\Desktop", "PreferredUILanguages", "zh-CN"))
@@ -901,6 +901,15 @@ impl SystemProvider for WindowsNativeProvider {
             "time.additional_clocks" => SettingValue::String(crate::windows_managed_ops::additional_clocks_summary()),
             "system.computer_name" => SettingValue::String(crate::windows_managed_ops::computer_name_summary()),
             "accounts.passkeys" => SettingValue::String(crate::windows_managed_ops::passkeys_summary()),
+            "apps.app_execution_aliases" => SettingValue::String(crate::windows_managed_ops::app_execution_aliases_summary()),
+            "accounts.linked_devices" => SettingValue::String(crate::windows_managed_ops::linked_devices_summary()),
+            "privacy.presence_sensing" => {
+                let s = crate::windows_managed_ops::presence_sensing_summary();
+                SettingValue::Bool(s.to_ascii_lowercase().contains("consent=allow"))
+            }
+            "accessibility.keyboard_page" => SettingValue::String(
+                "see sticky_keys / filter_keys / toggle_keys (native items in Accessibility)".into(),
+            ),
             "gaming.xbox_networking" => SettingValue::String("xbox_networking: open_system_page_for_nat_check".into()),
                         "network.mobile_hotspot_uri" => {
                 // Honest: do not treat PeerlessTimeoutEnabled as hotspot power.
@@ -1493,6 +1502,15 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("accounts.other_users", SettingValue::String(cmd)) => {
                 let _ = crate::windows_managed_ops::other_users_apply(cmd)?;
+            }
+            ("system.computer_name", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::computer_name_apply(cmd)?;
+            }
+            ("apps.app_execution_aliases", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::app_execution_aliases_apply(cmd)?;
+            }
+            ("privacy.presence_sensing", SettingValue::Bool(on)) => {
+                let _ = crate::windows_managed_ops::presence_sensing_apply(*on)?;
             }
             ("network.metered_connection", SettingValue::String(cmd)) => {
                 let _ = crate::windows_managed_ops::metered_connection_apply(cmd)?;

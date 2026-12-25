@@ -1,10 +1,19 @@
 # Changelog
 
+## Unreleased — local upgrade (2026-12-25 evening)
+
+- Catalog coverage: added app execution aliases (Managed list), linked devices (ReadOnly), presence sensing (Native Allow/Deny), accessibility keyboard page note (ReadOnly). Total **203** items.
+- Computer name: Managed rename via `Rename-Computer` (`rename:<name>`), reboot required, no auto-reboot; history restore renames back; active vs configured distinguished.
+- Passkeys / your info / data usage: richer local ReadOnly summaries (WebAuthn/Ngc listing, IdentityCRL/SID, session NIC counters). No cloud wizards faked.
+- Frontend panels for computer rename and app alias list; search aliases for 改电脑名 / jisuanjiming.
+- Artifacts: rebuilt `portable-win/Rudderset.exe` (+ WebView2Loader.dll); NSIS `Rudderset-Setup-0.1.0.exe` via makensis (cargo-tauri CLI not installed, so not Tauri/WiX MSI).
+- Not pushed. Not run on real Windows. Focus assist / focus sessions / Xbox networking remain URI.
+
 ## Unreleased
 - Brightness honesty: `system.display_brightness_adaptive` is sensor/lighting adaptive (Native, AdaptiveBrightness\Enabled). New `system.display_brightness_content` is ReadOnly CABC/OEM probe; tests prevent labeling content-CABC as Native just because sensor adaptive was written.
 - Voice access + eye control became Managed (refresh/start local binaries when present).
 - Xbox networking stays honest URI (no local verifiable NAT API).
-- Desktop GUI artifact: `portable-win/Rudderset.exe` (Tauri 2 / rustc 1.101, windows-gnu). `rudderset-server.exe` is console-only. No NSIS (makensis missing).
+- Desktop GUI artifact: `portable-win/Rudderset.exe` (Tauri 2 / rustc 1.101, windows-gnu). Simple NSIS setup also under `portable-win/`.
 
 
 - Pause updates: indefinite applies recoverable local AU NoAutoUpdate overlay; history/snapshot restore uses exact mode|until= end timestamps (suggestion #71)

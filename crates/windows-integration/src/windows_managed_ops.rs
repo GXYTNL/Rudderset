@@ -2233,41 +2233,402 @@ pub fn computer_name_summary() -> String {
     use winreg::enums::*;
     use winreg::RegKey;
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-    let name = hklm
+    let configured = hklm
         .open_subkey(r"SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName")
         .ok()
         .and_then(|k| k.get_value::<String, _>("ComputerName").ok())
         .unwrap_or_else(|| "(unknown)".into());
-    let pending = hklm
+    let active = hklm
         .open_subkey(r"SYSTEM\CurrentControlSet\Control\ComputerName\ActiveComputerName")
         .ok()
         .and_then(|k| k.get_value::<String, _>("ComputerName").ok())
-        .unwrap_or_default();
-    format!("computer_name: current={name} ; active={pending}")
+        .unwrap_or_else(|| "(unknown)".into());
+    let reboot_pending = !configured.eq_ignore_ascii_case(&active);
+    format!(
+        "computer_name: active={active} ; configured={configured} ; reboot_pending={}",
+        if reboot_pending { "yes" } else { "no" }
+    )
+}
+
+/// Validate a Windows computer / NetBIOS-ish hostname.
+fn validate_computer_name(raw: &str) -> Result<String, DomainError> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return Err(DomainError::ValidationFailed("计算机名不能为空".into()));
+    }
+    if s.len() > 15 {
+        return Err(DomainError::ValidationFailed(
+            "计算机名最长 15 个字符（NetBIOS 限制）".into(),
+        ));
+    }
+    if s.starts_with('-') || s.ends_with('-') {
+        return Err(DomainError::ValidationFailed(
+            "计算机名不能以连字符开头或结尾".into(),
+        ));
+    }
+    if !s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err(DomainError::ValidationFailed(
+            "计算机名仅允许字母、数字与连字符".into(),
+        ));
+    }
+    Ok(s.to_string())
+}
+
+/// Managed rename. Commands: refresh | rename:<NewName> | <NewName>
+/// Uses Rename-Computer without -Restart; reboot is required for the new name
+/// to become active. Never reboots the machine from this path.
+pub fn computer_name_apply(cmd: &str) -> Result<String, DomainError> {
+    let raw = cmd.trim();
+    let lower = raw.to_ascii_lowercase();
+    if lower.is_empty()
+        || lower == "refresh"
+        || lower == "idle"
+        || lower == "ready"
+        || lower == "list"
+    {
+        return Ok(computer_name_summary());
+    }
+    let new_name = if let Some(rest) = raw.strip_prefix("rename:") {
+        validate_computer_name(rest)?
+    } else if lower.starts_with("rename") {
+        return Err(DomainError::ValidationFailed(
+            "格式: rename:<新计算机名>（例如 rename:DESKTOP-ABC）".into(),
+        ));
+    } else {
+        validate_computer_name(raw)?
+    };
+
+    let before = computer_name_summary();
+    let active = before
+        .split("active=")
+        .nth(1)
+        .and_then(|s| s.split(';').next())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let configured = before
+        .split("configured=")
+        .nth(1)
+        .and_then(|s| s.split(';').next())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if active.eq_ignore_ascii_case(&new_name) && configured.eq_ignore_ascii_case(&new_name) {
+        return Ok(format!("ok; unchanged; {before}"));
+    }
+
+    let ps_name = new_name.replace('\'', "''");
+    let script = format!(
+        "Rename-Computer -NewName '{ps_name}' -Force -ErrorAction Stop; 'renamed'"
+    );
+    let out = run_powershell(&script)?;
+    let after = computer_name_summary();
+    let after_l = after.to_ascii_lowercase();
+    let want = new_name.to_ascii_lowercase();
+    if !after_l.contains(&format!("configured={want}"))
+        && !after_l.contains(&format!("active={want}"))
+    {
+        return Err(DomainError::ProviderError(format!(
+            "Rename-Computer 已返回，但注册表未看到新名称 '{new_name}'. ps={out}; after={after}"
+        )));
+    }
+    Ok(format!(
+        "ok; renamed_to={new_name}; reboot_required=yes; before=[{before}]; {after}; ps={}",
+        out.chars().take(120).collect::<String>()
+    ))
 }
 
 pub fn passkeys_summary() -> String {
     use winreg::enums::*;
     use winreg::RegKey;
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let mut hints = Vec::new();
-    if hkcu.open_subkey(r"Software\Microsoft\Windows\CurrentVersion\WebAuthn").is_ok() {
-        hints.push("WebAuthn_key=present");
+    let mut hints: Vec<String> = Vec::new();
+    let mut listed: Vec<String> = Vec::new();
+
+    if let Ok(webauthn) = hkcu.open_subkey(r"Software\Microsoft\Windows\CurrentVersion\WebAuthn") {
+        hints.push("WebAuthn_key=present".into());
+        for (i, name) in webauthn.enum_keys().flatten().take(40).enumerate() {
+            let safe: String = name
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
+                .collect();
+            listed.push(format!("webauthn_key{i}={safe}"));
+        }
+        for (i, (name, _)) in webauthn.enum_values().flatten().take(20).enumerate() {
+            let safe: String = name
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
+                .collect();
+            listed.push(format!("webauthn_val{i}={safe}"));
+        }
     }
     if hkcu
         .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Authentication\LogonUI\UserTile")
         .is_ok()
     {
-        hints.push("UserTile=present");
+        hints.push("UserTile=present".into());
     }
-    // Ngc (Windows Hello) container presence is a weak passkey-related signal.
-    let ngc = std::path::Path::new(r"C:\Windows\ServiceProfiles\LocalService\AppData\Local\Microsoft\Ngc");
+    let ngc = std::path::Path::new(
+        r"C:\Windows\ServiceProfiles\LocalService\AppData\Local\Microsoft\Ngc",
+    );
     if ngc.exists() {
-        hints.push("Ngc_container=present");
+        hints.push("Ngc_container=present".into());
+        if let Ok(rd) = std::fs::read_dir(ngc) {
+            let n = rd.filter_map(|e| e.ok()).count();
+            listed.push(format!("ngc_entries={n}"));
+        } else {
+            listed.push("ngc_entries=unreadable".into());
+        }
     }
-    if hints.is_empty() {
-        "passkeys: clues=(none) ; manage_via=ms-settings:signinoptions".into()
+
+    let local = std::env::var("LOCALAPPDATA").unwrap_or_default();
+    if !local.is_empty() {
+        let packages = std::path::PathBuf::from(&local).join("Packages");
+        if let Ok(rd) = std::fs::read_dir(packages) {
+            for ent in rd.flatten().take(400) {
+                let name = ent.file_name().to_string_lossy().to_string();
+                let l = name.to_lowercase();
+                if l.contains("microsoft.windows.cloudexperience")
+                    || l.contains("microsoft.aad.brokerplugin")
+                    || l.contains("microsoft.accountscontrol")
+                {
+                    listed.push(format!("pkg={name}"));
+                }
+            }
+        }
+    }
+
+    if hints.is_empty() && listed.is_empty() {
+        "passkeys: clues=(none) listed=(none) ; manage_via=ms-settings:signinoptions ; note=no_create_delete_in_app"
+            .into()
     } else {
-        format!("passkeys: {} ; manage_via=ms-settings:signinoptions", hints.join(" || "))
+        let hints_s = if hints.is_empty() {
+            "clues=(none)".to_string()
+        } else {
+            hints.join(" || ")
+        };
+        let listed_s = if listed.is_empty() {
+            "(none)".to_string()
+        } else {
+            listed.into_iter().take(24).collect::<Vec<_>>().join(" || ")
+        };
+        format!(
+            "passkeys: {hints_s} ; listed=[{listed_s}] ; manage_via=ms-settings:signinoptions ; note=no_create_delete_in_app"
+        )
     }
+}
+
+/// Local account / MSA identity summary for「你的信息」— no cloud wizard.
+pub fn your_info_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let user = std::env::var("USERNAME").unwrap_or_else(|_| "(unknown)".into());
+    let domain = std::env::var("USERDOMAIN").unwrap_or_default();
+    let profile = std::env::var("USERPROFILE").unwrap_or_default();
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+
+    let display = hkcu
+        .open_subkey(r"Software\Microsoft\IdentityCRL\UserExtendedProperties")
+        .ok()
+        .and_then(|k| {
+            k.enum_keys().flatten().next().and_then(|sub| {
+                k.open_subkey(&sub)
+                    .ok()
+                    .and_then(|s| s.get_value::<String, _>("DisplayName").ok())
+            })
+        })
+        .unwrap_or_default();
+
+    let mut msa_hint = "msa=unknown".to_string();
+    if let Ok(id) = hkcu.open_subkey(r"Software\Microsoft\IdentityCRL\StoredIdentities") {
+        let keys: Vec<_> = id.enum_keys().flatten().take(5).collect();
+        if keys.is_empty() {
+            msa_hint = "msa=none_stored".into();
+        } else {
+            let safe: Vec<String> = keys
+                .into_iter()
+                .map(|k| {
+                    k.chars()
+                        .map(|c| {
+                            if c.is_ascii_alphanumeric()
+                                || c == '@'
+                                || c == '.'
+                                || c == '_'
+                                || c == '-'
+                            {
+                                c
+                            } else {
+                                '_'
+                            }
+                        })
+                        .collect()
+                })
+                .collect();
+            msa_hint = format!("msa_identities={}", safe.join(","));
+        }
+    } else if hkcu
+        .open_subkey(r"Software\Microsoft\IdentityCRL")
+        .is_ok()
+    {
+        msa_hint = "msa=IdentityCRL_present".into();
+    }
+
+    let sid_hint = hklm
+        .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList")
+        .ok()
+        .map(|root| {
+            let mut hit = "(none)".to_string();
+            for sid in root.enum_keys().flatten().take(64) {
+                if let Ok(sub) = root.open_subkey(&sid) {
+                    if let Ok(p) = sub.get_value::<String, _>("ProfileImagePath") {
+                        if !profile.is_empty() && p.eq_ignore_ascii_case(&profile) {
+                            hit = sid;
+                            break;
+                        }
+                    }
+                }
+            }
+            hit
+        })
+        .unwrap_or_else(|| "(unavailable)".into());
+
+    format!(
+        "your_info: user={user} domain={domain} display='{display}' {msa_hint} sid={sid_hint} profile='{profile}' ; note=local_state_only_no_msa_wizard"
+    )
+}
+
+/// App execution aliases under %LOCALAPPDATA%\\Microsoft\\WindowsApps.
+pub fn app_execution_aliases_summary() -> String {
+    let local = std::env::var("LOCALAPPDATA").unwrap_or_default();
+    if local.is_empty() {
+        return "app_aliases: localappdata_missing ; note=list_only".into();
+    }
+    let dir = std::path::PathBuf::from(local)
+        .join("Microsoft")
+        .join("WindowsApps");
+    if !dir.is_dir() {
+        return format!(
+            "app_aliases: dir_missing path={} ; note=list_only",
+            dir.display()
+        );
+    }
+    let mut names: Vec<String> = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        for ent in rd.flatten() {
+            let path = ent.path();
+            let fname = ent.file_name().to_string_lossy().to_string();
+            if !fname.to_ascii_lowercase().ends_with(".exe") {
+                continue;
+            }
+            if path.is_file() || path.is_symlink() {
+                names.push(fname);
+            }
+        }
+    }
+    names.sort();
+    names.dedup();
+    if names.is_empty() {
+        "app_aliases: (none) ; note=list_only_toggle_via_system".into()
+    } else {
+        format!(
+            "app_aliases ({}): {} ; note=list_only_toggle_via_system",
+            names.len(),
+            names.iter().take(40).cloned().collect::<Vec<_>>().join(" || ")
+        )
+    }
+}
+
+pub fn app_execution_aliases_apply(cmd: &str) -> Result<String, DomainError> {
+    let lower = cmd.trim().to_ascii_lowercase();
+    if lower.is_empty() || lower == "refresh" || lower == "list" || lower == "idle" {
+        return Ok(app_execution_aliases_summary());
+    }
+    Err(DomainError::ValidationFailed(
+        "应用执行别名目前仅支持 refresh 列出 WindowsApps 桩；启用/禁用仍走系统「应用执行别名」页（本地无稳定可验证写路径）".into(),
+    ))
+}
+
+/// Human presence / 状态感知 consent store.
+pub fn presence_sensing_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let path =
+        r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\humanPresence";
+    let value = hkcu
+        .open_subkey(path)
+        .ok()
+        .and_then(|k| k.get_value::<String, _>("Value").ok())
+        .unwrap_or_else(|| "(absent)".into());
+    format!("presence: consent={value} ; path=ConsentStore\\humanPresence")
+}
+
+pub fn presence_sensing_apply(on: bool) -> Result<String, DomainError> {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let path =
+        r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\humanPresence";
+    let (key, _) = hkcu
+        .create_subkey(path)
+        .map_err(|e| DomainError::ProviderError(format!("打开 humanPresence 失败: {e}")))?;
+    let v = if on { "Allow" } else { "Deny" };
+    key.set_value("Value", &v)
+        .map_err(|e| DomainError::ProviderError(format!("写入 humanPresence Value 失败: {e}")))?;
+    let after = key.get_value::<String, _>("Value").unwrap_or_default();
+    if !after.eq_ignore_ascii_case(v) {
+        return Err(DomainError::ProviderError(
+            "已写入状态感知同意，但读回值不匹配".into(),
+        ));
+    }
+    Ok(format!("ok; {}; {}", after, presence_sensing_summary()))
+}
+
+/// Linked devices / Phone Link related local clues — not the cloud pairing wizard.
+pub fn linked_devices_summary() -> String {
+    let phone = phone_link_summary();
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let mut bits = Vec::new();
+    if hkcu
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\TaskFlow")
+        .is_ok()
+    {
+        bits.push("TaskFlow=present");
+    }
+    if hkcu
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\CDP")
+        .is_ok()
+    {
+        bits.push("CDP=present");
+    }
+    if hkcu
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\CrossDevice")
+        .is_ok()
+    {
+        bits.push("CrossDevice=present");
+    }
+    format!(
+        "linked_devices: {} ; {} ; note=pairing_wizard_remains_system",
+        if bits.is_empty() {
+            "clues=(none)".to_string()
+        } else {
+            bits.join(" || ")
+        },
+        phone
+    )
 }

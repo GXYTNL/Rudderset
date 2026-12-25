@@ -343,6 +343,59 @@ impl SystemProvider for SandboxProvider {
                 return Ok(());
             }
         }
+        
+        if setting_id == "system.computer_name" {
+            if let SettingValue::String(cmd) = value {
+                let c = cmd.trim();
+                let lower = c.to_ascii_lowercase();
+                let mut active = "SANDBOX-PC".to_string();
+                let mut configured = "SANDBOX-PC".to_string();
+                {
+                    let guard = self.state.read().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                    if let Some(SettingValue::String(prev)) = guard.values.get(setting_id) {
+                        if let Some(a) = prev.split("active=").nth(1).and_then(|x| x.split(';').next()) {
+                            active = a.trim().to_string();
+                        }
+                        if let Some(cfg) = prev.split("configured=").nth(1).and_then(|x| x.split(';').next()) {
+                            configured = cfg.trim().to_string();
+                        }
+                    }
+                }
+                let summary = if lower.is_empty() || lower == "refresh" || lower == "idle" || lower == "list" {
+                    let pending = if active.eq_ignore_ascii_case(&configured) { "no" } else { "yes" };
+                    format!("computer_name: active={active} ; configured={configured} ; reboot_pending={pending} (sandbox)")
+                } else {
+                    let new_name = c.strip_prefix("rename:").unwrap_or(c).trim();
+                    if new_name.is_empty() || new_name.len() > 15 {
+                        return Err(DomainError::ValidationFailed("无效计算机名".into()));
+                    }
+                    let pending = if active.eq_ignore_ascii_case(new_name) { "no" } else { "yes" };
+                    format!(
+                        "ok; renamed_to={new_name}; reboot_required=yes; computer_name: active={active} ; configured={new_name} ; reboot_pending={pending} (sandbox)"
+                    )
+                };
+                let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                self.persist(&guard)?;
+                return Ok(());
+            }
+        }
+        if setting_id == "apps.app_execution_aliases" {
+            if let SettingValue::String(cmd) = value {
+                let lower = cmd.trim().to_ascii_lowercase();
+                if lower.is_empty() || lower == "refresh" || lower == "list" || lower == "idle" {
+                    let summary = "app_aliases (2): python.exe || python3.exe ; note=list_only_toggle_via_system (sandbox)".to_string();
+                    let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                    guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                    self.persist(&guard)?;
+                    return Ok(());
+                }
+                return Err(DomainError::ValidationFailed(
+                    "应用执行别名目前仅支持 refresh".into(),
+                ));
+            }
+        }
+
         if setting_id == "accounts.other_users" {
             if let SettingValue::String(cmd) = value {
                 let c = cmd.trim();

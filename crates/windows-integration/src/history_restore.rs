@@ -60,6 +60,10 @@ pub fn plan_history_restore(
         "network.ethernet_uri" => restore_ethernet(prev, &cmd),
         "network.dialup_uri" => restore_dialup(prev, &cmd),
         "devices.connected_devices" => restore_device_connected(prev, &cmd),
+        "system.computer_name" => restore_computer_name(prev, &cmd),
+        "apps.app_execution_aliases" => HistoryRestore::Unavailable(
+            "应用执行别名仅列举，没有可恢复的写操作。".into(),
+        ),
         "time.language_features" => HistoryRestore::Unavailable(
             "语言功能包的安装/移除不能通过历史简单撤销；请用 remove:/install: 明确操作或系统可选功能。".into(),
         ),
@@ -693,6 +697,33 @@ fn restore_device_connected(prev: &str, cmd: &str) -> HistoryRestore {
     }
 }
 
+fn restore_computer_name(prev: &str, cmd: &str) -> HistoryRestore {
+    let c = cmd.trim().to_ascii_lowercase();
+    if c.is_empty() || c == "refresh" || c == "idle" || c == "ready" || c == "list" {
+        return HistoryRestore::Unavailable("刷新计算机名不改变名称。".into());
+    }
+    let mut old = None;
+    for key in ["configured=", "active="] {
+        if let Some(idx) = prev.find(key) {
+            let rest = &prev[idx + key.len()..];
+            let name = rest.split(';').next().unwrap_or("").trim();
+            if !name.is_empty() && name != "(unknown)" {
+                old = Some(name.to_string());
+                break;
+            }
+        }
+    }
+    if let Some(name) = old {
+        return HistoryRestore::Commands(vec![(
+            "system.computer_name".into(),
+            format!("rename:{name}"),
+        )]);
+    }
+    HistoryRestore::Unavailable(
+        "计算机名已更改，但历史摘要中没有可解析的旧名称，无法自动恢复。".into(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -929,4 +960,20 @@ mod tests {
     }
 
 
+
+    #[test]
+    fn computer_name_rename_restores_previous_configured() {
+        let plan = plan_history_restore(
+            "system.computer_name",
+            &s("computer_name: active=OLDPC ; configured=OLDPC ; reboot_pending=no"),
+            &s("rename:NEWPC"),
+        );
+        assert_eq!(
+            plan,
+            HistoryRestore::Commands(vec![(
+                "system.computer_name".into(),
+                "rename:OLDPC".into()
+            )])
+        );
+    }
 }
