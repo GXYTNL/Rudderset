@@ -1,3 +1,5 @@
+mod time_zones;
+
 use new_settings_domain::{
     CategorySummary, ImplementationStatus, PermissionScope, RiskLevel, SelectOption,
     SettingCategory, SettingControl, SettingItem, SettingValue,
@@ -191,7 +193,7 @@ impl ItemBuilder {
     }
 }
 
-fn opt(value: &str, zh: &str, en: &str) -> SelectOption {
+pub(crate) fn opt(value: &str, zh: &str, en: &str) -> SelectOption {
     SelectOption {
         value: value.to_string(),
         label_zh: zh.to_string(),
@@ -827,6 +829,75 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .note("Native：写入 ShowSyncProviderNotifications 并回读。此项来自「文件夹选项」。")
         .source_hint("Explorer\\Advanced\\ShowSyncProviderNotifications")
         .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_show_drive_letters",
+            "显示驱动器号",
+            "Show drive letters",
+            "在文件资源管理器中显示驱动器号（对应文件夹选项；关闭时为从不显示）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("xianshi qudongqi hao", "xsdq")
+        .aliases(&["驱动器号", "ShowDriveLettersFirst", "drive letters"])
+        .tags(&["explorer", "folder-options"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\ShowDriveLettersFirst (2=never)")
+        .note("Native：开=写 0 并回读≠2；关=写 2。此项来自「文件夹选项」。")
+        .source_hint("Explorer\\ShowDriveLettersFirst")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_folder_size_tip",
+            "显示文件夹大小信息提示",
+            "Display file size information in folder tips",
+            "在文件夹鼠标悬停提示中显示大小等信息（对应文件夹选项 FolderContentsInfoTip）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("wenjianjia daxiao tishi", "wjjdx")
+        .aliases(&["文件夹大小提示", "FolderContentsInfoTip", "folder tips"])
+        .tags(&["explorer", "folder-options"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\FolderContentsInfoTip")
+        .note("Native：写入 FolderContentsInfoTip 并回读。此项来自「文件夹选项」。")
+        .source_hint("Explorer\\Advanced\\FolderContentsInfoTip")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_nav_expand_to_current",
+            "展开至当前文件夹",
+            "Expand to open folder",
+            "导航窗格自动展开并选中当前打开的文件夹（对应文件夹选项）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("zhankai zhi dangqian wenjianjia", "zkzdq")
+        .aliases(&["展开导航窗格", "NavPaneExpandToCurrentFolder", "expand to open folder"])
+        .tags(&["explorer", "folder-options"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\NavPaneExpandToCurrentFolder")
+        .note("Native：写入 NavPaneExpandToCurrentFolder 并回读。此项来自「文件夹选项」。")
+        .source_hint("Explorer\\Advanced\\NavPaneExpandToCurrentFolder")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_hide_protected_os",
+            "隐藏受保护的操作系统文件",
+            "Hide protected operating system files",
+            "隐藏具有系统属性的受保护操作系统文件（对应文件夹选项；推荐保持开启）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("yincang shoubaohu caozuo xitong wenjian", "ycsbh")
+        .aliases(&["受保护的操作系统文件", "ShowSuperHidden", "protected OS files"])
+        .tags(&["explorer", "folder-options"])
+        .status(Native).risk(Medium).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\ShowSuperHidden (0=hide, 1=show)")
+        .note("Native：开(隐藏)=ShowSuperHidden 0；关(显示)=1；并回读。与「显示隐藏的文件」Hidden 不同，不重复。")
+        .source_hint("Explorer\\Advanced\\ShowSuperHidden")
+        .build(),
+
 
 
 
@@ -1848,7 +1919,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "time.time_zone",
             "时区",
             "Time zone",
-            "设置 Windows 时区（使用时区键名，例如 China Standard Time；可用 tzutil /l 列出）",
+            "从已安装的 Windows 时区键名列表中选择（与 tzutil / TimeZoneKeyName 一致）",
             TimeAndLanguage, "日期和时间", "Date & time",
         )
         .pinyin("shiqu timezone", "sq")
@@ -1856,9 +1927,9 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .tags(&["time"])
         .uri("ms-settings:dateandtime")
         .status(Native).risk(Medium).perm(Admin).recoverable(true)
-        .control(SettingControl::Text { placeholder: "China Standard Time".into() }, SettingValue::String("China Standard Time".into()))
+        .control(SettingControl::Select { options: time_zones::time_zone_select_options() }, SettingValue::String("China Standard Time".into()))
         .hint(r"HKLM\SYSTEM\CurrentControlSet\Control\TimeZoneInformation\TimeZoneKeyName + tzutil /s")
-        .note("Native：读取 TimeZoneKeyName；写入走 tzutil /s 并回读。需管理员或「更改时区」权限。不在开发机构造真实改时区。")
+        .note("Native：下拉为 CLDR/Windows 时区键名；写入走 tzutil /s 并回读 TimeZoneKeyName。Windows 上会校验 HKLM\\...\\Time Zones\\{id} 存在。需管理员。不在开发机构造真实改时区。")
         .source_hint("TimeZoneKeyName / tzutil")
         .build(),
 
@@ -1875,9 +1946,9 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:dateandtime")
         .status(Native).risk(Medium).perm(Admin).recoverable(true)
         .control(SettingControl::Toggle, SettingValue::Bool(true))
-        .hint(r"HKLM\...\TimeZoneInformation\DynamicDaylightTimeDisabled + tzutil /s …_dstoff")
-        .note("Native：通过 tzutil 对当前时区启用/禁用 DST 并回读 DynamicDaylightTimeDisabled（0=自动开）。需管理员权限。")
-        .source_hint("DynamicDaylightTimeDisabled / tzutil")
+        .hint(r"tzutil /s {zone} 或 {zone}_dstoff；回读 DynamicDaylightTimeDisabled（0=自动开）")
+        .note("Native：仅通过 tzutil 切换当前时区的 DST；成功以 tzutil 后 DynamicDaylightTimeDisabled 回读为准。无夏令时的时区若标志不变则失败（不写 HKLM 伪造成功）。需管理员。")
+        .source_hint("tzutil + DynamicDaylightTimeDisabled readback")
         .build(),
 
 
@@ -2481,6 +2552,63 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .build(),
 
         ItemBuilder::new(
+            "system.power_screen_timeout_battery",
+            "关闭屏幕时间（使用电池）",
+            "Screen timeout (on battery)",
+            "设置使用电池时关闭显示器前的分钟数",
+            System, "电源", "Power",
+        )
+        .pinyin("guanbi pingmu shijian dianchi", "gbpmdc")
+        .aliases(&["电池息屏", "关闭屏幕电池", "screen timeout battery", "monitor-timeout-dc"])
+        .tags(&["power", "battery", "quick"])
+        .uri("ms-settings:powersleep")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("1", "1 分钟", "1 minute"),
+                opt("5", "5 分钟", "5 minutes"),
+                opt("10", "10 分钟", "10 minutes"),
+                opt("15", "15 分钟", "15 minutes"),
+                opt("30", "30 分钟", "30 minutes"),
+                opt("0", "从不", "Never"),
+            ],
+        }, SettingValue::String("5".into()))
+        .hint(r"powercfg /change monitor-timeout-dc")
+        .note("Native：powercfg 读写当前方案直流 VIDEOIDLE 分钟数并回读。与接通电源项分开。")
+        .source_hint("powercfg monitor-timeout-dc")
+        .policy_may_lock()
+        .build(),
+
+        ItemBuilder::new(
+            "system.power_sleep_timeout_battery",
+            "睡眠时间（使用电池）",
+            "Sleep timeout (on battery)",
+            "设置使用电池时进入睡眠前的分钟数",
+            System, "电源", "Power",
+        )
+        .pinyin("shuimian shijian dianchi", "smsjdc")
+        .aliases(&["电池睡眠", "sleep battery", "standby-timeout-dc"])
+        .tags(&["power", "battery", "quick"])
+        .uri("ms-settings:powersleep")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("5", "5 分钟", "5 minutes"),
+                opt("10", "10 分钟", "10 minutes"),
+                opt("15", "15 分钟", "15 minutes"),
+                opt("30", "30 分钟", "30 minutes"),
+                opt("60", "1 小时", "1 hour"),
+                opt("0", "从不", "Never"),
+            ],
+        }, SettingValue::String("15".into()))
+        .hint(r"powercfg /change standby-timeout-dc")
+        .note("Native：powercfg 读写当前方案直流 STANDBYIDLE 分钟数并回读。与接通电源项分开。")
+        .source_hint("powercfg standby-timeout-dc")
+        .policy_may_lock()
+        .build(),
+
+
+        ItemBuilder::new(
             "system.power_lid_action",
             "合盖动作",
             "Lid close action",
@@ -2826,6 +2954,43 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .note("应用内开关「有鼠标时保持触摸板开启」等 Precision Touchpad 注册表项")
         .source_hint("PrecisionTouchPad")
         .build(),
+
+        ItemBuilder::new(
+            "devices.touchpad_tap",
+            "触摸板轻击以点击",
+            "Touchpad tap to click",
+            "允许用触摸板轻击代替按下物理按键",
+            BluetoothAndDevices, "触摸板", "Touchpad",
+        )
+        .pinyin("chumo ban qingji dianji", "cmbqj")
+        .aliases(&["轻击", "点击", "TapsEnabled", "tap to click"])
+        .tags(&["touchpad", "devices"])
+        .uri("ms-settings:devices-touchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad\TapsEnabled")
+        .note("Native：写入 PrecisionTouchPad TapsEnabled 并回读。与「有鼠标时保持触摸板开启」分开。")
+        .source_hint("PrecisionTouchPad\\TapsEnabled")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.touchpad_reverse_scrolling",
+            "触摸板滚动方向向下移动向上滚动",
+            "Touchpad reverse scrolling",
+            "反转触摸板双指滚动方向（向下移动内容向上滚动）",
+            BluetoothAndDevices, "触摸板", "Touchpad",
+        )
+        .pinyin("chumo ban gundong fangxiang", "cmbgd")
+        .aliases(&["自然滚动", "ReverseScrollingDirection", "scroll direction"])
+        .tags(&["touchpad", "devices"])
+        .uri("ms-settings:devices-touchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad\ReverseScrollingDirection")
+        .note("Native：写入 PrecisionTouchPad ReverseScrollingDirection 并回读。")
+        .source_hint("PrecisionTouchPad\\ReverseScrollingDirection")
+        .build(),
+
 
         ItemBuilder::new(
             "devices.usb_uri",
@@ -5626,9 +5791,17 @@ mod tests {
             "personalization.explorer_hide_empty_drives",
             "personalization.explorer_sharing_wizard",
             "personalization.explorer_sync_provider_notifications",
+            "personalization.explorer_show_drive_letters",
+            "personalization.explorer_folder_size_tip",
+            "personalization.explorer_nav_expand_to_current",
+            "personalization.explorer_hide_protected_os",
             "accessibility.underline_shortcuts",
             "time.time_zone",
             "time.auto_dst",
+            "system.power_screen_timeout_battery",
+            "system.power_sleep_timeout_battery",
+            "devices.touchpad_tap",
+            "devices.touchpad_reverse_scrolling",
         ] {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Native, "{} should be Native", id);

@@ -1,3 +1,23 @@
+## Unreleased — local upgrade (DST honesty + time zone picker + battery timeouts + Explorer/touchpad natives, 2026-12-25 Asia/Shanghai)
+
+- **Honesty fix**: `time.auto_dst` — removed HKLM `DynamicDaylightTimeDisabled` write fallback after `tzutil /s`. Success now requires the post-tzutil readback of that flag to match; no registry-only Native success path.
+- **UX**: `time.time_zone` — Text box → Select of 142 Windows time zone key names (CLDR windowsZones); write still `tzutil /s` + TimeZoneKeyName readback; Windows validates HKLM Time Zones\\{id} exists.
+- **Catalog +8 Native** (total **283**): Native **195** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `system.power_screen_timeout_battery` — powercfg monitor-timeout-dc, readback
+  - `system.power_sleep_timeout_battery` — powercfg standby-timeout-dc, readback
+  - `personalization.explorer_show_drive_letters` — ShowDriveLettersFirst (2=never), readback
+  - `personalization.explorer_folder_size_tip` — FolderContentsInfoTip, readback
+  - `personalization.explorer_nav_expand_to_current` — NavPaneExpandToCurrentFolder, readback
+  - `personalization.explorer_hide_protected_os` — ShowSuperHidden (hide=0), readback; distinct from Hidden
+  - `devices.touchpad_tap` — PrecisionTouchPad TapsEnabled, readback
+  - `devices.touchpad_reverse_scrolling` — ReverseScrollingDirection, readback
+- History: PreviousValue restore for all new Native items.
+- Placement: Power (battery vs plugged-in); File Explorer folder options; Touchpad; Date & time.
+- Skipped this round (honesty): night light strength/schedule (settings CloudStore blob not authoritatively R/W here); desktop background type picture/solid/slideshow (not stable/restorable like fit/path); Start recently added apps (unstable user/policy key); touchpad sensitivity (AAPThreshold not taken as clearly authoritative this round).
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe (21:52 Asia/Shanghai).
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (Explorer folder options + underline access keys + time zone/DST, 2026-12-25 Asia/Shanghai)
 
 - **Catalog +13 Native** (total **275**): Native **187** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.

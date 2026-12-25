@@ -1454,8 +1454,14 @@ mod tests {
             "personalization.explorer_hide_empty_drives",
             "personalization.explorer_sharing_wizard",
             "personalization.explorer_sync_provider_notifications",
+            "personalization.explorer_show_drive_letters",
+            "personalization.explorer_folder_size_tip",
+            "personalization.explorer_nav_expand_to_current",
+            "personalization.explorer_hide_protected_os",
             "accessibility.underline_shortcuts",
             "time.auto_dst",
+            "devices.touchpad_tap",
+            "devices.touchpad_reverse_scrolling",
         ] {
             let plan = plan_history_restore(
                 id,
@@ -1470,6 +1476,17 @@ mod tests {
             &SettingValue::String("UTC".into()),
         );
         assert_eq!(plan, HistoryRestore::PreviousValue);
+        for id in [
+            "system.power_screen_timeout_battery",
+            "system.power_sleep_timeout_battery",
+        ] {
+            let plan = plan_history_restore(
+                id,
+                &SettingValue::String("5".into()),
+                &SettingValue::String("10".into()),
+            );
+            assert_eq!(plan, HistoryRestore::PreviousValue, "{id}");
+        }
 
     }
 

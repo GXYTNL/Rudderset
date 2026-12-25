@@ -314,10 +314,94 @@ impl WindowsNativeProvider {
         Ok(())
     }
 
+    fn show_drive_letters() -> bool {
+        // ShowDriveLettersFirst: 0/1 = show (after/before name), 2 = never
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer",
+            "ShowDriveLettersFirst",
+            0,
+        ) != 2
+    }
+
+    fn set_show_drive_letters(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\Explorer";
+        let want = if on { 0u32 } else { 2u32 };
+        Self::write_hkcu_dword(path, "ShowDriveLettersFirst", want)?;
+        let got = Self::show_drive_letters();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "ShowDriveLettersFirst 回读不匹配：want_show={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn hide_protected_os_files() -> bool {
+        // Folder Options checkbox "Hide protected operating system files": checked => ShowSuperHidden=0
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+            "ShowSuperHidden",
+            0,
+        ) == 0
+    }
+
+    fn set_hide_protected_os_files(hide: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+        let want = if hide { 0u32 } else { 1u32 };
+        Self::write_hkcu_dword(path, "ShowSuperHidden", want)?;
+        let got = Self::hide_protected_os_files();
+        if got != hide {
+            return Err(DomainError::ProviderError(format!(
+                "ShowSuperHidden 回读不匹配：want_hide={hide} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn precision_touchpad_bool(name: &str, default: u32) -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad",
+            name,
+            default,
+        ) != 0
+    }
+
+    fn set_precision_touchpad_bool(name: &str, on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad";
+        Self::write_hkcu_dword(path, name, if on { 1 } else { 0 })?;
+        let got = Self::read_hkcu_dword(path, name, if on { 0 } else { 1 });
+        if (got != 0) != on {
+            return Err(DomainError::ProviderError(format!(
+                "PrecisionTouchPad {name} 回读不匹配：want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
     const TZ_INFO: &'static str = r"SYSTEM\CurrentControlSet\Control\TimeZoneInformation";
 
     fn time_zone_key_name() -> String {
         Self::read_hklm_string(Self::TZ_INFO, "TimeZoneKeyName", "")
+    }
+
+    fn time_zone_installed(id: &str) -> bool {
+        #[cfg(windows)]
+        {
+            use winreg::enums::*;
+            use winreg::RegKey;
+            let path = format!(
+                r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Time Zones\{id}"
+            );
+            RegKey::predef(HKEY_LOCAL_MACHINE)
+                .open_subkey(path)
+                .is_ok()
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = id;
+            // Dev hosts cannot enumerate Windows TZ hive; allow validation to proceed to tzutil.
+            true
+        }
     }
 
     fn auto_dst_enabled() -> bool {
@@ -353,6 +437,11 @@ impl WindowsNativeProvider {
         }
         // Strip accidental _dstoff; DST is controlled by time.auto_dst.
         let base = id.strip_suffix("_dstoff").unwrap_or(id);
+        if !Self::time_zone_installed(base) {
+            return Err(DomainError::ValidationFailed(format!(
+                "未找到已安装时区键名：{base}（请从列表选择或对照 tzutil /l）"
+            )));
+        }
         let keep_dst = Self::auto_dst_enabled();
         let arg = if keep_dst {
             base.to_string()
@@ -382,16 +471,13 @@ impl WindowsNativeProvider {
             format!("{zone}_dstoff")
         };
         Self::tzutil_set(&arg)?;
-        // Some zones without DST may leave the flag unchanged via tzutil; write HKLM for preference + readback.
-        let disabled = if on { 0u32 } else { 1u32 };
-        let current = Self::read_hklm_dword(Self::TZ_INFO, "DynamicDaylightTimeDisabled", 0);
-        if current != disabled {
-            Self::write_hklm_dword(Self::TZ_INFO, "DynamicDaylightTimeDisabled", disabled)?;
-        }
+        // Honesty: success depends on tzutil actually changing DST behavior as reflected by
+        // DynamicDaylightTimeDisabled. Do not write HKLM as a fallback that can report success
+        // when tzutil did not change daylight-saving behavior (e.g. zones without DST).
         let got = Self::auto_dst_enabled();
         if got != on {
             return Err(DomainError::ProviderError(format!(
-                "DynamicDaylightTimeDisabled 回读不匹配：want_auto={on} got={got}"
+                "tzutil 后 DynamicDaylightTimeDisabled 回读不匹配：want_auto={on} got={got}（未写 HKLM 伪造成功；无夏令时的时区可能无法切换）"
             )));
         }
         Ok(())
@@ -1296,6 +1382,8 @@ impl SystemProvider for WindowsNativeProvider {
                 "LeaveOnWithMouse",
                 1,
             ) != 0),
+            "devices.touchpad_tap" => SettingValue::Bool(Self::precision_touchpad_bool("TapsEnabled", 1)),
+            "devices.touchpad_reverse_scrolling" => SettingValue::Bool(Self::precision_touchpad_bool("ReverseScrollingDirection", 0)),
             "devices.usb_uri" => SettingValue::Bool(Self::read_hklm_dword(
                 r"SYSTEM\CurrentControlSet\Services\USB",
                 "DisableSelectiveSuspend",
@@ -1598,6 +1686,15 @@ impl SystemProvider for WindowsNativeProvider {
                     .unwrap_or("10");
                 SettingValue::String(mins.to_string())
             }
+            "system.power_screen_timeout_battery" => {
+                let s = crate::windows_managed_ops::power_timeout_summary_dc("monitor");
+                let mins = s
+                    .split("dc_minutes=")
+                    .nth(1)
+                    .and_then(|x| x.split_whitespace().next())
+                    .unwrap_or("5");
+                SettingValue::String(mins.to_string())
+            }
             "system.power_sleep_timeout" => {
                 let s = crate::windows_managed_ops::power_timeout_summary("sleep");
                 let mins = s
@@ -1605,6 +1702,15 @@ impl SystemProvider for WindowsNativeProvider {
                     .nth(1)
                     .and_then(|x| x.split_whitespace().next())
                     .unwrap_or("30");
+                SettingValue::String(mins.to_string())
+            }
+            "system.power_sleep_timeout_battery" => {
+                let s = crate::windows_managed_ops::power_timeout_summary_dc("sleep");
+                let mins = s
+                    .split("dc_minutes=")
+                    .nth(1)
+                    .and_then(|x| x.split_whitespace().next())
+                    .unwrap_or("15");
                 SettingValue::String(mins.to_string())
             }
             "system.power_lid_action" => {
@@ -1762,6 +1868,10 @@ impl SystemProvider for WindowsNativeProvider {
             "personalization.explorer_hide_empty_drives" => SettingValue::Bool(Self::explorer_adv_bool("HideDrivesWithNoMedia", 1)),
             "personalization.explorer_sharing_wizard" => SettingValue::Bool(Self::explorer_adv_bool("SharingWizardOn", 1)),
             "personalization.explorer_sync_provider_notifications" => SettingValue::Bool(Self::explorer_adv_bool("ShowSyncProviderNotifications", 1)),
+            "personalization.explorer_show_drive_letters" => SettingValue::Bool(Self::show_drive_letters()),
+            "personalization.explorer_folder_size_tip" => SettingValue::Bool(Self::explorer_adv_bool("FolderContentsInfoTip", 1)),
+            "personalization.explorer_nav_expand_to_current" => SettingValue::Bool(Self::explorer_adv_bool("NavPaneExpandToCurrentFolder", 0)),
+            "personalization.explorer_hide_protected_os" => SettingValue::Bool(Self::hide_protected_os_files()),
             "personalization.start_show_most_used" => SettingValue::Bool(Self::read_hkcu_dword(
                 EXPLORER_ADV,
                 "Start_TrackProgs",
@@ -2774,6 +2884,18 @@ impl SystemProvider for WindowsNativeProvider {
             ("personalization.explorer_sync_provider_notifications", SettingValue::Bool(on)) => {
                 Self::set_explorer_adv_bool("ShowSyncProviderNotifications", *on)?;
             }
+            ("personalization.explorer_show_drive_letters", SettingValue::Bool(on)) => {
+                Self::set_show_drive_letters(*on)?;
+            }
+            ("personalization.explorer_folder_size_tip", SettingValue::Bool(on)) => {
+                Self::set_explorer_adv_bool("FolderContentsInfoTip", *on)?;
+            }
+            ("personalization.explorer_nav_expand_to_current", SettingValue::Bool(on)) => {
+                Self::set_explorer_adv_bool("NavPaneExpandToCurrentFolder", *on)?;
+            }
+            ("personalization.explorer_hide_protected_os", SettingValue::Bool(on)) => {
+                Self::set_hide_protected_os_files(*on)?;
+            }
             ("personalization.start_show_most_used", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(EXPLORER_ADV, "Start_TrackProgs", if *on { 1 } else { 0 })?;
             }
@@ -2934,6 +3056,12 @@ impl SystemProvider for WindowsNativeProvider {
                     "LeaveOnWithMouse",
                     if *on { 1 } else { 0 },
                 )?;
+            }
+            ("devices.touchpad_tap", SettingValue::Bool(on)) => {
+                Self::set_precision_touchpad_bool("TapsEnabled", *on)?;
+            }
+            ("devices.touchpad_reverse_scrolling", SettingValue::Bool(on)) => {
+                Self::set_precision_touchpad_bool("ReverseScrollingDirection", *on)?;
             }
             ("devices.usb_uri", SettingValue::Bool(on)) => {
                 Self::write_hklm_dword(
@@ -3449,8 +3577,14 @@ impl SystemProvider for WindowsNativeProvider {
             ("system.power_screen_timeout", SettingValue::String(mins)) => {
                 let _ = crate::windows_managed_ops::power_timeout_apply("monitor", mins)?;
             }
+            ("system.power_screen_timeout_battery", SettingValue::String(mins)) => {
+                let _ = crate::windows_managed_ops::power_timeout_apply_dc("monitor", mins)?;
+            }
             ("system.power_sleep_timeout", SettingValue::String(mins)) => {
                 let _ = crate::windows_managed_ops::power_timeout_apply("sleep", mins)?;
+            }
+            ("system.power_sleep_timeout_battery", SettingValue::String(mins)) => {
+                let _ = crate::windows_managed_ops::power_timeout_apply_dc("sleep", mins)?;
             }
             ("system.power_lid_action", SettingValue::String(action)) => {
                 let _ = crate::windows_managed_ops::lid_action_apply(action)?;

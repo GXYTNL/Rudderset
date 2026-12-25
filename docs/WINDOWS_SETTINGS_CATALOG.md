@@ -12,7 +12,7 @@
 - **UNSUPPORTED**：当前 OS/版本不适用。
 - **PLANNED**：已纳入目录与正确分类位置，原生实现尚未完成。
 
-## 当前计数（以代码目录为准；本轮约 **275**）
+## 当前计数（以代码目录为准；本轮约 **283**）
 
 运行 `SettingsCatalog::category_summaries()` 或查看最新 CHANGELOG。本轮在既有目录上新增：
 
@@ -28,6 +28,8 @@
 - `system.rotation_lock`（Native，Admin）：旋转锁定
 - `accounts.signin_info_restart`（Native，Admin）：更新/重启后登录信息自动完成（机器策略）
 - `system.about_info` 只读探测改为真实规格摘要
+
+本轮新增 Native：电池屏熄/睡眠超时、Explorer 驱动器号/文件夹大小提示/导航展开/隐藏受保护 OS 文件、触摸板轻击与反向滚动；时区改为下拉；auto_dst 去掉 HKLM 回退。
 
 本轮新增 Native：Explorer 文件夹选项 10 项（ShowRecent/ShowFrequent/ShowCloudFilesInQuickAccess/SeparateProcess/PersistBrowsers/IconsOnly/ShowTypeOverlay/HideDrivesWithNoMedia/SharingWizardOn/ShowSyncProviderNotifications）、accessibility.underline_shortcuts、time.time_zone、time.auto_dst。
 

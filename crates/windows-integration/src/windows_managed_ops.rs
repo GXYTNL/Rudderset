@@ -3452,6 +3452,89 @@ fn parse_powercfg_ac_minutes(output: &str) -> Option<u32> {
     None
 }
 
+
+fn parse_powercfg_dc_minutes(output: &str) -> Option<u32> {
+    let mut saw_dc = false;
+    for line in output.lines() {
+        let l = line.trim();
+        let lower = l.to_ascii_lowercase();
+        if lower.contains("current dc power setting index")
+            || lower.contains("当前直流电源设置索引")
+        {
+            saw_dc = true;
+            continue;
+        }
+        if saw_dc {
+            if let Some(idx) = lower.find("0x") {
+                let hex = &lower[idx + 2..];
+                let hex = hex
+                    .chars()
+                    .take_while(|c| c.is_ascii_hexdigit())
+                    .collect::<String>();
+                if let Ok(v) = u32::from_str_radix(&hex, 16) {
+                    return Some(v / 60);
+                }
+            }
+            if lower.contains("current ac") || lower.contains("电源设置索引") && !lower.contains("dc")
+            {
+                break;
+            }
+        }
+    }
+    None
+}
+
+pub fn power_timeout_summary_dc(kind: &str) -> String {
+    let (subgroup, setting) = match kind {
+        "monitor" | "screen" => ("SUB_VIDEO", "VIDEOIDLE"),
+        "sleep" | "standby" => ("SUB_SLEEP", "STANDBYIDLE"),
+        _ => return format!("power_timeout_dc: unknown_kind={kind}"),
+    };
+    match std::process::Command::new("powercfg")
+        .args(["/query", "SCHEME_CURRENT", subgroup, setting])
+        .output()
+    {
+        Ok(o) => {
+            let text = String::from_utf8_lossy(&o.stdout);
+            let mins = parse_powercfg_dc_minutes(&text).unwrap_or(u32::MAX);
+            if mins == u32::MAX {
+                format!("power_timeout: kind={kind} dc_minutes=(unparsed)")
+            } else {
+                format!("power_timeout: kind={kind} dc_minutes={mins}")
+            }
+        }
+        Err(e) => format!("power_timeout: kind={kind} dc unavailable ({e})"),
+    }
+}
+
+pub fn power_timeout_apply_dc(kind: &str, minutes: &str) -> Result<String, DomainError> {
+    let mins: u32 = minutes.trim().parse().map_err(|_| {
+        DomainError::ValidationFailed(format!("超时分钟数无效: '{minutes}'"))
+    })?;
+    let change_key = match kind {
+        "monitor" | "screen" => "monitor-timeout-dc",
+        "sleep" | "standby" => "standby-timeout-dc",
+        _ => {
+            return Err(DomainError::ValidationFailed(format!(
+                "未知超时类型 '{kind}'"
+            )));
+        }
+    };
+    let status = std::process::Command::new("powercfg")
+        .args(["/change", change_key, &mins.to_string()])
+        .output()
+        .map_err(|e| DomainError::ProviderError(format!("启动 powercfg 失败: {e}")))?;
+    if !status.status.success() {
+        let err = String::from_utf8_lossy(&status.stderr).trim().to_string();
+        return Err(DomainError::ProviderError(format!(
+            "powercfg /change {change_key} 失败: {err}"
+        )));
+    }
+    Ok(format!(
+        "ok; set {change_key}={mins}; {}",
+        power_timeout_summary_dc(kind)
+    ))
+}
 pub fn power_timeout_summary(kind: &str) -> String {
     let (subgroup, setting) = match kind {
         "monitor" | "screen" => ("SUB_VIDEO", "VIDEOIDLE"),
@@ -4038,7 +4121,7 @@ if ((Test-Path -LiteralPath $full) -and ($full -like (Join-Path $fontsDir '*')))
 
 #[cfg(test)]
 mod power_helper_tests {
-    use super::{lid_action_code, lid_action_name, power_scheme_alias, power_scheme_from_output, parse_powercfg_ac_minutes};
+    use super::{lid_action_code, lid_action_name, power_scheme_alias, power_scheme_from_output, parse_powercfg_ac_minutes, parse_powercfg_dc_minutes};
 
     #[test]
     fn scheme_aliases_roundtrip() {
@@ -4081,5 +4164,7 @@ Power Setting GUID: ... (Turn off display after)
 "#;
         // 0x258 = 600 seconds = 10 minutes
         assert_eq!(parse_powercfg_ac_minutes(sample), Some(10));
+        // 0x12c = 300 seconds = 5 minutes
+        assert_eq!(parse_powercfg_dc_minutes(sample), Some(5));
     }
 }
