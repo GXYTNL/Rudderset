@@ -14,3 +14,9 @@ serde_json = "1"
 new-settings-domain = { path = "../crates/domain" }
 new-settings-search-engine = { path = "../crates/search-engine" }
 new-settings-app-core = { path = "../crates/app-core" }
+
+[features]
+# Enables the embedded frontend (frontendDist) via the Tauri custom protocol.
+# Without it Tauri treats the build as development and loads build.devUrl (http://localhost:1420).
+# Release builds for distribution MUST be built with `--features custom-protocol`.
+custom-protocol = ["tauri/custom-protocol"]
