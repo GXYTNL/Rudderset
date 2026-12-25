@@ -56,7 +56,7 @@ pub trait SystemProvider: Send + Sync {
 }
 
 pub fn create_default_provider(
-    data_dir: &Path,
+    #[cfg_attr(windows, allow(unused_variables))] data_dir: &Path,
     catalog: &SettingsCatalog,
 ) -> Result<Box<dyn SystemProvider>, DomainError> {
     #[cfg(windows)]

@@ -2104,6 +2104,115 @@ impl WindowsNativeProvider {
         Ok(())
     }
 
+    fn proxy_pac_url() -> String {
+        Self::read_hkcu_string(
+            r"Software\Microsoft\Windows\CurrentVersion\Internet Settings",
+            "AutoConfigURL",
+            "",
+        )
+    }
+
+    fn set_proxy_pac_url(url: &str) -> Result<(), DomainError> {
+        let trimmed = url.trim();
+        let path = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+        if trimmed.is_empty() {
+            let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+            if let Ok(key) = hkcu.open_subkey_with_flags(path, KEY_WRITE) {
+                let _ = key.delete_value("AutoConfigURL");
+            }
+        } else {
+            if !trimmed.starts_with("http://")
+                && !trimmed.starts_with("https://")
+                && !trimmed.starts_with("file://")
+            {
+                return Err(DomainError::ValidationFailed(
+                    "PAC 脚本地址需以 http://、https:// 或 file:// 开头（留空表示清除）".into(),
+                ));
+            }
+            Self::write_hkcu_string(path, "AutoConfigURL", trimmed)?;
+        }
+        let got = Self::proxy_pac_url();
+        if got != trimmed {
+            return Err(DomainError::ProviderError(format!(
+                "AutoConfigURL mismatch: want={trimmed} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn explorer_show_status_bar() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+            "ShowStatusBar",
+            1,
+        ) != 0
+    }
+
+    fn set_explorer_show_status_bar(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+        Self::write_hkcu_dword(path, "ShowStatusBar", if on { 1 } else { 0 })?;
+        let got = Self::explorer_show_status_bar();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "ShowStatusBar mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn explorer_auto_type_behavior() -> String {
+        // TypeAhead: 0 = select typed item (default), 1 = type into search box.
+        match Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+            "TypeAhead",
+            0,
+        ) {
+            1 => "search".to_string(),
+            _ => "select".to_string(),
+        }
+    }
+
+    fn set_explorer_auto_type_behavior(mode: &str) -> Result<(), DomainError> {
+        let v = match mode {
+            "select" => 0u32,
+            "search" => 1u32,
+            _ => {
+                return Err(DomainError::ValidationFailed(format!(
+                    "explorer_auto_type_behavior must be select or search, got {mode}"
+                )));
+            }
+        };
+        let path = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+        Self::write_hkcu_dword(path, "TypeAhead", v)?;
+        let got = Self::explorer_auto_type_behavior();
+        if got != mode {
+            return Err(DomainError::ProviderError(format!(
+                "TypeAhead mismatch: want={mode} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn remote_desktop_nla() -> bool {
+        Self::read_hklm_dword(
+            r"SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp",
+            "UserAuthentication",
+            1,
+        ) != 0
+    }
+
+    fn set_remote_desktop_nla(on: bool) -> Result<(), DomainError> {
+        let path = r"SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp";
+        Self::write_hklm_dword(path, "UserAuthentication", if on { 1 } else { 0 })?;
+        let got = Self::remote_desktop_nla();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "RDP-Tcp UserAuthentication mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
     fn live_captions_profanity_filter() -> bool {
         Self::read_hkcu_dword(r"Software\Microsoft\LiveCaptions\UI", "ProfanityFilterOn", 0) != 0
     }
@@ -2707,6 +2816,7 @@ impl WindowsNativeProvider {
         !v.eq_ignore_ascii_case("Deny")
     }
 
+    #[allow(dead_code)]
     fn list_local_users_summary() -> String {
         let output = std::process::Command::new("net")
             .arg("user")
@@ -2814,6 +2924,7 @@ impl WindowsNativeProvider {
     }
 
 
+    #[allow(dead_code)]
     fn list_printers_summary() -> String {
         unsafe {
             let mut needed: u32 = 0;
@@ -3630,6 +3741,26 @@ impl SystemProvider for WindowsNativeProvider {
                 SettingValue::Bool(crate::windows_accessibility::mouse_keys_numlock_mode_on())
             }
             "personalization.desktop_show_icons" => SettingValue::Bool(Self::desktop_show_icons()),
+            "network.proxy_pac_url" => SettingValue::String(Self::proxy_pac_url()),
+            "personalization.explorer_show_status_bar" => {
+                SettingValue::Bool(Self::explorer_show_status_bar())
+            }
+            "personalization.explorer_auto_type_behavior" => {
+                SettingValue::String(Self::explorer_auto_type_behavior())
+            }
+            "accessibility.high_contrast_hotkey" => {
+                SettingValue::Bool(crate::windows_accessibility::high_contrast_hotkey_on())
+            }
+            "accessibility.mouse_keys_hotkey" => {
+                SettingValue::Bool(crate::windows_accessibility::mouse_keys_hotkey_on())
+            }
+            "accessibility.sticky_keys_indicator" => {
+                SettingValue::Bool(crate::windows_accessibility::sticky_keys_indicator_on())
+            }
+            "accessibility.mouse_keys_indicator" => {
+                SettingValue::Bool(crate::windows_accessibility::mouse_keys_indicator_on())
+            }
+            "system.remote_desktop_nla" => SettingValue::Bool(Self::remote_desktop_nla()),
             "accessibility.captions" => SettingValue::Bool(Self::read_hkcu_dword(
                 r"Software\Microsoft\Windows\CurrentVersion\Accessibility",
                 "CaptionsOn",
@@ -5795,6 +5926,30 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("personalization.desktop_show_icons", SettingValue::Bool(on)) => {
                 Self::set_desktop_show_icons(*on)?;
+            }
+            ("network.proxy_pac_url", SettingValue::String(url)) => {
+                Self::set_proxy_pac_url(url)?;
+            }
+            ("personalization.explorer_show_status_bar", SettingValue::Bool(on)) => {
+                Self::set_explorer_show_status_bar(*on)?;
+            }
+            ("personalization.explorer_auto_type_behavior", SettingValue::String(mode)) => {
+                Self::set_explorer_auto_type_behavior(mode)?;
+            }
+            ("accessibility.high_contrast_hotkey", SettingValue::Bool(on)) => {
+                crate::windows_accessibility::set_high_contrast_hotkey(*on)?;
+            }
+            ("accessibility.mouse_keys_hotkey", SettingValue::Bool(on)) => {
+                crate::windows_accessibility::set_mouse_keys_hotkey(*on)?;
+            }
+            ("accessibility.sticky_keys_indicator", SettingValue::Bool(on)) => {
+                crate::windows_accessibility::set_sticky_keys_indicator(*on)?;
+            }
+            ("accessibility.mouse_keys_indicator", SettingValue::Bool(on)) => {
+                crate::windows_accessibility::set_mouse_keys_indicator(*on)?;
+            }
+            ("system.remote_desktop_nla", SettingValue::Bool(on)) => {
+                Self::set_remote_desktop_nla(*on)?;
             }
             ("accessibility.captions", SettingValue::Bool(on)) => {
                 let path = r"Software\Microsoft\Windows\CurrentVersion\Accessibility";

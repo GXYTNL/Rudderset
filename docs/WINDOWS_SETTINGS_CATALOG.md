@@ -14,8 +14,8 @@
 
 ## 当前计数（与 `crates/settings-catalog/src/lib.rs` 同步）
 
-- 目录总数：**392**
-  - **Native**：**304**
+- 目录总数：**400**
+  - **Native**：**312**
   - **Managed**：**64**
   - **ReadOnly**：**19**
   - **Uri**：**3**
@@ -26,6 +26,7 @@
 
 ## 近期重点升级摘要
 
+- **代理 PAC / 资源管理器 / 无障碍快捷键与托盘图标 / RDP NLA**：代理自动配置脚本地址（`AutoConfigURL`）、资源管理器状态栏（`ShowStatusBar`）与列表键入行为（`TypeAhead`）、高对比度快捷键（`HCF_HOTKEYACTIVE`）、鼠标键快捷键与托盘图标（`MKF_HOTKEYACTIVE`/`MKF_INDICATOR`）、粘滞键托盘图标（`SKF_INDICATOR`）、远程桌面 NLA（`RDP-Tcp\UserAuthentication`）。
 - **电源按钮 / 区域长格式 / 粘滞键与鼠标键 / 桌面图标**：电源按钮与睡眠按钮动作（AC/DC `powercfg SUB_BUTTONS PBUTTONACTION/SBUTTONACTION`）、长时间/长日期格式（`sTimeFormat`/`sLongDate`）、粘滞键双击锁定与两键关闭（`SKF_TRISTATE`/`SKF_TWOKEYSOFF`）、鼠标键 Ctrl/Shift 变速与 NumLock 模式（`MKF_MODIFIERS`/`MKF_REPLACENUMBERS`）、显示桌面图标（`HideIcons`）。
 - **桌面端 UX**：紧凑桌面密度模式（`.density-compact` 持久化）、常规分类并排对照双栏视图、操作历史状态筛选与恢复清晰度、`useMemo` 分类分组优化。
 - **Windows 更新**：持续创新抢先获取（`IsContinuousInnovationOptedIn`）、按流量计费网络下载更新（`AllowAutoWindowsUpdateDownloadOverMeteredNetwork`）、重启通知（`RestartNotificationsAllowed2`）、`IsExpedited`。

@@ -13,6 +13,8 @@ const SPI_GETMOUSEKEYS: u32 = 0x0036;
 const SPI_SETMOUSEKEYS: u32 = 0x0037;
 const SPI_GETSTICKYKEYS: u32 = 0x003A;
 const SPI_SETSTICKYKEYS: u32 = 0x003B;
+const SPI_GETHIGHCONTRAST: u32 = 0x0042;
+const SPI_SETHIGHCONTRAST: u32 = 0x0043;
 const SPIF_UPDATEINIFILE: u32 = 0x01;
 const SPIF_SENDCHANGE: u32 = 0x02;
 const FLAG_ON: u32 = 0x0000_0001;
@@ -316,12 +318,23 @@ pub fn set_mouse_keys(on: bool) -> Result<(), DomainError> {
 const FKF_HOTKEYACTIVE: u32 = 0x0000_0004;
 const FKF_CLICKON: u32 = 0x0000_0040;
 const SKF_HOTKEYACTIVE: u32 = 0x0000_0004;
+const SKF_INDICATOR: u32 = 0x0000_0020;
 const SKF_AUDIBLEFEEDBACK: u32 = 0x0000_0040;
 const SKF_TRISTATE: u32 = 0x0000_0080;
 const SKF_TWOKEYSOFF: u32 = 0x0000_0100;
 const TKF_HOTKEYACTIVE: u32 = 0x0000_0004;
+const MKF_HOTKEYACTIVE: u32 = 0x0000_0004;
+const MKF_INDICATOR: u32 = 0x0000_0020;
 const MKF_MODIFIERS: u32 = 0x0000_0040;
 const MKF_REPLACENUMBERS: u32 = 0x0000_0080;
+const HCF_HOTKEYACTIVE: u32 = 0x0000_0004;
+
+#[repr(C)]
+struct HighContrastW {
+    cb_size: u32,
+    dw_flags: u32,
+    lpsz_default_scheme: *mut u16,
+}
 
 fn get_filter_keys() -> Result<FilterKeys, DomainError> {
     let mut fk = FilterKeys {
@@ -831,6 +844,117 @@ pub fn set_mouse_keys_numlock_mode(on: bool) -> Result<(), DomainError> {
     if mouse_keys_numlock_mode_on() != on {
         return Err(DomainError::ProviderError(
             "鼠标键仅 NumLock 开启时使用写入后回读不一致".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub fn high_contrast_hotkey_on() -> bool {
+    let mut hc = HighContrastW {
+        cb_size: mem::size_of::<HighContrastW>() as u32,
+        dw_flags: 0,
+        lpsz_default_scheme: std::ptr::null_mut(),
+    };
+    let ok = unsafe {
+        SystemParametersInfoW(
+            SPI_GETHIGHCONTRAST,
+            hc.cb_size,
+            &mut hc as *mut _ as *mut _,
+            0,
+        )
+    };
+    if ok == 0 {
+        return false;
+    }
+    flag_on(hc.dw_flags, HCF_HOTKEYACTIVE)
+}
+
+pub fn set_high_contrast_hotkey(on: bool) -> Result<(), DomainError> {
+    let mut hc = HighContrastW {
+        cb_size: mem::size_of::<HighContrastW>() as u32,
+        dw_flags: 0,
+        lpsz_default_scheme: std::ptr::null_mut(),
+    };
+    let ok_get = unsafe {
+        SystemParametersInfoW(
+            SPI_GETHIGHCONTRAST,
+            hc.cb_size,
+            &mut hc as *mut _ as *mut _,
+            0,
+        )
+    };
+    if ok_get == 0 {
+        return Err(spi_err("SPI_GETHIGHCONTRAST"));
+    }
+    hc.dw_flags = set_flag(hc.dw_flags, HCF_HOTKEYACTIVE, on);
+    let ok_set = unsafe {
+        SystemParametersInfoW(
+            SPI_SETHIGHCONTRAST,
+            hc.cb_size,
+            &mut hc as *mut _ as *mut _,
+            SPIF_UPDATEINIFILE | SPIF_SENDCHANGE,
+        )
+    };
+    if ok_set == 0 {
+        return Err(spi_err("SPI_SETHIGHCONTRAST"));
+    }
+    if high_contrast_hotkey_on() != on {
+        return Err(DomainError::ProviderError(
+            "高对比度快捷键写入后回读不一致".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub fn mouse_keys_hotkey_on() -> bool {
+    get_mouse_keys()
+        .map(|mk| flag_on(mk.dw_flags, MKF_HOTKEYACTIVE))
+        .unwrap_or(false)
+}
+
+pub fn set_mouse_keys_hotkey(on: bool) -> Result<(), DomainError> {
+    let mut mk = get_mouse_keys()?;
+    mk.dw_flags = set_flag(mk.dw_flags, MKF_HOTKEYACTIVE, on);
+    set_mouse_keys_struct(&mk)?;
+    if mouse_keys_hotkey_on() != on {
+        return Err(DomainError::ProviderError(
+            "鼠标键快捷键写入后回读不一致".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub fn sticky_keys_indicator_on() -> bool {
+    get_sticky_keys()
+        .map(|sk| flag_on(sk.dw_flags, SKF_INDICATOR))
+        .unwrap_or(false)
+}
+
+pub fn set_sticky_keys_indicator(on: bool) -> Result<(), DomainError> {
+    let mut sk = get_sticky_keys()?;
+    sk.dw_flags = set_flag(sk.dw_flags, SKF_INDICATOR, on);
+    set_sticky_keys_struct(&sk)?;
+    if sticky_keys_indicator_on() != on {
+        return Err(DomainError::ProviderError(
+            "粘滞键任务栏图标写入后回读不一致".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub fn mouse_keys_indicator_on() -> bool {
+    get_mouse_keys()
+        .map(|mk| flag_on(mk.dw_flags, MKF_INDICATOR))
+        .unwrap_or(false)
+}
+
+pub fn set_mouse_keys_indicator(on: bool) -> Result<(), DomainError> {
+    let mut mk = get_mouse_keys()?;
+    mk.dw_flags = set_flag(mk.dw_flags, MKF_INDICATOR, on);
+    set_mouse_keys_struct(&mk)?;
+    if mouse_keys_indicator_on() != on {
+        return Err(DomainError::ProviderError(
+            "鼠标键任务栏图标写入后回读不一致".into(),
         ));
     }
     Ok(())

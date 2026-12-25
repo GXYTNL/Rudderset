@@ -222,6 +222,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
     push_catalog_chunk_14(&mut items);
     push_catalog_chunk_15(&mut items);
     push_catalog_chunk_16(&mut items);
+    push_catalog_chunk_17(&mut items);
     items
 }
 
@@ -7888,6 +7889,168 @@ fn push_catalog_chunk_16(items: &mut Vec<SettingItem>) {
     ]);
 }
 
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_17(items: &mut Vec<SettingItem>) {
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
+    use RiskLevel::*;
+    use SettingCategory::*;
+    items.extend([
+        ItemBuilder::new(
+            "network.proxy_pac_url",
+            "代理自动配置脚本地址（PAC）",
+            "Proxy auto-configuration script URL (PAC)",
+            "设置或清空 Internet Settings\\AutoConfigURL（留空表示删除脚本地址）",
+            NetworkAndInternet, "代理", "Proxy",
+        )
+        .pinyin("daili zidong peizhi jiaoben pac", "dlpac")
+        .aliases(&["PAC 脚本", "AutoConfigURL", "自动配置脚本", "proxy script"])
+        .tags(&["network", "proxy"])
+        .uri("ms-settings:network-proxy")
+        .status(Native).risk(Medium).perm(User).recoverable(true)
+        .control(SettingControl::Text { placeholder: "http://127.0.0.1:7890/pac（留空清除）".into() }, SettingValue::String(String::new()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings\AutoConfigURL")
+        .note("Native：写入或删除 AutoConfigURL 并回读校验。")
+        .source_hint(r"Internet Settings\AutoConfigURL")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_show_status_bar",
+            "资源管理器显示状态栏",
+            "Show status bar in File Explorer",
+            "在文件资源管理器底部显示项目数与选中大小状态栏（Explorer\\Advanced\\ShowStatusBar）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("ziyuan guanliqi xianshi zhuangtailan", "zyztl")
+        .aliases(&["状态栏", "ShowStatusBar", "explorer status bar"])
+        .tags(&["personalization", "explorer"])
+        .uri("ms-settings:personalization")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\ShowStatusBar")
+        .note("Native：写入 ShowStatusBar（0/1）并回读。")
+        .source_hint(r"Explorer\Advanced\ShowStatusBar")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_auto_type_behavior",
+            "在资源管理器列表视图键入时的操作",
+            "When typing into list view in File Explorer",
+            "决定在文件夹内直接打字时是定位选中项还是输入搜索框（Explorer\\Advanced\\TypeAhead）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("ziyuan guanliqi jianru caozuo sousuo", "zyjr")
+        .aliases(&["列表键入", "TypeAhead", "type into search box"])
+        .tags(&["personalization", "explorer"])
+        .uri("ms-settings:personalization")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("select", "在视图中选择键入的项（默认）", "Select the typed item in the view"),
+                    opt("search", "自动键入到搜索框中", "Automatically type into the Search Box"),
+                ],
+            },
+            SettingValue::String("select".into()),
+        )
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TypeAhead")
+        .note("Native：写入 TypeAhead（0=选中项 / 1=键入搜索框）并回读。")
+        .source_hint(r"Explorer\Advanced\TypeAhead")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.high_contrast_hotkey",
+            "高对比度键盘快捷方式（左 Alt+左 Shift+PrtScn）",
+            "Keyboard shortcut for Contrast themes",
+            "允许使用左 Alt + 左 Shift + Print Screen 切换对比度主题（SPI_SETHIGHCONTRAST HCF_HOTKEYACTIVE）",
+            Accessibility, "对比度主题", "Contrast themes",
+        )
+        .pinyin("gaoduibidu kuaijie jianpan", "gdbdkj")
+        .aliases(&["对比度快捷键", "HCF_HOTKEYACTIVE", "high contrast shortcut"])
+        .tags(&["accessibility", "vision"])
+        .uri("ms-settings:easeofaccess-highcontrast")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint("SystemParametersInfoW(SPI_GET/SETHIGHCONTRAST HCF_HOTKEYACTIVE 0x4)")
+        .note("Native：通过 SPI_SETHIGHCONTRAST 读写 HCF_HOTKEYACTIVE 位并回读。")
+        .source_hint("SPI HIGHCONTRAST HCF_HOTKEYACTIVE")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.mouse_keys_hotkey",
+            "鼠标键键盘快捷方式（左 Alt+左 Shift+Num Lock）",
+            "Keyboard shortcut for Mouse keys",
+            "允许使用左 Alt + 左 Shift + Num Lock 开关鼠标键（SPI_SETMOUSEKEYS MKF_HOTKEYACTIVE）",
+            Accessibility, "鼠标", "Mouse",
+        )
+        .pinyin("shubiaojian kuaijie jianpan", "sbjkj")
+        .aliases(&["鼠标键快捷键", "MKF_HOTKEYACTIVE", "mouse keys shortcut"])
+        .tags(&["accessibility", "mouse"])
+        .uri("ms-settings:easeofaccess-mouse")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint("SystemParametersInfoW(SPI_GET/SETMOUSEKEYS MKF_HOTKEYACTIVE 0x4)")
+        .note("Native：通过 SPI_SETMOUSEKEYS 读写 MKF_HOTKEYACTIVE 位并回读。")
+        .source_hint("SPI MOUSEKEYS MKF_HOTKEYACTIVE")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.sticky_keys_indicator",
+            "在任务栏上显示粘滞键图标",
+            "Show the Sticky keys icon on the taskbar",
+            "启用粘滞键时在任务栏通知区域显示状态图标（SPI_SETSTICKYKEYS SKF_INDICATOR）",
+            Accessibility, "键盘", "Keyboard",
+        )
+        .pinyin("renwulan xianshi zhanzhijian tubiao", "zzjtb")
+        .aliases(&["粘滞键图标", "SKF_INDICATOR", "sticky keys icon"])
+        .tags(&["accessibility", "keyboard"])
+        .uri("ms-settings:easeofaccess-keyboard")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint("SystemParametersInfoW(SPI_GET/SETSTICKYKEYS SKF_INDICATOR 0x20)")
+        .note("Native：通过 SPI_SETSTICKYKEYS 读写 SKF_INDICATOR 位并回读。")
+        .source_hint("SPI STICKYKEYS SKF_INDICATOR")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.mouse_keys_indicator",
+            "在任务栏上显示鼠标键图标",
+            "Show the Mouse keys icon on the taskbar",
+            "启用鼠标键时在任务栏通知区域显示状态图标（SPI_SETMOUSEKEYS MKF_INDICATOR）",
+            Accessibility, "鼠标", "Mouse",
+        )
+        .pinyin("renwulan xianshi shubiaojian tubiao", "sbjtb")
+        .aliases(&["鼠标键图标", "MKF_INDICATOR", "mouse keys icon"])
+        .tags(&["accessibility", "mouse"])
+        .uri("ms-settings:easeofaccess-mouse")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint("SystemParametersInfoW(SPI_GET/SETMOUSEKEYS MKF_INDICATOR 0x20)")
+        .note("Native：通过 SPI_SETMOUSEKEYS 读写 MKF_INDICATOR 位并回读。")
+        .source_hint("SPI MOUSEKEYS MKF_INDICATOR")
+        .build(),
+
+        ItemBuilder::new(
+            "system.remote_desktop_nla",
+            "要求设备使用网络级别身份验证（NLA）进行远程桌面连接",
+            "Require devices to use Network Level Authentication to connect (RDP)",
+            "要求远程桌面连接在建立完整会话前完成 NLA 认证（RDP-Tcp\\UserAuthentication；需管理员）",
+            System, "远程桌面", "Remote Desktop",
+        )
+        .pinyin("yuancheng zhuomian wangluo jibie shenfen yanzheng nla", "rdpnla")
+        .aliases(&["NLA", "网络级别身份验证", "UserAuthentication", "RDP NLA"])
+        .tags(&["system", "remote", "security"])
+        .uri("ms-settings:remotedesktop")
+        .status(Native).risk(High).perm(Admin).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp\UserAuthentication")
+        .note("Native（Admin）：写入 RDP-Tcp\\UserAuthentication（1=要求 NLA / 0=允许非 NLA）并回读。")
+        .source_hint(r"RDP-Tcp\UserAuthentication")
+        .build(),
+    ]);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -8370,6 +8533,14 @@ mod tests {
             "accessibility.mouse_keys_ctrl_shift",
             "accessibility.mouse_keys_numlock_mode",
             "personalization.desktop_show_icons",
+            "network.proxy_pac_url",
+            "personalization.explorer_show_status_bar",
+            "personalization.explorer_auto_type_behavior",
+            "accessibility.high_contrast_hotkey",
+            "accessibility.mouse_keys_hotkey",
+            "accessibility.sticky_keys_indicator",
+            "accessibility.mouse_keys_indicator",
+            "system.remote_desktop_nla",
         ] {
 
             let item = catalog.get(id).expect(id);

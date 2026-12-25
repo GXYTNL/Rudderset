@@ -1,3 +1,12 @@
+## Unreleased — local upgrade (+8 Native settings -> Native 312 / Total 400 + Cross-Compile Hygiene, 2026-12-25 Asia/Shanghai)
+
+- **+8 Native Windows 11 settings** (catalog **400** total: **312 Native**, 64 Managed, 19 ReadOnly, 3 Uri, 1 AppPreference, 1 Unsupported; chunked in `push_catalog_chunk_17`):
+  - **Network & internet > Proxy**: `network.proxy_pac_url` (`HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings\AutoConfigURL`, empty string deletes value, non-empty writes & verifies readback).
+  - **Personalization > File Explorer**: `personalization.explorer_show_status_bar` (`ShowStatusBar`), `personalization.explorer_auto_type_behavior` (`TypeAhead`: `0`=select typed item / `1`=type into search box).
+  - **Accessibility (Win32 SPI)**: `accessibility.high_contrast_hotkey` (`SPI_GET/SETHIGHCONTRAST` `HCF_HOTKEYACTIVE`), `accessibility.mouse_keys_hotkey` (`MKF_HOTKEYACTIVE`), `accessibility.sticky_keys_indicator` (`SKF_INDICATOR`), `accessibility.mouse_keys_indicator` (`MKF_INDICATOR`).
+  - **System > Remote Desktop**: `system.remote_desktop_nla` (`HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp\UserAuthentication`, Admin).
+- **Cross-compile warning hygiene**: eliminated the remaining `x86_64-pc-windows-gnu` compiler warnings in `crates/windows-integration` (`lib.rs` `data_dir` on Windows, `list_local_users_summary` / `list_printers_summary`).
+
 ## Unreleased — local upgrade (Search/CommandPalette UX + 11 Native settings -> Native 304, 2026-12-25 Asia/Shanghai)
 
 - **Search & CommandPalette UX (suggestions #60 / #61)**:
@@ -498,70 +507,3 @@
 - Night light: CloudStore Bond state blob on/off with registry readback verify (fixtures + unit tests). Promoted Uri → Native toggle. Schedule/temperature still use system page.
 - Airplane mode: IRadioManager COM Get/SetSystemRadioState with verify (no fake registry-only success).
 - Catalog **203**: Native 122 / Managed 57 / ReadOnly 20 / Uri 3 / Unsupported 1. Remaining URI: focus assist, focus sessions, Xbox networking.
-- Artifacts rebuilt: `portable-win/Rudderset.exe`, WebView2Loader.dll, rudderset-server.exe, NSIS `Rudderset-Setup-0.1.0.exe`.
-- Tests: `cargo test --workspace --offline` green (incl. 3 night-light fixture tests); desktop vitest 10 passed.
-- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC disks.
-
-# Changelog
-
-## Unreleased — local upgrade (2026-12-25 evening, continued)
-
-- Bound previously unbound Native/Managed items with verifiable APIs: power plan / custom plan (`powercfg`), screen & sleep AC timeouts, lid close action, fast startup (`HiberbootEnabled`), master volume alias (`system.sound_output_volume` via WinMM), Windows Update active hours, Windows optional features list/enable/disable (DISM/PowerShell).
-- Airplane mode: read `SystemRadioState`; write honestly refused until Radio Management COM (no fake success).
-- Night light: demoted Native → honest URI (CloudStore blob not verifiable across builds). Catalog now **203**: Native 120 / Managed 58 / ReadOnly 20 / Uri 4 / Unsupported 1.
-- Startup apps card + local-account emphasis preference wired (redirect / NewSettings preference, not MSA wizard).
-- History UI: search filter + "仅显示可恢复". Search chips: 合盖不休眠 / 改 DNS / 永久暂停更新.
-- Takeover check: Win+I / protocol / shortcuts still HKCU `Software\NewSettings` + `rudderset://` only; `system_settings_intact=true`; never touches SystemSettings.exe.
-- Artifacts rebuilt: `portable-win/Rudderset.exe`, `WebView2Loader.dll`, `rudderset-server.exe`, NSIS `Rudderset-Setup-0.1.0.exe`.
-- Not pushed. Not run on real Windows. Remaining URI: night light, focus assist, focus sessions, Xbox networking.
-
-
-## Unreleased — local upgrade (2026-12-25 evening)
-
-- Catalog coverage: added app execution aliases (Managed list), linked devices (ReadOnly), presence sensing (Native Allow/Deny), accessibility keyboard page note (ReadOnly). Total **203** items.
-- Computer name: Managed rename via `Rename-Computer` (`rename:<name>`), reboot required, no auto-reboot; history restore renames back; active vs configured distinguished.
-- Passkeys / your info / data usage: richer local ReadOnly summaries (WebAuthn/Ngc listing, IdentityCRL/SID, session NIC counters). No cloud wizards faked.
-- Frontend panels for computer rename and app alias list; search aliases for 改电脑名 / jisuanjiming.
-- Artifacts: rebuilt `portable-win/Rudderset.exe` (+ WebView2Loader.dll); NSIS `Rudderset-Setup-0.1.0.exe` via makensis (cargo-tauri CLI not installed, so not Tauri/WiX MSI).
-- Not pushed. Not run on real Windows. Focus assist / focus sessions / Xbox networking remain URI.
-
-## Unreleased
-- Brightness honesty: `system.display_brightness_adaptive` is sensor/lighting adaptive (Native, AdaptiveBrightness\Enabled). New `system.display_brightness_content` is ReadOnly CABC/OEM probe; tests prevent labeling content-CABC as Native just because sensor adaptive was written.
-- Voice access + eye control became Managed (refresh/start local binaries when present).
-- Xbox networking stays honest URI (no local verifiable NAT API).
-- Desktop GUI artifact: `portable-win/Rudderset.exe` (Tauri 2 / rustc 1.101, windows-gnu). Simple NSIS setup also under `portable-win/`.
-
-
-- Pause updates: indefinite applies recoverable local AU NoAutoUpdate overlay; history/snapshot restore uses exact mode|until= end timestamps (suggestion #71)
-- Catalog honesty: family / email become READ_ONLY probes; content CABC is separate ReadOnly item; sensor adaptive brightness is Native; optional updates scan + reset wizard open are MANAGED; URI remainders: focus assist, focus sessions, Xbox networking
-- Bluetooth remove + pair:open; Wi-Fi import_profile for enterprise WLANProfile XML
-- Snapshot restore can derive bluetooth power commands from summary diffs
-- Frontend select matches pause mode prefix; action commands for optional updates / reset open
-
-## Unreleased — local upgrade (not pushed)
-
-- Bluetooth: in-app nearby discovery (`BluetoothFindFirstDevice` inquiry) and pairing (`BluetoothAuthenticateDevice` with optional PIN). `pair:open` remains a system-page fallback only.
-- Optional updates: list/install via Windows Update Agent COM (`Microsoft.Update.Session`); UI shows WUA results and install actions. `open` still launches the system optional-updates page as fallback.
-- Wi-Fi: enterprise WLANProfile import UI (paste XML or path) wired to existing `import_profile:` backend.
-- History: discover/pair/remove and optional-update install recorded as non-restorable with explicit reasons; power/discovery toggles remain restorable.
-- Added dial-up RAS entry listing and video-playback registry probes; enriched ethernet session counters.
-- Update history ReadOnly now uses WUA `QueryHistory` for recent installs (not a full system history UI).
-- Focus assist / focus session duration remain honest URI (CloudStore QuietHours blob not reliably R/W + verify).
-- Catalog notes updated for Bluetooth and optional updates. Recovery reset still Managed and only opens `ms-settings:recovery` (never resets the PC).
-
-## Unreleased — Rudderset upgrade
-
-- Product identity renamed to **Rudderset** (user-facing). Dual license MIT OR Apache-2.0 unchanged.
-- Expanded Windows 11 settings catalog to **128** items across all 11 native categories + advanced/integration, with honest NATIVE/MANAGED/URI/READ_ONLY/UNSUPPORTED/PLANNED labels.
-- Added suggestion-driven advanced entries (NIC advanced, device manager, disk management, sound advanced, power lid/fast startup, Windows features, BitLocker, IP printer add, etc.) placed in Win11-expected categories.
-- Added custom / indefinite Windows Update pause + resume (`update.pause_updates` / `update.pause_restore`).
-- Added dedicated **operation history** with before/after values and per-item restore via safety workflow.
-- Search results now include current value / source / restart hints; UI densified for desktop Fluent aesthetics.
-- Protocol registration display updated toward `rudderset://` (reversible; does not touch SystemSettings.exe).
-
-## [0.1.0] - 2026-12-25
-### Added
-- 完整的 9-Crate Rust Cargo Workspace（domain, settings-catalog, search-engine, config-schema, config-versioning, audit-log, windows-integration, operation-engine, app-core）。
-- Tauri 2 桌面宿主（`src-tauri/`）与本地 Rust JSON 桥接服务（`new-settings-server`）。
-- Fluent Design 2 风格 React 19 + TypeScript + Vite 前端，包含深/浅色 Mica 主题、5 种强调色、系统概览、一键替代 Win11 设置集成中心、11 大分类、高级管理、快照对比恢复、审计日志与 `Ctrl+K` 命令面板。
-- GitHub Actions 跨平台 CI（Linux 测试 + Windows 11 x64 原生编译与 NSIS/MSI 打包）。
