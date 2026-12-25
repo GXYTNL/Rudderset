@@ -222,9 +222,8 @@ mod win {
         let lm_run32 = approved_map(&hklm, "Run32");
 
         collect_run_key(&hkcu, "HKCU", RUN, 0, &cu_run, "当前用户 Run", &mut out, &mut seen);
-        collect_run_key(&hklm, "HKLM", RUN, 0, &lm_run, "本机 Run", &mut out, &mut seen);
+        collect_run_key(&hklm, "HKLM", RUN, KEY_WOW64_64KEY, &lm_run, "本机 Run", &mut out, &mut seen);
         collect_run_key(&hklm, "HKLM", RUN32, 0, &lm_run32, "本机 Run (32 位)", &mut out, &mut seen);
-        collect_run_key(&hklm, "HKLM", RUN, KEY_WOW64_32KEY, &lm_run32, "本机 Run (32 位)", &mut out, &mut seen);
         collect_run_key(&hkcu, "HKCU", RUN_ONCE, 0, &HashMap::new(), "当前用户 RunOnce（一次性）", &mut out, &mut seen);
         collect_run_key(&hklm, "HKLM", RUN_ONCE, 0, &HashMap::new(), "本机 RunOnce（一次性）", &mut out, &mut seen);
 

@@ -24,15 +24,15 @@ export const SnapshotsView: React.FC<Props> = ({
   const [desc, setDesc] = useState("");
 
   return (
-    <div>
-      <div className="metric-card" style={{ marginBottom: 18 }}>
+    <div className="page-stack">
+      <div className="metric-card">
         <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 6 }}>
           创建系统配置快照（支持 SHA-256 完整性校验与差异恢复）
         </div>
-        <p style={{ fontSize: 12.5, color: "var(--text-secondary)", marginBottom: 12 }}>
+        <p style={{ fontSize: 12.5, color: "var(--text-secondary)", marginBottom: 14, lineHeight: 1.55 }}>
           注：配置版本管理记录所有受控可恢复设置项的状态，用于快速对比与安全回滚；并非完整系统磁盘映像或 Windows System Restore 的替代品。
         </p>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <div className="toolbar-row">
           <input
             className="fluent-input"
             style={{ flex: "1 1 200px" }}
@@ -64,13 +64,13 @@ export const SnapshotsView: React.FC<Props> = ({
       </div>
 
       {activeDiff && (
-        <div className="metric-card" style={{ marginBottom: 18, borderColor: "var(--accent-border)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+        <div className="metric-card" style={{ borderColor: "var(--accent-border)" }}>
+          <div className="section-header" style={{ marginTop: 0, marginBottom: 12 }}>
             <div>
               <div style={{ fontWeight: 700, fontSize: 15 }}>
                 差异对比：{activeDiff.snapshot_name} vs 当前系统状态
               </div>
-              <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2 }}>
+              <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 3 }}>
                 共对比 {activeDiff.total_compared} 项 · 发现 {activeDiff.changed_entries.length} 项变更 · {activeDiff.unchanged_count} 项一致
               </div>
             </div>
@@ -89,28 +89,53 @@ export const SnapshotsView: React.FC<Props> = ({
               当前配置与该快照完全一致，无需恢复。
             </div>
           ) : (
-            <table className="data-table">
-              <thead>
-                <tr><th>设置项</th><th>快照记录值</th><th>当前系统值</th><th>风险</th><th>可恢复</th></tr>
-              </thead>
-              <tbody>
-                {activeDiff.changed_entries.map((entry) => (
-                  <tr key={entry.setting_id}>
-                    <td style={{ fontWeight: 600 }}>{entry.title_zh}</td>
-                    <td style={{ color: "var(--accent)", fontWeight: 600 }}>{formatSettingValue(entry.snapshot_value)}</td>
-                    <td>{formatSettingValue(entry.current_value)}</td>
-                    <td><span className={`badge risk-${entry.risk_level.toLowerCase()}`}>{entry.risk_level}</span></td>
-                    <td>{entry.recoverable ? "是" : "否"}</td>
+            <div className="table-wrap">
+              <table className="data-table">
+                <colgroup>
+                  <col style={{ width: "30%" }} />
+                  <col style={{ width: "22%" }} />
+                  <col style={{ width: "22%" }} />
+                  <col style={{ width: "14%" }} />
+                  <col style={{ width: "12%" }} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>设置项</th>
+                    <th>快照记录值</th>
+                    <th>当前系统值</th>
+                    <th className="col-badge">风险</th>
+                    <th className="col-badge">可恢复</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {activeDiff.changed_entries.map((entry) => (
+                    <tr key={entry.setting_id}>
+                      <td className="col-strong col-ellipsis" title={entry.title_zh}>{entry.title_zh}</td>
+                      <td className="col-ellipsis" style={{ color: "var(--accent)", fontWeight: 600 }} title={formatSettingValue(entry.snapshot_value)}>
+                        {formatSettingValue(entry.snapshot_value)}
+                      </td>
+                      <td className="col-ellipsis" title={formatSettingValue(entry.current_value)}>
+                        {formatSettingValue(entry.current_value)}
+                      </td>
+                      <td className="col-badge">
+                        <span className={`badge risk-${entry.risk_level.toLowerCase()}`}>{entry.risk_level}</span>
+                      </td>
+                      <td className="col-badge">
+                        <span className={`badge ${entry.recoverable ? "badge-native" : "badge-readonly"}`}>
+                          {entry.recoverable ? "是" : "否"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       )}
 
       {snapshots.length === 0 && (
-        <div className="metric-card" style={{ textAlign: "center", padding: 28, color: "var(--text-secondary)" }}>
+        <div className="metric-card empty-state-card">
           还没有配置快照。点击上方“创建快照”保存当前可恢复设置的状态，之后可以对比差异或恢复。
         </div>
       )}

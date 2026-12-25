@@ -57,11 +57,11 @@ export const HomeDashboard: React.FC<Props> = ({
   );
 
   return (
-    <div>
+    <div className="page-stack">
       {/* Hero Banner */}
       <div className="hero-banner">
-        <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+        <div className="hero-banner-main">
+          <div className="hero-badges">
             <span className="badge badge-native">Your Windows, Your Control.</span>
             <span className="badge badge-managed">
               {integrated ? "已启用一键替代 Win11 设置" : "未接管 Win+I（原生入口保持默认）"}
@@ -75,7 +75,7 @@ export const HomeDashboard: React.FC<Props> = ({
               : ""}
           </p>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 8, flexShrink: 0 }}>
+        <div className="hero-actions">
           <button
             className="btn btn-primary"
             onClick={() => onOneClickReplace(!integrated)}
@@ -91,46 +91,52 @@ export const HomeDashboard: React.FC<Props> = ({
       {/* Live Telemetry Metrics */}
       {overview && (
         <div className="stats-grid">
-          <div className="metric-card">
+          <div className="metric-card kpi-card">
             <div className="metric-label">处理器负载 (CPU)</div>
             <div className="metric-value">{overview.cpu_usage_percent.toFixed(1)}%</div>
-            <div className="metric-sub">{overview.cpu_brand}</div>
-            <div className="progress-track">
-              <div className="progress-fill" style={{ width: `${Math.min(100, overview.cpu_usage_percent)}%` }} />
+            <div className="metric-sub" title={overview.cpu_brand}>{overview.cpu_brand}</div>
+            <div className="kpi-card-footer">
+              <div className="progress-track">
+                <div className="progress-fill" style={{ width: `${Math.min(100, overview.cpu_usage_percent)}%` }} />
+              </div>
             </div>
           </div>
 
-          <div className="metric-card">
+          <div className="metric-card kpi-card">
             <div className="metric-label">内存使用 (RAM)</div>
             <div className="metric-value">{overview.memory_usage_percent.toFixed(1)}%</div>
             <div className="metric-sub">
               {(overview.memory_used_mb / 1024).toFixed(1)} GB / {(overview.memory_total_mb / 1024).toFixed(1)} GB
             </div>
-            <div className="progress-track">
-              <div className="progress-fill" style={{ width: `${Math.min(100, overview.memory_usage_percent)}%` }} />
+            <div className="kpi-card-footer">
+              <div className="progress-track">
+                <div className="progress-fill" style={{ width: `${Math.min(100, overview.memory_usage_percent)}%` }} />
+              </div>
             </div>
           </div>
 
-          <div className="metric-card">
+          <div className="metric-card kpi-card">
             <div className="metric-label">配置快照与恢复保护</div>
             <div className="metric-value">{appState.snapshot_count} 份</div>
             <div className="metric-sub">SHA-256 完整性校验已开启</div>
-            <div style={{ marginTop: 10 }}>
-              <button className="btn" style={{ padding: "4px 10px", fontSize: 12 }} onClick={onCreateSnapshot}>
+            <div className="kpi-card-footer">
+              <button className="btn btn-sm" onClick={onCreateSnapshot}>
                 立即创建基线快照
               </button>
             </div>
           </div>
 
-          <div className="metric-card">
+          <div className="metric-card kpi-card">
             <div className="metric-label">安全与审计状态</div>
             <div className="metric-value">{appState.audit_count} 条记录</div>
-            <div className="metric-sub">{overview.security_health.defender_status}</div>
-            <div className="metric-sub">防火墙：{overview.security_health.firewall_status}</div>
-            <div className="metric-sub">UAC：{overview.security_health.uac_level}</div>
-            <div className="metric-sub">{overview.is_elevated ? "当前以管理员身份运行" : "当前以标准用户身份运行"}</div>
-            <div style={{ marginTop: 10 }}>
-              <button className="btn" style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => onNavigate("audit")}>
+            <div className="metric-sub">
+              {overview.security_health.defender_status} · 防火墙：{overview.security_health.firewall_status}
+            </div>
+            <div className="metric-sub">
+              UAC：{overview.security_health.uac_level} · {overview.is_elevated ? "管理员权限" : "标准用户"}
+            </div>
+            <div className="kpi-card-footer">
+              <button className="btn btn-sm" onClick={() => onNavigate("audit")}>
                 查看完整审计日志 →
               </button>
             </div>
@@ -139,97 +145,108 @@ export const HomeDashboard: React.FC<Props> = ({
       )}
 
       {!overview && (
-        <div className="metric-card" style={{ marginBottom: 18, color: "var(--text-secondary)", fontSize: 13 }}>
+        <div className="metric-card" style={{ color: "var(--text-secondary)", fontSize: 13 }}>
           系统概览信息尚未加载或读取失败。稍后会自动重试，也可以重新打开本页。
         </div>
       )}
 
       {/* Quick Settings */}
-      <div className="section-header">
-        <h3>高频快捷开关（经过完整安全工作流与回读验证）</h3>
-        <button className="btn" onClick={() => onNavigate("search")}>
-          全局智能搜索 (Ctrl+K)
-        </button>
-      </div>
-      {quickSettings.length === 0 && (
-        <div className="metric-card" style={{ color: "var(--text-secondary)", fontSize: 13 }}>
-          暂无可显示的快捷开关。
+      <div>
+        <div className="section-header" style={{ marginTop: 4 }}>
+          <h3>高频快捷开关（经过完整安全工作流与回读验证）</h3>
+          <button className="btn btn-sm" onClick={() => onNavigate("search")}>
+            全局智能搜索 (Ctrl+K)
+          </button>
         </div>
-      )}
-      <div className="settings-list">
-        {quickSettings.map((detail) => (
-          <SettingCard
-            key={detail.item.id}
-            detail={detail}
-            onProposeChange={onProposeChange}
-            onOpenUri={onOpenUri}
-            onToggleFavorite={onToggleFavorite}
-          />
-        ))}
+        {quickSettings.length === 0 && (
+          <div className="metric-card" style={{ color: "var(--text-secondary)", fontSize: 13 }}>
+            暂无可显示的快捷开关。
+          </div>
+        )}
+        <div className="settings-list">
+          {quickSettings.map((detail) => (
+            <SettingCard
+              key={detail.item.id}
+              detail={detail}
+              onProposeChange={onProposeChange}
+              onOpenUri={onOpenUri}
+              onToggleFavorite={onToggleFavorite}
+            />
+          ))}
+        </div>
       </div>
 
       {/* Recent Operation History */}
-      <div className="section-header">
-        <h3>最近操作记录（可随时一键恢复）</h3>
-        <button className="btn" onClick={() => onNavigate("history")}>
-          查看全部操作历史 →
-        </button>
-      </div>
-      {recentHistory.length === 0 ? (
-        <div className="metric-card" style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>
-            暂无变更记录。修改任意设置后，这里会展示变更前后值并支持从「操作历史」一键恢复。
+      <div>
+        <div className="section-header" style={{ marginTop: 4 }}>
+          <h3>最近操作记录（可随时一键恢复）</h3>
+          <button className="btn btn-sm" onClick={() => onNavigate("history")}>
+            查看全部操作历史 →
+          </button>
+        </div>
+        {recentHistory.length === 0 ? (
+          <div className="metric-card">
+            <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+              暂无变更记录。修改任意设置后，这里会展示变更前后值并支持从「操作历史」一键恢复。
+            </div>
           </div>
-        </div>
-      ) : (
-        <div className="recent-history-grid">
-          {recentHistory.slice(0, 4).map((e) => (
-            <button
-              key={e.id}
-              type="button"
-              className="metric-card recent-history-item"
-              onClick={() => onNavigate("history")}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
-                <span style={{ fontWeight: 600, fontSize: 13 }}>{e.title_zh}</span>
-                <span className={isEntryRestorable(e) ? "tag tag-ok" : "tag"}>
-                  {e.rolled_back ? "已回滚" : isEntryRestorable(e) ? "可恢复" : "仅记录"}
-                </span>
-              </div>
-              <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 6 }}>
-                {formatHistoryValue(e.previous_value)} → {formatHistoryValue(e.new_value)}
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
+        ) : (
+          <div className="recent-history-grid">
+            {recentHistory.slice(0, 4).map((e) => (
+              <button
+                key={e.id}
+                type="button"
+                className="metric-card recent-history-item"
+                onClick={() => onNavigate("history")}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+                  <span style={{ fontWeight: 600, fontSize: 13 }}>{e.title_zh}</span>
+                  <span className={isEntryRestorable(e) ? "tag tag-ok" : "tag"}>
+                    {e.rolled_back ? "已回滚" : isEntryRestorable(e) ? "可恢复" : "仅记录"}
+                  </span>
+                </div>
+                <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 6 }}>
+                  {formatHistoryValue(e.previous_value)} → {formatHistoryValue(e.new_value)}
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Category Overview Cards */}
-      <div className="section-header">
-        <h3>全部 Windows 11 设置分类（共 {totals.total} 项 · {totals.native} Native · {totals.managed} Managed · {totals.readonly} ReadOnly · {totals.uri} URI）</h3>
-      </div>
-      <div className="two-col-grid">
-        {appState.categories
-          .filter((c) => c.category !== "advanced_management" && c.category !== "integration_center")
-          .map((cat) => (
-            <button
-              key={cat.id}
-              className="metric-card"
-              style={{ textAlign: "left", cursor: "pointer" }}
-              onClick={() => onNavigate(`cat:${cat.category as SettingCategory}`)}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontWeight: 700, fontSize: 14.5 }}>{cat.title_zh}</span>
-                <span className="badge badge-native">{cat.native_count + cat.managed_count} 原生/受控{(cat.app_preference_count ?? 0) > 0 ? ` · ${cat.app_preference_count} 应用偏好` : ""}</span>
-              </div>
-              <div style={{ fontSize: 12.5, color: "var(--text-secondary)", marginTop: 6 }}>
-                {cat.description_zh}
-              </div>
-              <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginTop: 8 }}>
-                共 {cat.total_count} 项 · {cat.uri_count} 项 URI 跳转 · {cat.read_only_count} 项只读
-              </div>
-            </button>
-          ))}
+      <div>
+        <div className="section-header" style={{ marginTop: 4 }}>
+          <h3>
+            全部 Windows 11 设置分类
+            <span className="advanced-count">
+              共 {totals.total} 项 · {totals.native} Native · {totals.managed} Managed · {totals.readonly} ReadOnly · {totals.uri} URI
+            </span>
+          </h3>
+        </div>
+        <div className="two-col-grid">
+          {appState.categories
+            .filter((c) => c.category !== "advanced_management" && c.category !== "integration_center")
+            .map((cat) => (
+              <button
+                key={cat.id}
+                className="metric-card category-overview-card"
+                onClick={() => onNavigate(`cat:${cat.category as SettingCategory}`)}
+              >
+                <div className="category-overview-head">
+                  <span className="category-overview-title">{cat.title_zh}</span>
+                  <span className="badge badge-native">
+                    {cat.native_count + cat.managed_count} 原生/受控
+                    {(cat.app_preference_count ?? 0) > 0 ? ` · ${cat.app_preference_count} 应用偏好` : ""}
+                  </span>
+                </div>
+                <div className="category-overview-desc">{cat.description_zh}</div>
+                <div className="category-overview-foot">
+                  共 {cat.total_count} 项 · {cat.uri_count} 项 URI 跳转 · {cat.read_only_count} 项只读
+                </div>
+              </button>
+            ))}
+        </div>
       </div>
     </div>
   );

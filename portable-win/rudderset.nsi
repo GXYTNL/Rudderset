@@ -2,7 +2,9 @@
 ; MIT OR Apache-2.0
 
 Unicode True
+XPStyle on
 ManifestDPIAware true
+ManifestSupportedOS all
 
 !include "MUI2.nsh"
 
@@ -17,12 +19,20 @@ OutFile "Rudderset-Setup-${APP_VERSION}.exe"
 InstallDir "$LOCALAPPDATA\${APP_NAME}"
 InstallDirRegKey HKCU "${UNINSTALL_REG_KEY}" "InstallLocation"
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
+; Non-solid LZMA avoids decompressing the entire 33 MB payload before showing the Welcome page,
+; which previously kept the Windows wait cursor spinning on startup.
+SetCompressor /FINAL lzma
 BrandingText "${APP_NAME} ${APP_VERSION} — Windows 11 原生设置增强工具"
 
-; Icons & UI polish
+; Icons & custom soft-glass UI bitmaps
 !define MUI_ICON "..\src-tauri\icons\icon.ico"
 !define MUI_UNICON "..\src-tauri\icons\icon.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "nsis-welcome.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "nsis-welcome.bmp"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP "nsis-header.bmp"
+!define MUI_HEADERIMAGE_UNBITMAP "nsis-header.bmp"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_NOAUTOCLOSE
 !define MUI_UNFINISHPAGE_NOAUTOCLOSE

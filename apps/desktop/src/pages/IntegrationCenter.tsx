@@ -26,10 +26,10 @@ export const IntegrationCenter: React.FC<Props> = ({
     status.start_menu_pinned;
 
   return (
-    <div>
+    <div className="page-stack">
       <div className="hero-banner">
-        <div>
-          <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+        <div className="hero-banner-main">
+          <div className="hero-badges">
             <span className="badge badge-native">100% 安全可逆</span>
             <span className="badge badge-managed">
               SystemSettings.exe 状态：{status.system_settings_intact ? "完好无损" : "已变更"}
@@ -38,7 +38,7 @@ export const IntegrationCenter: React.FC<Props> = ({
           <h2>一键替代 Windows 11 原生设置中心</h2>
           <p>{status.explanation_zh}</p>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 8, flexShrink: 0 }}>
+        <div className="hero-actions">
           <button
             className="btn btn-primary"
             disabled={allEnabled}
@@ -53,54 +53,56 @@ export const IntegrationCenter: React.FC<Props> = ({
       </div>
 
       <div className="stats-grid">
-        <div className="metric-card">
+        <div className="metric-card kpi-card">
           <div className="metric-label">Win+I 快捷键接管</div>
-          <div className="metric-value" style={{ fontSize: 18 }}>
+          <div className="metric-value" style={{ fontSize: 19 }}>
             {status.win_i_hotkey_enabled ? "已接管" : "未接管"}
           </div>
           <div className="metric-sub">按下 Win+I 优先呼出 Rudderset</div>
         </div>
-        <div className="metric-card">
+        <div className="metric-card kpi-card">
           <div className="metric-label">rudderset:// 协议</div>
-          <div className="metric-value" style={{ fontSize: 18 }}>
+          <div className="metric-value" style={{ fontSize: 19 }}>
             {status.protocol_registered ? "已注册" : "未注册"}
           </div>
           <div className="metric-sub">HKCU\Software\Classes\rudderset</div>
         </div>
-        <div className="metric-card">
+        <div className="metric-card kpi-card">
           <div className="metric-label">托盘驻留极速呼出</div>
-          <div className="metric-value" style={{ fontSize: 18 }}>
+          <div className="metric-value" style={{ fontSize: 19 }}>
             {status.auto_start_tray ? "已开启" : "未开启"}
           </div>
           <div className="metric-sub">毫秒级热启动，不占高内存</div>
         </div>
-        <div className="metric-card">
+        <div className="metric-card kpi-card">
           <div className="metric-label">开始菜单与桌面入口</div>
-          <div className="metric-value" style={{ fontSize: 18 }}>
+          <div className="metric-value" style={{ fontSize: 19 }}>
             {status.start_menu_pinned ? "已创建" : "未创建"}
           </div>
           <div className="metric-sub">随时一键清理，不留残留</div>
         </div>
       </div>
 
-      <div className="section-header">
-        <h3>分项精细控制（每项均支持独立开关、自动快照与回滚）</h3>
-      </div>
-      {details.length === 0 && (
-        <div className="metric-card" style={{ textAlign: "center", padding: 28, color: "var(--text-secondary)" }}>
-          尚未加载到替代集成的分项设置。
+      <div>
+        <div className="section-header" style={{ marginTop: 4 }}>
+          <h3>分项精细控制（每项均支持独立开关、自动快照与回滚）</h3>
         </div>
-      )}
-      <div className="settings-list">
-        {details.map((detail) => (
-          <SettingCard
-            key={detail.item.id}
-            detail={detail}
-            onProposeChange={onProposeChange}
-            onOpenUri={onOpenUri}
-            onToggleFavorite={onToggleFavorite}
-          />
-        ))}
+        {details.length === 0 && (
+          <div className="metric-card empty-state-card">
+            尚未加载到替代集成的分项设置。
+          </div>
+        )}
+        <div className="settings-list">
+          {details.map((detail) => (
+            <SettingCard
+              key={detail.item.id}
+              detail={detail}
+              onProposeChange={onProposeChange}
+              onOpenUri={onOpenUri}
+              onToggleFavorite={onToggleFavorite}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );

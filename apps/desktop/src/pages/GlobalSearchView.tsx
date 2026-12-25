@@ -52,12 +52,12 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateSet
   }, [text, status, maxRisk]);
 
   return (
-    <div>
-      <div className="metric-card" style={{ marginBottom: 16 }}>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+    <div className="page-stack">
+      <div className="metric-card">
+        <div className="toolbar-row">
           <input
             className="fluent-input"
-            style={{ flex: "1 1 320px", fontSize: 14, padding: "10px 14px" }}
+            style={{ flex: "1 1 300px", fontSize: 13.5 }}
             placeholder="输入中文、英文、拼音（jiantieban）、首字母（rwldq / yyssms）或自然语言（屏幕太亮了 / 一键替代）..."
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -90,7 +90,7 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateSet
           </span>
         </div>
 
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
+        <div className="search-chip-row">
           {[
             "深色模式",
             "一键替代",
@@ -107,8 +107,7 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateSet
             .map((chip) => (
               <button
                 key={chip}
-                className="tab-pill"
-                style={{ padding: "4px 10px", fontSize: 12 }}
+                className="tab-pill search-chip"
                 onClick={() => setText(chip)}
               >
                 {chip}
@@ -118,7 +117,7 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateSet
       </div>
 
       {hits.length === 0 && (
-        <div className="metric-card" style={{ textAlign: "center", padding: 28, color: "var(--text-secondary)" }}>
+        <div className="metric-card empty-state-card">
           {searchError
             ? `搜索失败：${searchError}`
             : searched
@@ -141,7 +140,7 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateSet
                   </span>
                   {isAdmin && <span className="badge badge-admin">需管理员</span>}
                   {hit.requires_restart && <span className="tag warn">可能需重启</span>}
-                  <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                  <span className="search-hit-match">
                     {hit.item.subcategory_zh} · 匹配：{hit.matched_by.join(", ")} (score {hit.score})
                   </span>
                 </div>
@@ -153,12 +152,14 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateSet
                   </div>
                 </div>
               </div>
-              <button
-                className="btn btn-primary"
-                onClick={() => onNavigateSetting(hit.item.category, hit.item.id)}
-              >
-                前往配置 →
-              </button>
+              <div className="setting-control">
+                <button
+                  className="btn btn-primary"
+                  onClick={() => onNavigateSetting(hit.item.category, hit.item.id)}
+                >
+                  前往配置 →
+                </button>
+              </div>
             </div>
           );
         })}

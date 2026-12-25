@@ -41,16 +41,11 @@ export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) =>
 
   return (
     <div className="page-stack">
-      <div className="page-header">
-        <div>
-          <h1>操作历史</h1>
-          <p className="page-sub">
-            每一次设置变更都会单独记录变更前/后的值。误操作时可一键恢复到变更前状态（经安全确认流程）。
-          </p>
-        </div>
-      </div>
-
-      <div className="history-toolbar">
+      <div className="metric-card">
+        <p style={{ fontSize: 12.5, color: "var(--text-secondary)", marginBottom: 12, lineHeight: 1.5 }}>
+          每一次设置变更都会单独记录变更前/后的值。误操作时可一键恢复到变更前状态（经安全确认流程）。
+        </p>
+        <div className="history-toolbar">
         <input
           className="fluent-input"
           style={{ flex: "1 1 240px" }}
@@ -94,6 +89,7 @@ export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) =>
         <span className="kbd-chip">
           {filtered.length}/{entries.length}
         </span>
+        </div>
       </div>
 
       {entries.length === 0 ? (
