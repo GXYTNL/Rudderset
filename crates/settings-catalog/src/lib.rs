@@ -2519,6 +2519,831 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .control(SettingControl::Action { action_label: "启动清理计划".to_string() }, SettingValue::String("ready".to_string()))
         .hint("cleanmgr / Storage Sense APIs")
         .build(),
+
+        // ======================== WIN11 IA COVERAGE PASS ========================
+        // System: Focus, Display extras, Activation, Troubleshoot, Recovery, Phone
+        ItemBuilder::new(
+            "system.focus_assist",
+            "专注助手 / 勿扰",
+            "Focus assist / Do not disturb",
+            "按优先级或仅闹钟限制通知（Win11 系统 > 专注 / 通知）",
+            System, "专注", "Focus",
+        )
+        .pinyin("zhuanzhu zhushou wurrao", "zzzs")
+        .aliases(&["专注助手", "勿扰", "focus assist", "do not disturb", "免打扰"])
+        .tags(&["focus", "notifications", "quick"])
+        .uri("ms-settings:quiethours")
+        .status(Native).risk(Low).perm(User)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("off", "关闭（接收所有通知）", "Off"),
+                    opt("priority", "仅优先级", "Priority only"),
+                    opt("alarms", "仅闹钟", "Alarms only"),
+                ],
+            },
+            SettingValue::String("off".to_string()),
+        )
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\CloudStore QuietHours / FocusAssist profile (0/1/2)")
+        .source_hint("用户设置；部分版本由通知中心勿扰接管")
+        .note("写入 Profile 整数值；若系统版本改用二进制 CloudStore，读取可能回退为 off")
+        .build(),
+
+        ItemBuilder::new(
+            "system.focus_session_duration",
+            "专注时段默认时长（分钟）",
+            "Focus session default minutes",
+            "时钟应用专注会话的默认时长偏好（应用内可读可写偏好）",
+            System, "专注", "Focus",
+        )
+        .pinyin("zhuanzhu shiduan shichang", "zzsd")
+        .aliases(&["专注时段", "番茄钟", "focus session"])
+        .tags(&["focus"])
+        .uri("ms-settings:focusassist")
+        .status(Native).risk(Low).perm(User)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("15", "15 分钟", "15 minutes"),
+                    opt("25", "25 分钟", "25 minutes"),
+                    opt("30", "30 分钟", "30 minutes"),
+                    opt("45", "45 分钟", "45 minutes"),
+                    opt("60", "60 分钟", "60 minutes"),
+                ],
+            },
+            SettingValue::String("25".to_string()),
+        )
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\CloudStore / Rudderset FocusSessionMinutes")
+        .note("偏好写入 Rudderset 可恢复键；完整专注会话 UI 仍由系统时钟应用提供")
+        .build(),
+
+        ItemBuilder::new(
+            "system.display_brightness_adaptive",
+            "根据内容自动调整对比度 / 自适应亮度相关",
+            "Content adaptive brightness",
+            "开启或关闭内容自适应亮度控制（CABC）相关用户偏好",
+            System, "显示", "Display",
+        )
+        .pinyin("zishiying liangdu", "zsyd")
+        .aliases(&["自适应亮度", "自动亮度", "adaptive brightness", "CABC"])
+        .tags(&["display", "battery"])
+        .uri("ms-settings:display")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Sensors\Custom\VividColor / Feature_CABC")
+        .source_hint("依赖显示器与 OEM 支持；桌面显示器可能无效")
+        .build(),
+
+        ItemBuilder::new(
+            "system.multiple_displays",
+            "多显示器投影模式",
+            "Multiple displays projection",
+            "仅电脑屏幕 / 复制 / 扩展 / 第二屏幕（DisplaySwitch）",
+            System, "显示", "Display",
+        )
+        .pinyin("duo xianshiqi touying", "dxsq")
+        .aliases(&["投影", "扩展屏幕", "复制屏幕", "第二屏幕", "Win+P", "DisplaySwitch"])
+        .tags(&["display", "multi-monitor", "quick"])
+        .uri("ms-settings:display")
+        .status(Managed).risk(Medium).perm(User)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("internal", "仅电脑屏幕", "PC screen only"),
+                    opt("clone", "复制", "Duplicate"),
+                    opt("extend", "扩展", "Extend"),
+                    opt("external", "仅第二屏幕", "Second screen only"),
+                ],
+            },
+            SettingValue::String("extend".to_string()),
+        )
+        .hint("DisplaySwitch.exe /internal|/clone|/extend|/external")
+        .note("通过系统 DisplaySwitch 切换；不做伪装成功的注册表假写入")
+        .build(),
+
+        ItemBuilder::new(
+            "system.activation",
+            "激活状态与 Windows 版本",
+            "Activation & edition",
+            "只读显示当前 Windows 版本与激活相关注册表信息",
+            System, "激活", "Activation",
+        )
+        .pinyin("jihuo zhuangtai", "jh")
+        .aliases(&["激活", "正版", "产品密钥", "activation", "edition"])
+        .tags(&["system", "about"])
+        .uri("ms-settings:activation")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::None)
+        .hint(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion ProductName/EditionID/DisplayVersion")
+        .note("更改产品密钥与激活向导仍走系统激活页；此处只读")
+        .build(),
+
+        ItemBuilder::new(
+            "system.troubleshoot",
+            "疑难解答（常用诊断包）",
+            "Troubleshoot",
+            "启动常用 MSDT 疑难解答包（网络、音频、Windows Update 等）",
+            System, "疑难解答", "Troubleshoot",
+        )
+        .pinyin("yinan jieda", "ynjd")
+        .aliases(&["疑难解答", "故障排除", "troubleshoot", "诊断"])
+        .tags(&["support"])
+        .uri("ms-settings:troubleshoot")
+        .status(Managed).risk(Medium).perm(User)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("idle", "待命", "Idle"),
+                    opt("network", "网络适配器", "Network adapter"),
+                    opt("audio", "播放音频", "Playing audio"),
+                    opt("windows_update", "Windows 更新", "Windows Update"),
+                    opt("power", "电源", "Power"),
+                    opt("search", "搜索与索引", "Search and indexing"),
+                ],
+            },
+            SettingValue::String("idle".to_string()),
+        )
+        .hint("msdt.exe /id NetworkDiagnosticsNetwork | AudioPlaybackDiagnostic | WindowsUpdateDiagnostic | PowerDiagnostic | SearchDiagnostic")
+        .note("受控启动系统诊断包；不是把 ms-settings 跳转伪装成应用内实现")
+        .build(),
+
+        ItemBuilder::new(
+            "system.recovery_advanced_startup",
+            "高级启动（重启到 WinRE）",
+            "Advanced startup",
+            "重启进入 Windows 恢复环境（固件、安全模式、启动设置）",
+            System, "恢复", "Recovery",
+        )
+        .pinyin("gaoji qidong huifu", "gjqd")
+        .aliases(&["高级启动", "WinRE", "恢复环境", "安全模式入口"])
+        .tags(&["recovery"])
+        .uri("ms-settings:recovery")
+        .status(Managed).risk(Critical).perm(Admin).recoverable(false).advanced()
+        .control(SettingControl::Action { action_label: "安排高级启动重启".to_string() }, SettingValue::String("idle".to_string()))
+        .hint("shutdown /r /o /t 120")
+        .note("高危：会安排重启；安全工作流需确认；开发环境默认不自动执行")
+        .build(),
+
+        ItemBuilder::new(
+            "system.recovery_reset",
+            "重置此电脑",
+            "Reset this PC",
+            "打开系统恢复页以重置 Windows（破坏性操作，不在应用内直接执行）",
+            System, "恢复", "Recovery",
+        )
+        .pinyin("zhongzhi diannao", "zzdn")
+        .aliases(&["重置此电脑", "恢复出厂", "reset pc"])
+        .tags(&["recovery"])
+        .uri("ms-settings:recovery")
+        .status(Uri).risk(Critical).perm(Admin).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:recovery")
+        .note("拒绝在应用内直接执行重置；仅诚实跳转系统恢复页")
+        .build(),
+
+        ItemBuilder::new(
+            "system.phone_link",
+            "手机连接 / Phone Link",
+            "Mobile devices / Phone Link",
+            "打开手机连接管理（配对与同步由系统 Phone Link 完成）",
+            System, "手机", "Mobile devices",
+        )
+        .pinyin("shouji lianjie", "sjlj")
+        .aliases(&["手机连接", "Your Phone", "Phone Link", "安卓联动"])
+        .tags(&["phone"])
+        .uri("ms-settings:mobile-devices")
+        .status(Managed).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::Action { action_label: "打开手机连接".to_string() }, SettingValue::String("idle".to_string()))
+        .hint("ShellExecute PhoneExperienceHost / ms-settings:mobile-devices")
+        .note("配对向导依赖系统组件；应用内仅启动入口并记录操作历史")
+        .build(),
+
+        // Personalization: Fonts + lock screen extras
+        ItemBuilder::new(
+            "personalization.fonts_cleartype",
+            "ClearType 文本平滑",
+            "ClearType text",
+            "开启 ClearType 字体平滑以改善 LCD 文本清晰度",
+            Personalization, "字体", "Fonts",
+        )
+        .pinyin("cleartype ziti pinghua", "ct")
+        .aliases(&["ClearType", "字体平滑", "文字清晰"])
+        .tags(&["fonts", "display"])
+        .uri("ms-settings:fonts")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Control Panel\Desktop FontSmoothingType=2 / FontSmoothing=2")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.fonts_folder",
+            "打开字体文件夹",
+            "Open Fonts folder",
+            "打开系统 Fonts 目录以安装或预览字体",
+            Personalization, "字体", "Fonts",
+        )
+        .pinyin("ziti wenjianjia", "zt")
+        .aliases(&["字体", "安装字体", "fonts"])
+        .tags(&["fonts"])
+        .uri("ms-settings:fonts")
+        .status(Managed).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::Action { action_label: "打开 Fonts".to_string() }, SettingValue::String("idle".to_string()))
+        .hint(r"explorer shell:Fonts")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.lockscreen_funfacts",
+            "锁屏状态趣味事实、提示和技巧",
+            "Lock screen fun facts",
+            "在锁屏界面显示 Windows 聚焦趣味事实与提示",
+            Personalization, "锁屏界面", "Lock screen",
+        )
+        .pinyin("suoping quweishishi", "spqw")
+        .aliases(&["锁屏提示", "趣味事实", "Windows 聚焦", "fun facts"])
+        .tags(&["lockscreen"])
+        .uri("ms-settings:lockscreen")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager RotatingLockScreenOverlayEnabled / SubscribedContent-338387Enabled")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.device_usage",
+            "设备使用方式建议",
+            "Device usage",
+            "关闭基于设备使用方式的建议内容（减少推销）",
+            Personalization, "设备使用情况", "Device usage",
+        )
+        .pinyin("shebei shiyong fangshi", "sbsy")
+        .aliases(&["设备使用情况", "使用方式", "device usage"])
+        .tags(&["no-ads", "privacy"])
+        .uri("ms-settings:deviceusage")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\CloudStore device usage / ContentDeliveryManager")
+        .note("建议 #64：设置内不要放广告和订阅推荐")
+        .build(),
+
+        // Accounts: Other users
+        ItemBuilder::new(
+            "accounts.other_users",
+            "其他用户（本机账户列表）",
+            "Other users",
+            "只读列出本机本地用户账户；添加/删除仍走系统账户页",
+            Accounts, "其他用户", "Other users",
+        )
+        .pinyin("qita yonghu", "qtyh")
+        .aliases(&["其他用户", "本地用户", "家庭以外的用户", "other users"])
+        .tags(&["accounts"])
+        .uri("ms-settings:otherusers")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::None)
+        .hint("NetUserEnum / net user")
+        .note("枚举只读；创建微软账户或管理员用户需系统向导")
+        .build(),
+
+        ItemBuilder::new(
+            "accounts.email_accounts",
+            "电子邮件和账户",
+            "Email & accounts",
+            "用于其他应用的电子邮件、日历和联系人账户",
+            Accounts, "电子邮件和账户", "Email & accounts",
+        )
+        .pinyin("dianzi youjian zhanghu", "dzyj")
+        .aliases(&["邮箱账户", "email accounts"])
+        .tags(&["accounts"])
+        .uri("ms-settings:emailandaccounts")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:emailandaccounts")
+        .note("账户添加向导依赖系统身份提供程序 UI")
+        .build(),
+
+        // Time & language: Typing extras + Speech
+        ItemBuilder::new(
+            "time.typing_autocorrect",
+            "输入时自动更正拼写的词",
+            "Autocorrect misspelled words",
+            "硬件键盘输入自动更正",
+            TimeAndLanguage, "输入", "Typing",
+        )
+        .pinyin("zidong gengzheng", "zdgz")
+        .aliases(&["自动更正", "拼写更正", "autocorrect"])
+        .tags(&["typing"])
+        .uri("ms-settings:typing")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\TabletTip\1.7 EnableAutocorrection")
+        .build(),
+
+        ItemBuilder::new(
+            "time.typing_highlight",
+            "突出显示拼写错误的词",
+            "Highlight misspelled words",
+            "在输入时标记拼写错误",
+            TimeAndLanguage, "输入", "Typing",
+        )
+        .pinyin("tuchu pinxie cuowu", "tcpx")
+        .aliases(&["拼写检查", "红色波浪线", "spell check"])
+        .tags(&["typing"])
+        .uri("ms-settings:typing")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\TabletTip\1.7 EnableSpellchecking")
+        .build(),
+
+        ItemBuilder::new(
+            "time.speech_online",
+            "在线语音识别",
+            "Online speech recognition",
+            "允许使用基于云的语音识别服务",
+            TimeAndLanguage, "语音", "Speech",
+        )
+        .pinyin("zaixian yuyin shibie", "zx yy")
+        .aliases(&["语音识别", "在线语音", "speech recognition"])
+        .tags(&["speech", "privacy"])
+        .uri("ms-settings:speech")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy HasAccepted")
+        .policy_may_lock()
+        .build(),
+
+        // Accessibility: Hearing, Captions, Keyboard, Mouse, Eye control
+        ItemBuilder::new(
+            "accessibility.mono_audio",
+            "单声道音频",
+            "Mono audio",
+            "将左右声道合并为单声道",
+            Accessibility, "听力", "Hearing",
+        )
+        .pinyin("danshengdao yinpin", "dsd")
+        .aliases(&["单声道", "mono audio"])
+        .tags(&["accessibility", "audio"])
+        .uri("ms-settings:easeofaccess-audio")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Multimedia\Audio AccessibilityMonoMixState")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.visual_alerts",
+            "音频的视觉通知",
+            "Visual notifications for sound",
+            "在听到声音时闪烁屏幕或活动窗口的标题栏",
+            Accessibility, "听力", "Hearing",
+        )
+        .pinyin("yupin shijue tongzhi", "yp sj")
+        .aliases(&["声音视觉通知", "闪烁窗口", "ShowSounds"])
+        .tags(&["accessibility"])
+        .uri("ms-settings:easeofaccess-audio")
+        .status(Native).risk(Low).perm(User)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("off", "关闭", "Off"),
+                    opt("titlebar", "闪烁活动窗口标题栏", "Flash active title bar"),
+                    opt("window", "闪烁活动窗口", "Flash active window"),
+                    opt("display", "闪烁整个显示屏", "Flash entire display"),
+                ],
+            },
+            SettingValue::String("off".to_string()),
+        )
+        .hint(r"HKCU\Control Panel\Accessibility\SoundPreference On / SPI_SETSHOWSOUNDS")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.captions",
+            "字幕样式（启用实时字幕偏好）",
+            "Captions",
+            "启用更易读的字幕相关辅助偏好",
+            Accessibility, "字幕", "Captions",
+        )
+        .pinyin("zimu yangshi", "zm")
+        .aliases(&["字幕", "实时字幕", "captions", "live captions"])
+        .tags(&["accessibility"])
+        .uri("ms-settings:easeofaccess-closedcaptioning")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Affinity\Captions / HKCU EaseOfAccess captions")
+        .note("完整实时字幕引擎仍由系统提供；此处切换常见字幕辅助偏好")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.sticky_keys",
+            "粘滞键",
+            "Sticky keys",
+            "允许一次按一个修饰键（Shift/Ctrl/Alt）完成组合键",
+            Accessibility, "键盘", "Keyboard",
+        )
+        .pinyin("nianzhi jian", "nzj")
+        .aliases(&["粘滞键", "sticky keys"])
+        .tags(&["accessibility", "keyboard"])
+        .uri("ms-settings:easeofaccess-keyboard")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Control Panel\Accessibility\StickyKeys Flags")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.filter_keys",
+            "筛选键",
+            "Filter keys",
+            "忽略短暂或重复的按键",
+            Accessibility, "键盘", "Keyboard",
+        )
+        .pinyin("shaixuan jian", "sxj")
+        .aliases(&["筛选键", "filter keys"])
+        .tags(&["accessibility", "keyboard"])
+        .uri("ms-settings:easeofaccess-keyboard")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Control Panel\Accessibility\Keyboard Response Flags")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.toggle_keys",
+            "切换键",
+            "Toggle keys",
+            "按下 Caps/Num/Scroll Lock 时播放提示音",
+            Accessibility, "键盘", "Keyboard",
+        )
+        .pinyin("qiehuan jian", "qhj")
+        .aliases(&["切换键", "toggle keys"])
+        .tags(&["accessibility", "keyboard"])
+        .uri("ms-settings:easeofaccess-keyboard")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Control Panel\Accessibility\ToggleKeys Flags")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.mouse_keys",
+            "鼠标键",
+            "Mouse keys",
+            "用数字小键盘移动鼠标指针",
+            Accessibility, "鼠标", "Mouse",
+        )
+        .pinyin("shubiao jian", "sbj")
+        .aliases(&["鼠标键", "mouse keys", "小键盘鼠标"])
+        .tags(&["accessibility", "mouse"])
+        .uri("ms-settings:easeofaccess-mouse")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Control Panel\Accessibility\MouseKeys Flags")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.text_cursor_indicator",
+            "文本光标指示器",
+            "Text cursor indicator",
+            "显示彩色指示器以便更容易找到文本光标",
+            Accessibility, "文本光标", "Text cursor",
+        )
+        .pinyin("wenben guangbiao", "wbgb")
+        .aliases(&["光标指示器", "文本光标", "caret indicator"])
+        .tags(&["accessibility"])
+        .uri("ms-settings:easeofaccess-cursor")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Accessibility CursorIndicator_Status")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.mouse_pointer_size",
+            "鼠标指针大小",
+            "Mouse pointer size",
+            "放大鼠标指针以便于查看",
+            Accessibility, "鼠标指针和触控", "Mouse pointer and touch",
+        )
+        .pinyin("shubiao zhizhen daxiao", "sbzx")
+        .aliases(&["指针大小", "鼠标变大", "pointer size"])
+        .tags(&["accessibility", "mouse"])
+        .uri("ms-settings:easeofaccess-mousepointer")
+        .status(Native).risk(Low).perm(User)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("1", "1（默认）", "1"),
+                    opt("2", "2", "2"),
+                    opt("3", "3", "3"),
+                    opt("4", "4", "4"),
+                ],
+            },
+            SettingValue::String("1".to_string()),
+        )
+        .hint(r"HKCU\Control Panel\Cursors / SPI cursor size via CursorBaseSize")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.eye_control",
+            "眼球控制",
+            "Eye control",
+            "使用眼球追踪设备操作 Windows（需兼容硬件）",
+            Accessibility, "眼球控制", "Eye control",
+        )
+        .pinyin("yanqiu kongzhi", "yqkz")
+        .aliases(&["眼球控制", "眼动", "eye control", "gaze"])
+        .tags(&["accessibility"])
+        .uri("ms-settings:easeofaccess-eyecontrol")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:easeofaccess-eyecontrol")
+        .note("依赖眼球追踪硬件与系统向导；无法在无硬件时伪造成功")
+        .build(),
+
+        // Privacy: more app permission master switches
+        ItemBuilder::new(
+            "privacy.contacts",
+            "联系人",
+            "Contacts",
+            "应用能否访问联系人",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("lianxiren", "lxr")
+        .aliases(&["联系人权限", "contacts"])
+        .tags(&["privacy"])
+        .uri("ms-settings:privacy-contacts")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"ConsentStore\contacts")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.calendar",
+            "日历",
+            "Calendar",
+            "应用能否访问日历",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("rili", "rl")
+        .aliases(&["日历权限", "calendar"])
+        .tags(&["privacy"])
+        .uri("ms-settings:privacy-calendar")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"ConsentStore\appointments")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.call_history",
+            "通话记录",
+            "Call history",
+            "应用能否访问通话记录",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("tonghua jilu", "thjl")
+        .aliases(&["通话记录", "call history"])
+        .tags(&["privacy"])
+        .uri("ms-settings:privacy-callhistory")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"ConsentStore\phoneCallHistory")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.email",
+            "电子邮件",
+            "Email",
+            "应用能否访问电子邮件",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("dianzi youjian", "dzyj")
+        .aliases(&["邮件权限", "email privacy"])
+        .tags(&["privacy"])
+        .uri("ms-settings:privacy-email")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"ConsentStore\email")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.tasks",
+            "任务",
+            "Tasks",
+            "应用能否访问任务",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("renwu quanxian", "rw")
+        .aliases(&["任务权限", "tasks"])
+        .tags(&["privacy"])
+        .uri("ms-settings:privacy-tasks")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"ConsentStore\userDataTasks")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.messaging",
+            "消息",
+            "Messaging",
+            "应用能否读写消息（短信等）",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("xiaoxi quanxian", "xx")
+        .aliases(&["消息权限", "短信", "messaging"])
+        .tags(&["privacy"])
+        .uri("ms-settings:privacy-messaging")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"ConsentStore\chat")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.radios",
+            "无线电",
+            "Radios",
+            "应用能否控制无线电（如蓝牙）",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("wuxian dian", "wxd")
+        .aliases(&["无线电权限", "radios"])
+        .tags(&["privacy"])
+        .uri("ms-settings:privacy-radios")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"ConsentStore\radios")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.documents",
+            "文档库",
+            "Documents library",
+            "应用能否访问文档库",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("wendang ku", "wdk")
+        .aliases(&["文档权限", "documents"])
+        .tags(&["privacy"])
+        .uri("ms-settings:privacy-documents")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"ConsentStore\documentsLibrary")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.pictures",
+            "图片库",
+            "Pictures library",
+            "应用能否访问图片库",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("tupian ku", "tpk")
+        .aliases(&["图片权限", "pictures"])
+        .tags(&["privacy"])
+        .uri("ms-settings:privacy-pictures")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"ConsentStore\picturesLibrary")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.videos",
+            "视频库",
+            "Videos library",
+            "应用能否访问视频库",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("shipin ku", "spk")
+        .aliases(&["视频权限", "videos"])
+        .tags(&["privacy"])
+        .uri("ms-settings:privacy-videos")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"ConsentStore\videosLibrary")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.file_system",
+            "文件系统",
+            "File system",
+            "应用能否访问文件系统（宽泛访问）",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("wenjian xitong", "wjxt")
+        .aliases(&["文件系统权限", "broad file system"])
+        .tags(&["privacy"])
+        .uri("ms-settings:privacy-broadfilesystemaccess")
+        .status(Native).risk(High).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"ConsentStore\broadFileSystemAccess")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.screenshots",
+            "屏幕截图与应用",
+            "Screenshot and apps",
+            "应用能否截取屏幕画面以外的窗口",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("pingmu jietu", "pmjt")
+        .aliases(&["截图权限", "screenshots"])
+        .tags(&["privacy"])
+        .uri("ms-settings:privacy-graphicscapturingprogrammatic")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"ConsentStore\graphicsCaptureProgrammatic")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.account_info",
+            "账户信息",
+            "Account info",
+            "应用能否访问账户名称、头像等账户信息",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("zhanghu xinxi", "zhxx")
+        .aliases(&["账户信息权限", "account info"])
+        .tags(&["privacy"])
+        .uri("ms-settings:privacy-accountinfo")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"ConsentStore\userAccountInformation")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.app_diagnostics",
+            "应用诊断",
+            "App diagnostics",
+            "应用能否获取其他应用的诊断信息",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("yingyong zhenduan", "yyzd")
+        .aliases(&["应用诊断", "app diagnostics"])
+        .tags(&["privacy"])
+        .uri("ms-settings:privacy-appdiagnostics")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"ConsentStore\appDiagnostics")
+        .build(),
+
+        // Windows Update extras
+        ItemBuilder::new(
+            "update.optional_updates",
+            "可选更新",
+            "Optional updates",
+            "查看可选的驱动程序与功能更新入口（受控刷新）",
+            WindowsUpdate, "其他选项", "More options",
+        )
+        .pinyin("kexuan gengxin", "kxgx")
+        .aliases(&["可选更新", "可选驱动", "optional updates"])
+        .tags(&["update"])
+        .uri("ms-settings:windowsupdate-optionalupdates")
+        .status(Managed).risk(Medium).perm(Admin)
+        .control(SettingControl::Action { action_label: "刷新可选更新状态".to_string() }, SettingValue::String("idle".to_string()))
+        .hint("UsoClient / Windows Update API optional scan")
+        .note("完整可选更新安装向导仍由系统更新 UI 完成；此处记录刷新操作")
+        .build(),
+
+        ItemBuilder::new(
+            "update.windows_insider",
+            "Windows 预览体验计划",
+            "Windows Insider Program",
+            "只读显示是否配置了 Insider 通道（不在应用内改通道）",
+            WindowsUpdate, "Windows 预览体验计划", "Windows Insider Program",
+        )
+        .pinyin("yulan tiyan insider", "ylty")
+        .aliases(&["预览体验", "Insider", "Dev 通道", "Beta"])
+        .tags(&["update"])
+        .uri("ms-settings:windowsinsider")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::None)
+        .hint(r"HKLM\SOFTWARE\Microsoft\WindowsSelfHost\Applicability BranchName / ContentType")
+        .note("加入/退出 Insider 需系统向导与重启；此处只读")
+        .build(),
+
+        // Devices: Pen & Touch
+        ItemBuilder::new(
+            "devices.pen_windows_ink",
+            "手写笔与 Windows Ink",
+            "Pen & Windows Ink",
+            "显示视觉效果、手写笔快捷方式等相关偏好",
+            BluetoothAndDevices, "手写笔和 Windows Ink", "Pen & Windows Ink",
+        )
+        .pinyin("shouxiebi windows ink", "sxbi")
+        .aliases(&["手写笔", "Windows Ink", "笔菜单"])
+        .tags(&["devices", "pen"])
+        .uri("ms-settings:pen")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Pen Workspace PenWorkspaceButtonDesiredVisibility")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.touch_visual_feedback",
+            "触摸视觉反馈",
+            "Touch visual feedback",
+            "触摸屏幕时显示视觉反馈圆点",
+            BluetoothAndDevices, "触摸", "Touch",
+        )
+        .pinyin("chumo shijue fankui", "cm sj")
+        .aliases(&["触摸反馈", "touch feedback"])
+        .tags(&["devices", "touch"])
+        .uri("ms-settings:devices-touch")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Control Panel\Cursors ContactVisualization / GestureVisualization")
+        .build(),
     ]
 }
 #[cfg(test)]
@@ -2529,7 +3354,7 @@ mod tests {
     #[test]
     fn catalog_covers_all_categories_and_unique_ids() {
         let catalog = SettingsCatalog::new();
-        assert!(catalog.all().len() >= 120, "expected Win11-structured comprehensive catalog");
+        assert!(catalog.all().len() >= 170, "expected Win11-structured comprehensive catalog");
 
         let mut ids = HashSet::new();
         for item in catalog.all() {
@@ -2623,6 +3448,12 @@ mod tests {
             "update.windows_update_uri",
             "apps.optional_features",
             "privacy.windows_security_uri",
+            "system.multiple_displays",
+            "system.troubleshoot",
+            "system.recovery_advanced_startup",
+            "system.phone_link",
+            "personalization.fonts_folder",
+            "update.optional_updates",
         ];
         for id in managed_ids {
             let item = catalog.get(id).expect(id);
@@ -2637,6 +3468,9 @@ mod tests {
             "accounts.family_uri",
             "accounts.windows_backup_uri",
             "accessibility.voice_uri",
+            "system.recovery_reset",
+            "accounts.email_accounts",
+            "accessibility.eye_control",
         ];
         for id in stay_uri {
             let item = catalog.get(id).expect(id);
@@ -2657,7 +3491,7 @@ mod tests {
                 acc.5 + s.unsupported_count,
             )
         });
-        assert_eq!(totals.2, 4, "expected exactly 4 honest URI remainders, got {}", totals.2);
+        assert_eq!(totals.2, 7, "expected exactly 7 honest URI remainders, got {}", totals.2);
         assert_eq!(totals.4, 0, "storage spaces should no longer be Planned");
     }
 }

@@ -146,7 +146,7 @@ impl SettingCategory {
 
     pub fn description_zh(&self) -> &'static str {
         match self {
-            SettingCategory::System => "显示、声音、通知、电源、存储、剪贴板、多任务与系统信息",
+            SettingCategory::System => "显示、声音、通知、专注、电源、存储、激活、恢复、疑难解答、剪贴板、多任务与系统信息",
             SettingCategory::BluetoothAndDevices => "鼠标、键盘、打印机、触控板、蓝牙与 USB 设备",
             SettingCategory::NetworkAndInternet => "网络适配器、DNS、代理、VPN 与连接状态",
             SettingCategory::Personalization => "深浅色主题、强调色、透明效果、任务栏与视觉动画",

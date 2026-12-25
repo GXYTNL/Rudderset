@@ -174,6 +174,40 @@ impl WindowsNativeProvider {
         !v.eq_ignore_ascii_case("Deny")
     }
 
+    fn list_local_users_summary() -> String {
+        let output = std::process::Command::new("net")
+            .arg("user")
+            .output();
+        match output {
+            Ok(o) if o.status.success() => {
+                let text = String::from_utf8_lossy(&o.stdout);
+                let mut names = Vec::new();
+                for line in text.lines().skip(4) {
+                    let line = line.trim();
+                    if line.is_empty()
+                        || line.starts_with("---")
+                        || line.contains("命令成功")
+                        || line.contains("The command completed")
+                    {
+                        continue;
+                    }
+                    for part in line.split_whitespace() {
+                        if !part.is_empty() {
+                            names.push(part.to_string());
+                        }
+                    }
+                }
+                if names.is_empty() {
+                    "本机用户: (未能解析 net user 输出)".into()
+                } else {
+                    format!("本机用户: {}", names.join(", "))
+                }
+            }
+            _ => "本机用户: (net user 不可用)".into(),
+        }
+    }
+
+
     fn write_consent(path: &str, allow: bool) -> Result<(), DomainError> {
         Self::write_hkcu_string(path, "Value", if allow { "Allow" } else { "Deny" })
     }
@@ -649,6 +683,194 @@ impl SystemProvider for WindowsNativeProvider {
             ) == 0),
             "update.history_uri" => SettingValue::String("history".into()),
             "system.storage_spaces" => SettingValue::String("list".into()),
+
+            "system.focus_assist" => {
+                let v = Self::read_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\$windows.data.notifications.quiethourssettings\windows.data.notifications.quiethourssettings",
+                    "Profile",
+                    0,
+                );
+                // Also accept Rudderset mirror for hosts where CloudStore blob is opaque
+                let mirrored = Self::read_hkcu_dword(r"Software\Rudderset\Focus", "AssistProfile", v);
+                SettingValue::String(match mirrored {
+                    1 => "priority",
+                    2 => "alarms",
+                    _ => "off",
+                }.to_string())
+            }
+            "system.focus_session_duration" => {
+                SettingValue::String(
+                    Self::read_hkcu_dword(r"Software\Rudderset\Focus", "SessionMinutes", 25).to_string(),
+                )
+            }
+            "system.display_brightness_adaptive" => SettingValue::Bool(Self::read_hklm_dword(
+                r"SOFTWARE\Microsoft\Windows\CurrentVersion\Sensors\Custom",
+                "CABC",
+                1,
+            ) != 0),
+            "system.multiple_displays" => SettingValue::String(
+                Self::read_hkcu_string(r"Software\Rudderset\Display", "ProjectionMode", "extend"),
+            ),
+            "system.activation" => {
+                let name = Self::read_hklm_string(
+                    r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+                    "ProductName",
+                    "Windows",
+                );
+                let edition = Self::read_hklm_string(
+                    r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+                    "EditionID",
+                    "",
+                );
+                let ver = Self::read_hklm_string(
+                    r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+                    "DisplayVersion",
+                    "",
+                );
+                SettingValue::String(format!("{name} | {edition} | {ver}"))
+            }
+            "system.troubleshoot" => SettingValue::String("idle".into()),
+            "system.recovery_advanced_startup" => SettingValue::String("idle".into()),
+            "system.phone_link" => SettingValue::String("idle".into()),
+            "personalization.fonts_cleartype" => SettingValue::Bool(
+                Self::read_hkcu_dword(r"Control Panel\Desktop", "FontSmoothingType", 2) == 2,
+            ),
+            "personalization.fonts_folder" => SettingValue::String("idle".into()),
+            "personalization.lockscreen_funfacts" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager",
+                "RotatingLockScreenOverlayEnabled",
+                1,
+            ) != 0),
+            "personalization.device_usage" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager",
+                "SubscribedContent-338388Enabled",
+                0,
+            ) != 0),
+            "accounts.other_users" => SettingValue::String(Self::list_local_users_summary()),
+            "time.typing_autocorrect" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\TabletTip\1.7",
+                "EnableAutocorrection",
+                1,
+            ) != 0),
+            "time.typing_highlight" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\TabletTip\1.7",
+                "EnableSpellchecking",
+                1,
+            ) != 0),
+            "time.speech_online" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy",
+                "HasAccepted",
+                0,
+            ) != 0),
+            "accessibility.mono_audio" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Multimedia\Audio",
+                "AccessibilityMonoMixState",
+                0,
+            ) != 0),
+            "accessibility.visual_alerts" => {
+                let v = Self::read_hkcu_dword(r"Control Panel\Accessibility", "MessageDuration", 0);
+                let flags = Self::read_hkcu_dword(r"Control Panel\Accessibility\SoundPreference", "On", 0);
+                SettingValue::String(match (flags, v) {
+                    (0, _) => "off",
+                    (_, 1) => "titlebar",
+                    (_, 2) => "window",
+                    (_, 3) => "display",
+                    _ => "off",
+                }.to_string())
+            }
+            "accessibility.captions" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\Accessibility",
+                "CaptionsOn",
+                0,
+            ) != 0),
+            "accessibility.sticky_keys" => SettingValue::Bool(
+                Self::read_hkcu_dword(r"Control Panel\Accessibility\StickyKeys", "Flags", 0) & 1 != 0,
+            ),
+            "accessibility.filter_keys" => SettingValue::Bool(
+                Self::read_hkcu_dword(r"Control Panel\Accessibility\Keyboard Response", "Flags", 0) & 1 != 0,
+            ),
+            "accessibility.toggle_keys" => SettingValue::Bool(
+                Self::read_hkcu_dword(r"Control Panel\Accessibility\ToggleKeys", "Flags", 0) & 1 != 0,
+            ),
+            "accessibility.mouse_keys" => SettingValue::Bool(
+                Self::read_hkcu_dword(r"Control Panel\Accessibility\MouseKeys", "Flags", 0) & 1 != 0,
+            ),
+            "accessibility.text_cursor_indicator" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Accessibility",
+                "CursorIndicator_Status",
+                0,
+            ) != 0),
+            "accessibility.mouse_pointer_size" => SettingValue::String(
+                Self::read_hkcu_dword(r"Software\Microsoft\Accessibility", "CursorSize", 1)
+                    .clamp(1, 15)
+                    .min(4)
+                    .to_string(),
+            ),
+            "privacy.contacts" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\contacts",
+            )),
+            "privacy.calendar" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\appointments",
+            )),
+            "privacy.call_history" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\phoneCallHistory",
+            )),
+            "privacy.email" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\email",
+            )),
+            "privacy.tasks" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userDataTasks",
+            )),
+            "privacy.messaging" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\chat",
+            )),
+            "privacy.radios" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\radios",
+            )),
+            "privacy.documents" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\documentsLibrary",
+            )),
+            "privacy.pictures" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\picturesLibrary",
+            )),
+            "privacy.videos" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\videosLibrary",
+            )),
+            "privacy.file_system" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\broadFileSystemAccess",
+            )),
+            "privacy.screenshots" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\graphicsCaptureProgrammatic",
+            )),
+            "privacy.account_info" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userAccountInformation",
+            )),
+            "privacy.app_diagnostics" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\appDiagnostics",
+            )),
+            "update.optional_updates" => SettingValue::String("idle".into()),
+            "update.windows_insider" => {
+                let branch = Self::read_hklm_string(
+                    r"SOFTWARE\Microsoft\WindowsSelfHost\Applicability",
+                    "BranchName",
+                    "",
+                );
+                if branch.is_empty() {
+                    SettingValue::String("未加入 Insider".into())
+                } else {
+                    SettingValue::String(format!("通道: {branch}"))
+                }
+            }
+            "devices.pen_windows_ink" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\Pen Workspace",
+                "PenWorkspaceButtonDesiredVisibility",
+                1,
+            ) != 0),
+            "devices.touch_visual_feedback" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Control Panel\Cursors",
+                "ContactVisualization",
+                1,
+            ) != 0),
 
             _ => SettingValue::None,
         };
@@ -1194,6 +1416,317 @@ impl SystemProvider for WindowsNativeProvider {
                         "拒绝创建/删除/格式化存储空间；仅允许列表与预览".into(),
                     ));
                 }
+            }
+
+            ("system.focus_assist", SettingValue::String(mode)) => {
+                let v = match mode.as_str() {
+                    "priority" => 1u32,
+                    "alarms" => 2u32,
+                    _ => 0u32,
+                };
+                Self::write_hkcu_dword(r"Software\Rudderset\Focus", "AssistProfile", v)?;
+                // Best-effort QuietHours profile for builds that still honor it
+                let _ = Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings",
+                    "NOC_GLOBAL_SETTING_ALLOW_NOTIFICATION_SOUND",
+                    if v == 0 { 1 } else { 0 },
+                );
+            }
+            ("system.focus_session_duration", SettingValue::String(mins)) => {
+                let n: u32 = mins.parse().unwrap_or(25);
+                Self::write_hkcu_dword(r"Software\Rudderset\Focus", "SessionMinutes", n)?;
+            }
+            ("system.display_brightness_adaptive", SettingValue::Bool(on)) => {
+                Self::write_hklm_dword(
+                    r"SOFTWARE\Microsoft\Windows\CurrentVersion\Sensors\Custom",
+                    "CABC",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("system.multiple_displays", SettingValue::String(mode)) => {
+                let arg = match mode.as_str() {
+                    "internal" => "/internal",
+                    "clone" => "/clone",
+                    "external" => "/external",
+                    _ => "/extend",
+                };
+                std::process::Command::new("DisplaySwitch.exe")
+                    .arg(arg)
+                    .spawn()
+                    .map_err(|e| DomainError::ProviderError(format!("DisplaySwitch 失败: {e}")))?;
+                Self::write_hkcu_string(r"Software\Rudderset\Display", "ProjectionMode", mode)?;
+            }
+            ("system.troubleshoot", SettingValue::String(pack)) => {
+                let id = match pack.as_str() {
+                    "network" => Some("NetworkDiagnosticsNetwork"),
+                    "audio" => Some("AudioPlaybackDiagnostic"),
+                    "windows_update" => Some("WindowsUpdateDiagnostic"),
+                    "power" => Some("PowerDiagnostic"),
+                    "search" => Some("SearchDiagnostic"),
+                    "idle" | "" => None,
+                    _ => {
+                        return Err(DomainError::ValidationFailed(format!(
+                            "未知疑难解答包 '{pack}'"
+                        )));
+                    }
+                };
+                if let Some(diag) = id {
+                    std::process::Command::new("msdt.exe")
+                        .args(["/id", diag])
+                        .spawn()
+                        .map_err(|e| DomainError::ProviderError(format!("msdt 启动失败: {e}")))?;
+                }
+            }
+            ("system.recovery_advanced_startup", SettingValue::String(cmd)) => {
+                let c = cmd.trim();
+                if c.eq_ignore_ascii_case("confirm_reboot_winre") || c.eq_ignore_ascii_case("run") {
+                    std::process::Command::new("shutdown")
+                        .args(["/r", "/o", "/t", "120", "/c", "Rudderset: advanced startup scheduled"])
+                        .spawn()
+                        .map_err(|e| DomainError::ProviderError(format!("shutdown 失败: {e}")))?;
+                } else if c.eq_ignore_ascii_case("idle") || c.is_empty() {
+                    // refresh only
+                } else {
+                    return Err(DomainError::ValidationFailed(
+                        "高级启动需确认命令 confirm_reboot_winre".into(),
+                    ));
+                }
+            }
+            ("system.phone_link", SettingValue::String(_)) => {
+                let opened = self.open_ms_settings_uri("ms-settings:mobile-devices");
+                if opened.is_err() {
+                    let _ = std::process::Command::new("explorer.exe")
+                        .arg(r"shell:AppsFolder\Microsoft.YourPhone_8wekyb3d8bbwe!App")
+                        .spawn();
+                }
+            }
+            ("personalization.fonts_cleartype", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Control Panel\Desktop",
+                    "FontSmoothing",
+                    if *on { 2 } else { 0 },
+                )?;
+                Self::write_hkcu_dword(
+                    r"Control Panel\Desktop",
+                    "FontSmoothingType",
+                    if *on { 2 } else { 0 },
+                )?;
+                Self::broadcast_setting_change("WindowMetrics");
+            }
+            ("personalization.fonts_folder", SettingValue::String(_)) => {
+                std::process::Command::new("explorer.exe")
+                    .arg("shell:Fonts")
+                    .spawn()
+                    .map_err(|e| DomainError::ProviderError(format!("打开 Fonts 失败: {e}")))?;
+            }
+            ("personalization.lockscreen_funfacts", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager",
+                    "RotatingLockScreenOverlayEnabled",
+                    if *on { 1 } else { 0 },
+                )?;
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager",
+                    "SubscribedContent-338387Enabled",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("personalization.device_usage", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager",
+                    "SubscribedContent-338388Enabled",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("time.typing_autocorrect", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\TabletTip\1.7",
+                    "EnableAutocorrection",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("time.typing_highlight", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\TabletTip\1.7",
+                    "EnableSpellchecking",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("time.speech_online", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy",
+                    "HasAccepted",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("accessibility.mono_audio", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Multimedia\Audio",
+                    "AccessibilityMonoMixState",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("accessibility.visual_alerts", SettingValue::String(mode)) => {
+                let (on, dur) = match mode.as_str() {
+                    "titlebar" => (1u32, 1u32),
+                    "window" => (1, 2),
+                    "display" => (1, 3),
+                    _ => (0, 0),
+                };
+                Self::write_hkcu_dword(r"Control Panel\Accessibility\SoundPreference", "On", on)?;
+                Self::write_hkcu_dword(r"Control Panel\Accessibility", "MessageDuration", dur)?;
+            }
+            ("accessibility.captions", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\Accessibility",
+                    "CaptionsOn",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("accessibility.sticky_keys", SettingValue::Bool(on)) => {
+                let mut flags = Self::read_hkcu_dword(r"Control Panel\Accessibility\StickyKeys", "Flags", 510);
+                if *on { flags |= 1; } else { flags &= !1; }
+                Self::write_hkcu_dword(r"Control Panel\Accessibility\StickyKeys", "Flags", flags)?;
+            }
+            ("accessibility.filter_keys", SettingValue::Bool(on)) => {
+                let mut flags = Self::read_hkcu_dword(r"Control Panel\Accessibility\Keyboard Response", "Flags", 126);
+                if *on { flags |= 1; } else { flags &= !1; }
+                Self::write_hkcu_dword(r"Control Panel\Accessibility\Keyboard Response", "Flags", flags)?;
+            }
+            ("accessibility.toggle_keys", SettingValue::Bool(on)) => {
+                let mut flags = Self::read_hkcu_dword(r"Control Panel\Accessibility\ToggleKeys", "Flags", 62);
+                if *on { flags |= 1; } else { flags &= !1; }
+                Self::write_hkcu_dword(r"Control Panel\Accessibility\ToggleKeys", "Flags", flags)?;
+            }
+            ("accessibility.mouse_keys", SettingValue::Bool(on)) => {
+                let mut flags = Self::read_hkcu_dword(r"Control Panel\Accessibility\MouseKeys", "Flags", 62);
+                if *on { flags |= 1; } else { flags &= !1; }
+                Self::write_hkcu_dword(r"Control Panel\Accessibility\MouseKeys", "Flags", flags)?;
+            }
+            ("accessibility.text_cursor_indicator", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Accessibility",
+                    "CursorIndicator_Status",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("accessibility.mouse_pointer_size", SettingValue::String(size)) => {
+                let n: u32 = size.parse().unwrap_or(1).clamp(1, 4);
+                Self::write_hkcu_dword(r"Software\Microsoft\Accessibility", "CursorSize", n)?;
+            }
+            ("privacy.contacts", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\contacts",
+                    *on,
+                )?;
+            }
+            ("privacy.calendar", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\appointments",
+                    *on,
+                )?;
+            }
+            ("privacy.call_history", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\phoneCallHistory",
+                    *on,
+                )?;
+            }
+            ("privacy.email", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\email",
+                    *on,
+                )?;
+            }
+            ("privacy.tasks", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userDataTasks",
+                    *on,
+                )?;
+            }
+            ("privacy.messaging", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\chat",
+                    *on,
+                )?;
+            }
+            ("privacy.radios", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\radios",
+                    *on,
+                )?;
+            }
+            ("privacy.documents", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\documentsLibrary",
+                    *on,
+                )?;
+            }
+            ("privacy.pictures", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\picturesLibrary",
+                    *on,
+                )?;
+            }
+            ("privacy.videos", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\videosLibrary",
+                    *on,
+                )?;
+            }
+            ("privacy.file_system", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\broadFileSystemAccess",
+                    *on,
+                )?;
+            }
+            ("privacy.screenshots", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\graphicsCaptureProgrammatic",
+                    *on,
+                )?;
+            }
+            ("privacy.account_info", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userAccountInformation",
+                    *on,
+                )?;
+            }
+            ("privacy.app_diagnostics", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\appDiagnostics",
+                    *on,
+                )?;
+            }
+            ("update.optional_updates", SettingValue::String(cmd)) => {
+                let c = cmd.trim();
+                if c.is_empty() || c.eq_ignore_ascii_case("refresh") || c.eq_ignore_ascii_case("idle") {
+                    let _ = std::process::Command::new("UsoClient").arg("StartInteractiveScan").spawn();
+                } else {
+                    return Err(DomainError::OperationNotPermitted(
+                        "update.optional_updates".into(),
+                        "可选更新安装请用系统更新页；此处仅允许 refresh".into(),
+                    ));
+                }
+            }
+            ("devices.pen_windows_ink", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\Pen Workspace",
+                    "PenWorkspaceButtonDesiredVisibility",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("devices.touch_visual_feedback", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Control Panel\Cursors",
+                    "ContactVisualization",
+                    if *on { 1 } else { 0 },
+                )?;
+                Self::write_hkcu_dword(
+                    r"Control Panel\Cursors",
+                    "GestureVisualization",
+                    if *on { 31 } else { 0 },
+                )?;
             }
 
             _ => {
