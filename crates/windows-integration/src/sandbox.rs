@@ -189,6 +189,18 @@ impl SystemProvider for SandboxProvider {
                 }
             }
         }
+        if setting_id == "system.storage_spaces" {
+            match value {
+                SettingValue::String(op) if matches!(op.as_str(), "list" | "preview") => {}
+                SettingValue::String(op) if op == "blocked_mutate" || op.starts_with("destroy:") || op.starts_with("format:") => {
+                    return Err(DomainError::OperationNotPermitted(
+                        setting_id.to_string(),
+                        "沙箱拒绝创建/删除/格式化存储空间；仅允许列表与预览".into(),
+                    ));
+                }
+                _ => {}
+            }
+        }
         let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
         guard.values.insert(setting_id.to_string(), value.clone());
         self.persist(&guard)
@@ -462,5 +474,30 @@ mod tests {
                 &SettingValue::String("preview_format".into()),
             )
             .expect("preview_format must be allowed");
+    }
+
+    #[test]
+    fn storage_spaces_blocked_mutate_is_rejected() {
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let dir = std::env::temp_dir().join(format!("rudderset-spaces-gate-{nanos}"));
+        let catalog = SettingsCatalog::new();
+        let provider = SandboxProvider::new(&dir, &catalog).unwrap();
+        let err = provider
+            .write_setting(
+                "system.storage_spaces",
+                &SettingValue::String("blocked_mutate".into()),
+            )
+            .expect_err("blocked_mutate must fail");
+        let msg = err.to_string();
+        assert!(
+            msg.contains("存储空间") || msg.contains("拒绝"),
+            "unexpected error: {msg}"
+        );
+        provider
+            .write_setting("system.storage_spaces", &SettingValue::String("list".into()))
+            .expect("list must be allowed");
+        provider
+            .write_setting("system.storage_spaces", &SettingValue::String("preview".into()))
+            .expect("preview must be allowed");
     }
 }

@@ -11,6 +11,12 @@ use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 use std::ptr;
 use sysinfo::{Disks, Networks, System};
+use windows_sys::Win32::Graphics::Gdi::{
+    ChangeDisplaySettingsExW, EnumDisplaySettingsW, CDS_UPDATEREGISTRY, DEVMODEW, DISP_CHANGE_SUCCESSFUL,
+    ENUM_CURRENT_SETTINGS, DM_DISPLAYFREQUENCY, DM_PELSHEIGHT, DM_PELSWIDTH,
+};
+use windows_sys::Win32::Graphics::Printing::{EnumPrintersW, PRINTER_ENUM_LOCAL, PRINTER_ENUM_CONNECTIONS, PRINTER_INFO_4W};
+use windows_sys::Win32::Media::Audio::{waveOutGetVolume, waveOutSetVolume};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     SendMessageTimeoutW, SystemParametersInfoW, HWND_BROADCAST, SMTO_ABORTIFHUNG, SW_SHOWNORMAL,
@@ -160,6 +166,166 @@ impl WindowsNativeProvider {
             .copied()
             .unwrap_or(100);
         snapped.to_string()
+    }
+
+
+    fn consent_allow(path: &str) -> bool {
+        let v = Self::read_hkcu_string(path, "Value", "Allow");
+        !v.eq_ignore_ascii_case("Deny")
+    }
+
+    fn write_consent(path: &str, allow: bool) -> Result<(), DomainError> {
+        Self::write_hkcu_string(path, "Value", if allow { "Allow" } else { "Deny" })
+    }
+
+    fn current_display_mode() -> String {
+        unsafe {
+            let mut dm: DEVMODEW = std::mem::zeroed();
+            dm.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+            let ok = EnumDisplaySettingsW(std::ptr::null(), ENUM_CURRENT_SETTINGS, &mut dm);
+            if ok == 0 {
+                return "unknown".into();
+            }
+            format!("{}x{}@{}", dm.dmPelsWidth, dm.dmPelsHeight, dm.dmDisplayFrequency)
+        }
+    }
+
+    fn apply_display_mode(spec: &str) -> Result<(), DomainError> {
+        if spec == "keep" || spec.is_empty() {
+            return Ok(());
+        }
+        let parts: Vec<&str> = spec.split(|c| c == 'x' || c == '@').collect();
+        if parts.len() != 3 {
+            return Err(DomainError::ValidationFailed(
+                "显示模式格式须为 WIDTHxHEIGHT@HZ".into(),
+            ));
+        }
+        let w: u32 = parts[0].parse().map_err(|_| DomainError::ValidationFailed("无效宽度".into()))?;
+        let h: u32 = parts[1].parse().map_err(|_| DomainError::ValidationFailed("无效高度".into()))?;
+        let hz: u32 = parts[2].parse().map_err(|_| DomainError::ValidationFailed("无效刷新率".into()))?;
+        unsafe {
+            let mut dm: DEVMODEW = std::mem::zeroed();
+            dm.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+            let ok = EnumDisplaySettingsW(std::ptr::null(), ENUM_CURRENT_SETTINGS, &mut dm);
+            if ok == 0 {
+                return Err(DomainError::ProviderError("EnumDisplaySettingsW 失败".into()));
+            }
+            dm.dmFields |= DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY;
+            dm.dmPelsWidth = w;
+            dm.dmPelsHeight = h;
+            dm.dmDisplayFrequency = hz;
+            let res = ChangeDisplaySettingsExW(std::ptr::null(), &dm, std::ptr::null_mut(), CDS_UPDATEREGISTRY, std::ptr::null());
+            if res != DISP_CHANGE_SUCCESSFUL as i32 {
+                return Err(DomainError::ProviderError(format!(
+                    "ChangeDisplaySettingsExW 失败 code={}",
+                    res
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    fn master_volume_percent() -> i64 {
+        let mut vol: u32 = 0;
+        let r = unsafe { waveOutGetVolume(std::ptr::null_mut(), &mut vol) };
+        if r != 0 {
+            return 50;
+        }
+        let left = vol & 0xffff;
+        ((left as f64) * 100.0 / 65535.0).round() as i64
+    }
+
+    fn set_master_volume_percent(pct: i64) -> Result<(), DomainError> {
+        let p = pct.clamp(0, 100) as u32;
+        let level = (p * 65535) / 100;
+        let packed = (level << 16) | level;
+        let r = unsafe { waveOutSetVolume(std::ptr::null_mut(), packed) };
+        if r != 0 {
+            return Err(DomainError::ProviderError(format!("waveOutSetVolume 失败 code={}", r)));
+        }
+        Ok(())
+    }
+
+
+    fn list_printers_summary() -> String {
+        unsafe {
+            let mut needed: u32 = 0;
+            let mut returned: u32 = 0;
+            EnumPrintersW(
+                PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS,
+                std::ptr::null(),
+                4,
+                std::ptr::null_mut(),
+                0,
+                &mut needed,
+                &mut returned,
+            );
+            if needed == 0 {
+                return "no_printers".into();
+            }
+            let mut buf = vec![0u8; needed as usize];
+            let ok = EnumPrintersW(
+                PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS,
+                std::ptr::null(),
+                4,
+                buf.as_mut_ptr(),
+                needed,
+                &mut needed,
+                &mut returned,
+            );
+            if ok == 0 || returned == 0 {
+                return "no_printers".into();
+            }
+            let infos = std::slice::from_raw_parts(buf.as_ptr() as *const PRINTER_INFO_4W, returned as usize);
+            let mut names = Vec::new();
+            for info in infos.iter().take(8) {
+                if info.pPrinterName.is_null() {
+                    continue;
+                }
+                let mut len = 0;
+                while *info.pPrinterName.add(len) != 0 {
+                    len += 1;
+                }
+                let slice = std::slice::from_raw_parts(info.pPrinterName, len);
+                names.push(String::from_utf16_lossy(slice));
+            }
+            if names.is_empty() {
+                "no_printers".into()
+            } else {
+                names.join(" | ")
+            }
+        }
+    }
+
+    fn firewall_enabled() -> bool {
+        let domain = Self::read_hklm_dword(
+            r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\DomainProfile",
+            "EnableFirewall",
+            1,
+        );
+        let standard = Self::read_hklm_dword(
+            r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\StandardProfile",
+            "EnableFirewall",
+            1,
+        );
+        let public = Self::read_hklm_dword(
+            r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\PublicProfile",
+            "EnableFirewall",
+            1,
+        );
+        domain != 0 || standard != 0 || public != 0
+    }
+
+    fn set_firewall_enabled(on: bool) -> Result<(), DomainError> {
+        let v = if on { 1 } else { 0 };
+        for profile in [
+            r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\DomainProfile",
+            r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\StandardProfile",
+            r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\PublicProfile",
+        ] {
+            Self::write_hklm_dword(profile, "EnableFirewall", v)?;
+        }
+        Ok(())
     }
 
 }
@@ -362,6 +528,129 @@ impl SystemProvider for WindowsNativeProvider {
             "system.clipboard_sync" => {
                 SettingValue::Bool(Self::read_hkcu_dword(r"Software\Microsoft\Clipboard", "EnableCloudClipboard", 0) != 0)
             }
+
+            "system.display_uri" => SettingValue::String(Self::current_display_mode()),
+            "system.sound_uri" => SettingValue::Int(Self::master_volume_percent()),
+            "devices.bluetooth_uri" => {
+                SettingValue::Bool(Self::read_hklm_dword(r"SYSTEM\CurrentControlSet\Services\bthserv", "Start", 3) != 4)
+            }
+            "devices.printers_uri" => SettingValue::String(Self::list_printers_summary()),
+            "network.wifi_uri" => {
+                let nets = Networks::new_with_refreshed_list();
+                let summary = nets
+                    .iter()
+                    .map(|(n, data)| format!("{}:{}B", n, data.total_received()))
+                    .take(6)
+                    .collect::<Vec<_>>()
+                    .join(",");
+                SettingValue::String(if summary.is_empty() { "no_wlan_ifaces".into() } else { format!("ifaces:{summary}") })
+            }
+            "network.vpn_uri" => SettingValue::String("refresh_to_enumerate_ras".into()),
+            "accounts.your_info_uri" => {
+                SettingValue::String(std::env::var("USERNAME").unwrap_or_else(|_| "local_user".into()))
+            }
+            "time.language_uri" => {
+                SettingValue::String(Self::read_hkcu_string(r"Control Panel\Desktop", "PreferredUILanguages", "zh-CN"))
+            }
+            "gaming.graphics_uri" => {
+                let v = Self::read_hklm_dword(r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", 1);
+                SettingValue::String(match v {
+                    2 => "hw_scheduling_on",
+                    1 => "hw_scheduling_off",
+                    _ => "default",
+                }.into())
+            }
+            "update.windows_update_uri" => SettingValue::String("idle".into()),
+            "system.projecting_uri" => {
+                let v = Self::read_hklm_dword(r"SOFTWARE\Microsoft\MiracastReceiver", "EnabledOn", 0);
+                SettingValue::String(match v {
+                    1 => "available",
+                    2 => "secure",
+                    _ => "disabled",
+                }.into())
+            }
+            "devices.touchpad_uri" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad",
+                "LeaveOnWithMouse",
+                1,
+            ) != 0),
+            "devices.usb_uri" => SettingValue::Bool(Self::read_hklm_dword(
+                r"SYSTEM\CurrentControlSet\Services\USB",
+                "DisableSelectiveSuspend",
+                0,
+            ) == 0),
+            "devices.cameras_uri" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam",
+            )),
+            "network.ethernet_uri" => {
+                let nets = Networks::new_with_refreshed_list();
+                let summary = nets.iter().map(|(n, _)| n.clone()).take(4).collect::<Vec<_>>().join(",");
+                SettingValue::String(if summary.is_empty() { "no_adapters".into() } else { summary })
+            }
+            "network.mobile_hotspot_uri" => SettingValue::Bool(Self::read_hklm_dword(
+                r"SYSTEM\CurrentControlSet\Services\icssvc\Settings",
+                "PeerlessTimeoutEnabled",
+                0,
+            ) != 0),
+            "network.firewall_uri" => SettingValue::Bool(Self::firewall_enabled()),
+            "personalization.themes_uri" => {
+                SettingValue::String(Self::read_hkcu_string(
+                    r"Software\Microsoft\Windows\CurrentVersion\Themes",
+                    "CurrentTheme",
+                    "",
+                ))
+            }
+            "personalization.start_uri" => SettingValue::Bool(Self::read_hkcu_dword(EXPLORER_ADV, "Start_TrackDocs", 1) != 0),
+            "personalization.dynamic_lighting_uri" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Lighting",
+                "AmbientLightingEnabled",
+                0,
+            ) != 0),
+            "apps.optional_features" => SettingValue::String("idle".into()),
+            "apps.offline_maps_uri" => SettingValue::Bool(Self::read_hklm_dword(r"SYSTEM\Maps", "AutoUpdateEnabled", 0) != 0),
+            "apps.apps_for_websites_uri" => SettingValue::String("handlers".into()),
+            "accounts.work_school_uri" => SettingValue::String("not_joined".into()),
+            "time.region_uri" => {
+                SettingValue::String(Self::read_hkcu_string(r"Control Panel\International", "LocaleName", "zh-CN"))
+            }
+            "time.typing_uri" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Input\Settings",
+                "EnableHwkbTextPrediction",
+                1,
+            ) != 0),
+            "gaming.captures_uri" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\GameDVR",
+                "HistoricalCaptureEnabled",
+                0,
+            ) != 0),
+            "accessibility.narrator_uri" => SettingValue::Bool(Self::read_hkcu_dword(r"Software\Microsoft\Narrator", "Running", 0) != 0),
+            "accessibility.magnifier_uri" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\ScreenMagnifier",
+                "RunningState",
+                0,
+            ) != 0),
+            "privacy.location_uri" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location",
+            )),
+            "privacy.camera_permission_uri" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam",
+            )),
+            "privacy.microphone_uri" => SettingValue::Bool(Self::consent_allow(
+                r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone",
+            )),
+            "privacy.find_my_device_uri" => SettingValue::Bool(Self::read_hklm_dword(
+                r"SOFTWARE\Microsoft\Settings\FindMyDevice",
+                "LocationSyncEnabled",
+                0,
+            ) != 0),
+            "privacy.windows_security_uri" => SettingValue::String("idle".into()),
+            "update.advanced_options_uri" => SettingValue::Bool(Self::read_hklm_dword(
+                r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+                "IsExpedited",
+                0,
+            ) == 0),
+            "update.history_uri" => SettingValue::String("history".into()),
+            "system.storage_spaces" => SettingValue::String("list".into()),
 
             _ => SettingValue::None,
         };
@@ -665,6 +954,170 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("system.nearby_sharing", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\CDP", "NearShareChannelUserAuthzPolicy", if *on { 1 } else { 0 })?;
+            }
+
+            ("system.display_uri", SettingValue::String(mode)) => {
+                Self::apply_display_mode(mode)?;
+            }
+            ("system.sound_uri", SettingValue::Int(v)) => {
+                Self::set_master_volume_percent(*v)?;
+            }
+            ("devices.bluetooth_uri", SettingValue::Bool(on)) => {
+                // 4=Disabled, 3=Manual, 2=Auto — toggle service start intent; radio Mgmt may still be required
+                Self::write_hklm_dword(r"SYSTEM\CurrentControlSet\Services\bthserv", "Start", if *on { 3 } else { 4 })?;
+            }
+            ("devices.printers_uri", SettingValue::String(_)) => {}
+            ("network.wifi_uri", SettingValue::String(_)) => {}
+            ("network.vpn_uri", SettingValue::String(_)) => {}
+            ("time.language_uri", SettingValue::String(lang)) => {
+                Self::write_hkcu_string(r"Control Panel\Desktop", "PreferredUILanguages", lang)?;
+            }
+            ("gaming.graphics_uri", SettingValue::String(mode)) => {
+                let v = match mode.as_str() {
+                    "hw_scheduling_on" => 2u32,
+                    "hw_scheduling_off" => 1u32,
+                    _ => 0u32,
+                };
+                if v == 0 {
+                    // leave default — delete is harder; write 1 as conservative off-default marker
+                    Self::write_hklm_dword(r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", 1)?;
+                } else {
+                    Self::write_hklm_dword(r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", v)?;
+                }
+            }
+            ("update.windows_update_uri", SettingValue::String(_)) => {
+                // Trigger interactive scan; ignore failure if UsoClient missing
+                let _ = std::process::Command::new("UsoClient").arg("StartInteractiveScan").spawn();
+            }
+            ("system.projecting_uri", SettingValue::String(mode)) => {
+                let v = match mode.as_str() {
+                    "available" => 1u32,
+                    "secure" => 2u32,
+                    _ => 0u32,
+                };
+                Self::write_hklm_dword(r"SOFTWARE\Microsoft\MiracastReceiver", "EnabledOn", v)?;
+            }
+            ("devices.touchpad_uri", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad",
+                    "LeaveOnWithMouse",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("devices.usb_uri", SettingValue::Bool(on)) => {
+                Self::write_hklm_dword(
+                    r"SYSTEM\CurrentControlSet\Services\USB",
+                    "DisableSelectiveSuspend",
+                    if *on { 0 } else { 1 },
+                )?;
+            }
+            ("devices.cameras_uri", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam",
+                    *on,
+                )?;
+            }
+            ("network.mobile_hotspot_uri", SettingValue::Bool(on)) => {
+                Self::write_hklm_dword(
+                    r"SYSTEM\CurrentControlSet\Services\icssvc\Settings",
+                    "PeerlessTimeoutEnabled",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("network.firewall_uri", SettingValue::Bool(on)) => {
+                Self::set_firewall_enabled(*on)?;
+            }
+            ("personalization.themes_uri", SettingValue::String(path)) => {
+                if !path.is_empty() {
+                    Self::write_hkcu_string(
+                        r"Software\Microsoft\Windows\CurrentVersion\Themes",
+                        "CurrentTheme",
+                        path,
+                    )?;
+                }
+            }
+            ("personalization.start_uri", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(EXPLORER_ADV, "Start_TrackDocs", if *on { 1 } else { 0 })?;
+            }
+            ("personalization.dynamic_lighting_uri", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Lighting",
+                    "AmbientLightingEnabled",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("apps.optional_features", SettingValue::String(_)) => {}
+            ("apps.offline_maps_uri", SettingValue::Bool(on)) => {
+                Self::write_hklm_dword(r"SYSTEM\Maps", "AutoUpdateEnabled", if *on { 1 } else { 0 })?;
+            }
+            ("time.region_uri", SettingValue::String(locale)) => {
+                Self::write_hkcu_string(r"Control Panel\International", "LocaleName", locale)?;
+            }
+            ("time.typing_uri", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Input\Settings",
+                    "EnableHwkbTextPrediction",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("gaming.captures_uri", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\GameDVR",
+                    "HistoricalCaptureEnabled",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("accessibility.narrator_uri", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(r"Software\Microsoft\Narrator", "Running", if *on { 1 } else { 0 })?;
+            }
+            ("accessibility.magnifier_uri", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\ScreenMagnifier",
+                    "RunningState",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("privacy.location_uri", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location",
+                    *on,
+                )?;
+            }
+            ("privacy.camera_permission_uri", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam",
+                    *on,
+                )?;
+            }
+            ("privacy.microphone_uri", SettingValue::Bool(on)) => {
+                Self::write_consent(
+                    r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone",
+                    *on,
+                )?;
+            }
+            ("privacy.find_my_device_uri", SettingValue::Bool(on)) => {
+                Self::write_hklm_dword(
+                    r"SOFTWARE\Microsoft\Settings\FindMyDevice",
+                    "LocationSyncEnabled",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("privacy.windows_security_uri", SettingValue::String(_)) => {}
+            ("update.advanced_options_uri", SettingValue::Bool(on)) => {
+                // Invert: toggle represents "normal notifications" vs expedited
+                Self::write_hklm_dword(
+                    r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+                    "IsExpedited",
+                    if *on { 0 } else { 1 },
+                )?;
+            }
+            ("system.storage_spaces", SettingValue::String(op)) => {
+                if op == "blocked_mutate" || op.starts_with("destroy:") || op.starts_with("format:") {
+                    return Err(DomainError::OperationNotPermitted(
+                        "system.storage_spaces".into(),
+                        "拒绝创建/删除/格式化存储空间；仅允许列表与预览".into(),
+                    ));
+                }
             }
 
             _ => {

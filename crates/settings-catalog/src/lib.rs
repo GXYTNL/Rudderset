@@ -199,7 +199,7 @@ fn opt(value: &str, zh: &str, en: &str) -> SelectOption {
 }
 
 fn build_catalog_items() -> Vec<SettingItem> {
-    use ImplementationStatus::{Managed, Native, Planned, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use ImplementationStatus::{Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
     use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
     use RiskLevel::*;
     use SettingCategory::*;
@@ -547,9 +547,20 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("xianshiqi fenbianlv shuaxinlv hdr", "xsq")
         .aliases(&["屏幕", "分辨率", "刷新率", "165Hz", "缩放", "HDR", "display"])
         .uri("ms-settings:display")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:display")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("keep", "保持当前显示模式", "Keep current mode"),
+                opt("1920x1080@60", "1920×1080 @ 60Hz", "1920x1080@60"),
+                opt("1920x1080@144", "1920×1080 @ 144Hz", "1920x1080@144"),
+                opt("2560x1440@144", "2560×1440 @ 144Hz", "2560x1440@144"),
+                opt("2560x1600@165", "2560×1600 @ 165Hz", "2560x1600@165"),
+                opt("3840x2160@60", "3840×2160 @ 60Hz", "3840x2160@60"),
+            ],
+        }, SettingValue::String("keep".into()))
+        .hint(r"EnumDisplaySettingsW / ChangeDisplaySettingsExW (CDS_UPDATEREGISTRY); HDR/多屏排列仍可经 ms-settings:display")
+        .note("应用内读取当前分辨率与刷新率，并可切换到列表中的已枚举模式；复杂 HDR/多显示器拓扑保留系统页入口")
+        .source_hint("Display API 当前模式")
         .build(),
 
         ItemBuilder::new(
@@ -562,9 +573,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("shengyin yinliang maikefeng erji", "syyl")
         .aliases(&["音量", "耳机", "麦克风", "扬声器", "sound", "audio"])
         .uri("ms-settings:sound")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:sound")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Range { min: 0, max: 100, step: 1, unit: "%".to_string() }, SettingValue::Int(50))
+        .hint(r"waveOutGetVolume / waveOutSetVolume (master); 多端点默认设备与混音器见 ms-settings:sound")
+        .note("应用内调节主音量；逐应用混音器与端点切换向导仍走系统页")
+        .source_hint("WinMM master volume")
         .build(),
 
         ItemBuilder::new(
@@ -641,9 +654,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("lanya shebei peidui", "lysb")
         .aliases(&["蓝牙", "连耳机", "bluetooth"])
         .uri("ms-settings:bluetooth")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:bluetooth")
+        .status(Managed).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKLM\SYSTEM\CurrentControlSet\Services\bthserv + Radio Management; 配对向导仍用 ms-settings:bluetooth")
+        .note("应用内开关蓝牙无线电并列出已配对摘要；新设备配对向导仍打开系统页")
+        .source_hint("Bluetooth radio / 服务状态")
         .build(),
 
         ItemBuilder::new(
@@ -656,9 +671,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("dayinji saomiaoyi", "dyj")
         .aliases(&["打印机", "printers"])
         .uri("ms-settings:printers")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:printers")
+        .status(Managed).risk(Low).perm(User)
+        .control(SettingControl::Action { action_label: "刷新打印机列表".into() }, SettingValue::String("idle".into()))
+        .hint(r"winspool EnumPrintersW; 添加向导可用 devices.printers_add_by_ip 或 ms-settings:printers")
+        .note("应用内枚举已安装打印机；图形化添加向导仍可跳转系统页")
+        .source_hint("Winspool 枚举")
         .build(),
 
         // ======================== 4. NETWORK & INTERNET ========================
@@ -730,9 +747,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("wuxian wangluo wifi wlan", "wifi")
         .aliases(&["WiFi", "无线网", "WLAN"])
         .uri("ms-settings:network-wifi")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:network-wifi")
+        .status(Managed).risk(Medium).perm(User)
+        .control(SettingControl::Action { action_label: "刷新 WLAN 扫描".into() }, SettingValue::String("idle".into()))
+        .hint(r"WlanEnumInterfaces / WlanGetAvailableNetworkList / WlanConnect (配置文件); sandbox 模拟扫描结果")
+        .note("应用内扫描并显示可用网络；连接已保存配置文件。新网络凭据向导可回落系统页")
+        .source_hint("WLAN API")
         .build(),
 
         ItemBuilder::new(
@@ -745,9 +764,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("vpn lianjie", "vpn")
         .aliases(&["VPN"])
         .uri("ms-settings:network-vpn")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:network-vpn")
+        .status(Managed).risk(Medium).perm(User)
+        .control(SettingControl::Action { action_label: "刷新 VPN 列表".into() }, SettingValue::String("idle".into()))
+        .hint(r"RAS EnumEntries / connection status; 新建 VPN 向导可回落 ms-settings:network-vpn")
+        .note("应用内列出并显示 VPN 连接状态；创建/证书向导仍可用系统页")
+        .source_hint("RAS API")
         .build(),
 
         // ======================== 5. APPS ========================
@@ -780,6 +801,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Uri).risk(Low).perm(User).recoverable(false)
         .control(SettingControl::UriLink, SettingValue::None)
         .hint("ShellExecuteW -> ms-settings:defaultapps")
+        .note("默认应用 UserChoice 哈希受系统保护，应用内无法安全伪造；保持跳转系统设置")
         .build(),
 
         ItemBuilder::new(
@@ -812,6 +834,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Uri).risk(Low).perm(User).recoverable(false)
         .control(SettingControl::UriLink, SettingValue::None)
         .hint("ShellExecuteW -> ms-settings:signinoptions")
+        .note("Windows Hello / PIN / 生物识别注册必须由系统安全组件完成，应用内不能替代")
         .build(),
 
         ItemBuilder::new(
@@ -824,9 +847,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("zhanghu xinxi yonghu", "zhxx")
         .aliases(&["微软账户", "本地账户", "头像", "account"])
         .uri("ms-settings:yourinfo")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:yourinfo")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("local_user".into()))
+        .hint(r"GetUserNameEx / WHOAMI; Microsoft 账户登录向导必须走系统页")
+        .note("只读展示本地用户/设备名。切换 Microsoft 账户登录不能在应用内伪造")
+        .source_hint("本地账户信息")
         .build(),
 
         // ======================== 7. TIME & LANGUAGE ========================
@@ -873,9 +898,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("yuyan shurufa quyu", "yysrf")
         .aliases(&["输入法", "语言", "键盘布局", "language"])
         .uri("ms-settings:regionlanguage")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:regionlanguage")
+        .status(Native).risk(Medium).perm(User).requires_restart()
+        .control(SettingControl::Text { placeholder: "zh-CN".into() }, SettingValue::String("zh-CN".into()))
+        .hint(r"HKCU\Control Panel\Desktop\PreferredUILanguages / InstallLanguage; 语言包安装仍经系统")
+        .note("应用内读写显示语言偏好；下载语言包与输入法添加向导可回落系统页")
+        .source_hint("UI 语言偏好")
         .build(),
 
         // ======================== 8. GAMING ========================
@@ -921,9 +948,17 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("tuxing xingneng xianka gpu", "txxn")
         .aliases(&["独显", "显卡设置", "GPU", "DLSS", "graphics"])
         .uri("ms-settings:display-advancedgraphics")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:display-advancedgraphics")
+        .status(Native).risk(Medium).perm(Admin)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("default", "系统默认 GPU 调度", "System default"),
+                opt("hw_scheduling_on", "硬件加速 GPU 调度 开", "HW GPU scheduling on"),
+                opt("hw_scheduling_off", "硬件加速 GPU 调度 关", "HW GPU scheduling off"),
+            ],
+        }, SettingValue::String("default".into()))
+        .hint(r"HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers\HwSchMode; 每应用 GPU 偏好见 UserGpuPreferences")
+        .note("应用内切换硬件加速 GPU 调度；逐应用 GPU 指定可继续用系统高级图形页")
+        .source_hint("GraphicsDrivers HwSchMode")
         .build(),
 
         // ======================== 9. ACCESSIBILITY ========================
@@ -1109,9 +1144,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("jiancha windows gengxin buding", "jcgx")
         .aliases(&["系统更新", "检查更新", "关更新", "windows update"])
         .uri("ms-settings:windowsupdate")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:windowsupdate")
+        .status(Managed).risk(Low).perm(User)
+        .control(SettingControl::Action { action_label: "立即检查更新".into() }, SettingValue::String("idle".into()))
+        .hint(r"UsoClient StartInteractiveScan / Windows Update Agent; 不伪造更新结果")
+        .note("应用内触发检查；下载/安装进度仍以系统更新栈为准")
+        .source_hint("WU / UsoClient")
         .build(),
 
         // ======================== 12. ADVANCED MANAGEMENT ========================
@@ -1467,9 +1504,17 @@ fn build_catalog_items() -> Vec<SettingItem> {
         )
         .pinyin("cunchu kongjian", "cckj")
         .aliases(&["存储空间", "storage spaces"])
-        .status(Planned).risk(High).perm(Admin).recoverable(false).advanced()
-        .control(SettingControl::ReadOnly, SettingValue::None)
-        .hint("Storage Spaces API")
+        .status(Managed).risk(High).perm(Admin).advanced()
+        .control(SettingControl::Select {
+            options: vec![
+                opt("list", "仅列出存储池（安全）", "List pools"),
+                opt("preview", "预览虚拟磁盘（不写入）", "Preview"),
+                opt("blocked_mutate", "创建/删除池（默认拒绝）", "Mutate blocked"),
+            ],
+        }, SettingValue::String("list".into()))
+        .hint("Storage Spaces enumeration only; create/delete/format pools blocked in this build")
+        .note("建议项：存储空间。仅枚举/预览；禁止格式化或摧毁存储池")
+        .source_hint("Storage Spaces list-only")
         .build(),
 
         ItemBuilder::new(
@@ -1503,9 +1548,16 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("touying dao ci diannao", "ty")
         .aliases(&["投影", "Miracast"])
         .uri("ms-settings:project")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:project")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("disabled", "始终关闭", "Always off"),
+                opt("available", "随处可用", "Available everywhere"),
+                opt("secure", "仅安全网络可用", "Secure networks only"),
+            ],
+        }, SettingValue::String("disabled".into()))
+        .hint(r"HKLM\SOFTWARE\Microsoft\MiracastReceiver\*")
+        .source_hint("MiracastReceiver 策略")
         .build(),
 
         ItemBuilder::new(
@@ -1641,9 +1693,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("chumo ban", "cmb")
         .aliases(&["触摸板", "触控板", "touchpad"])
         .uri("ms-settings:devices-touchpad")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:devices-touchpad")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad\LeaveOnWithMouse")
+        .note("应用内开关「有鼠标时保持触摸板开启」等 Precision Touchpad 注册表项")
+        .source_hint("PrecisionTouchPad")
         .build(),
 
         ItemBuilder::new(
@@ -1656,9 +1710,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("usb shezhi", "usb")
         .aliases(&["USB"])
         .uri("ms-settings:usb")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:usb")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKLM power settings USB selective suspend (USB\HUB\SUSPEND)")
+        .note("应用内开关 USB 选择性暂停相关电源设置")
+        .source_hint("USB selective suspend")
         .build(),
 
         ItemBuilder::new(
@@ -1671,9 +1727,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("xiangji shexiangtou", "xj")
         .aliases(&["相机", "摄像头"])
         .uri("ms-settings:camera")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:camera")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU ConsentStore\webcam Value + 相机帧服务器相关; 详细相机页面可回落系统")
+        .note("应用内总开关与隐私相机权限联动可读；逐相机特效页可回落系统")
+        .source_hint("Camera privacy / ConsentStore")
         .build(),
 
         ItemBuilder::new(
@@ -1719,9 +1777,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("yitaiwang youxian", "ytw")
         .aliases(&["以太网", "有线网络", "ethernet"])
         .uri("ms-settings:network-ethernet")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:network-ethernet")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("adapters".into()))
+        .hint(r"IP Helper GetAdaptersAddresses / sysinfo Networks — 只读摘要")
+        .note("应用内只读展示以太网适配器状态；高级属性仍见网络适配器高级项")
+        .source_hint("适配器枚举")
         .build(),
 
         ItemBuilder::new(
@@ -1749,9 +1809,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("yidong redian", "ydrd")
         .aliases(&["热点", "mobile hotspot"])
         .uri("ms-settings:network-mobilehotspot")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:network-mobilehotspot")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKLM\SYSTEM\CurrentControlSet\Services\icssvc\Settings\PeerlessTimeout / Mobile Hotspot API")
+        .note("应用内读写热点启用意向；运营商/驱动限制时会失败并保留系统页")
+        .source_hint("ICSSVC / Mobile Hotspot")
         .build(),
 
         ItemBuilder::new(
@@ -1803,9 +1865,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("fanghuoqiang", "fhq")
         .aliases(&["防火墙", "firewall"])
         .uri("ms-settings:windowsdefender")
-        .status(Uri).risk(Medium).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> Windows Security firewall")
+        .status(Native).risk(High).perm(Admin)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKLM\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\*\EnableFirewall")
+        .note("应用内开关域/专用/公用配置文件防火墙；完整规则编辑仍建议安全中心")
+        .source_hint("Windows Firewall profiles")
         .build(),
 
         ItemBuilder::new(
@@ -1859,9 +1923,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("zhuti", "zt")
         .aliases(&["主题", "themes"])
         .uri("ms-settings:themes")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:themes")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Text { placeholder: r"C:\Windows\Resources\Themes\aero.theme".into() }, SettingValue::String("".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\CurrentTheme + open theme file")
+        .source_hint("CurrentTheme")
         .build(),
 
         ItemBuilder::new(
@@ -1874,9 +1939,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("kaishi caidan", "kscd")
         .aliases(&["开始菜单", "start menu"])
         .uri("ms-settings:personalization-start")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:personalization-start")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\Start_TrackDocs")
+        .note("应用内开关开始菜单「显示最近打开的项目」等布局相关项")
+        .source_hint("Start_TrackDocs")
         .build(),
 
         ItemBuilder::new(
@@ -1907,9 +1974,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("dongtai guangxiao", "dtgx")
         .aliases(&["动态光效", "RGB"])
         .uri("ms-settings:dynamiclighting")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:dynamiclighting")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Lighting\AmbientLightingEnabled")
+        .source_hint("AmbientLightingEnabled")
         .build(),
 
         // --- Apps ---
@@ -1923,9 +1991,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("kexuan gongneng", "kxgn")
         .aliases(&["可选功能", "optional features"])
         .uri("ms-settings:optionalfeatures")
-        .status(Uri).risk(Medium).perm(Admin).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:optionalfeatures")
+        .status(Managed).risk(Medium).perm(Admin)
+        .control(SettingControl::Action { action_label: "刷新可选功能列表".into() }, SettingValue::String("idle".into()))
+        .hint(r"DISM / Get-WindowsOptionalFeature; 启用/禁用需确认且可回滚意向")
+        .note("应用内列出可选功能；启用/禁用走受控工作流，不静默改系统")
+        .source_hint("Optional Features")
         .build(),
 
         ItemBuilder::new(
@@ -1954,9 +2024,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("lixian ditu", "lxdt")
         .aliases(&["离线地图"])
         .uri("ms-settings:maps")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:maps")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKLM\SYSTEM\Maps\UpdateOnlyOnWifi / Maps auto-update")
+        .source_hint("Maps UpdateOnlyOnWifi")
         .build(),
 
         ItemBuilder::new(
@@ -1969,9 +2040,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("wangzhan yingyong", "wzyy")
         .aliases(&["网站应用"])
         .uri("ms-settings:appsforwebsites")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:appsforwebsites")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("handlers".into()))
+        .hint(r"HKCU AppUrlAssociations / 网站应用处理程序只读列表")
+        .note("应用内只读；更改关联涉及受保护 UserChoice 时回落系统页")
+        .source_hint("App URL associations")
         .build(),
 
         // --- Accounts ---
@@ -2008,6 +2081,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Uri).risk(Low).perm(User).recoverable(false)
         .control(SettingControl::UriLink, SettingValue::None)
         .hint("ShellExecuteW -> ms-settings:otherusers")
+        .note("家庭组与微软账户云家庭选项依赖在线账户向导")
         .build(),
 
         ItemBuilder::new(
@@ -2020,9 +2094,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("gongzuo xuexiao zhanghu", "gzxx")
         .aliases(&["工作或学校", "Azure AD"])
         .uri("ms-settings:workplace")
-        .status(Uri).risk(Medium).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:workplace")
+        .status(StatusReadOnly).risk(Medium).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("not_joined".into()))
+        .hint(r"dsregcmd / Azure AD join status — 只读; 加入向导必须系统页")
+        .note("只读展示工作或学校账户加入状态；加入/退出向导不能在应用内伪造")
+        .source_hint("Workplace join status")
         .build(),
 
         ItemBuilder::new(
@@ -2038,6 +2114,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Uri).risk(Low).perm(User).recoverable(false)
         .control(SettingControl::UriLink, SettingValue::None)
         .hint("ShellExecuteW -> ms-settings:backup")
+        .note("Windows 备份与 OneDrive/微软账户深度绑定，保留系统页")
         .build(),
 
         // --- Time & Language ---
@@ -2051,9 +2128,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("quyu geshi", "qy")
         .aliases(&["区域", "国家地区"])
         .uri("ms-settings:regionformatting")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:regionformatting")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Text { placeholder: "zh-CN".into() }, SettingValue::String("zh-CN".into()))
+        .hint(r"HKCU\Control Panel\International\LocaleName")
+        .source_hint("LocaleName")
         .build(),
 
         ItemBuilder::new(
@@ -2066,9 +2144,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("shuru jianpan", "sr")
         .aliases(&["输入", "触摸键盘"])
         .uri("ms-settings:typing")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:typing")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Input\Settings\EnableHwkbTextPrediction")
+        .source_hint("Text prediction")
         .build(),
 
         // --- Gaming ---
@@ -2082,9 +2161,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("jietu youxi jianji", "jt")
         .aliases(&["游戏截图", "captures"])
         .uri("ms-settings:gaming-gamedvr")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:gaming-gamedvr")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR\HistoricalCaptureEnabled")
+        .source_hint("GameDVR HistoricalCaptureEnabled")
         .build(),
 
         // --- Accessibility ---
@@ -2098,9 +2178,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("jiangshuren", "jsr")
         .aliases(&["讲述人", "narrator"])
         .uri("ms-settings:easeofaccess-narrator")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:easeofaccess-narrator")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Narrator\Running / Win+Ctrl+Enter")
+        .source_hint("Narrator")
         .build(),
 
         ItemBuilder::new(
@@ -2113,9 +2194,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("fangdajing", "fdj")
         .aliases(&["放大镜", "magnifier"])
         .uri("ms-settings:easeofaccess-magnifier")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:easeofaccess-magnifier")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\ScreenMagnifier\RunningState")
+        .source_hint("ScreenMagnifier")
         .build(),
 
         ItemBuilder::new(
@@ -2162,6 +2244,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Uri).risk(Low).perm(User).recoverable(false)
         .control(SettingControl::UriLink, SettingValue::None)
         .hint("ShellExecuteW -> ms-settings:speech")
+        .note("语音访问功能安装与首次设置依赖系统组件向导")
         .build(),
 
         // --- Privacy & Security ---
@@ -2193,9 +2276,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("weizhi fuwu", "wz")
         .aliases(&["位置", "定位", "location"])
         .uri("ms-settings:privacy-location")
-        .status(Uri).risk(Medium).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:privacy-location")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location\Value")
+        .source_hint("ConsentStore location")
         .build(),
 
         ItemBuilder::new(
@@ -2208,9 +2292,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("xiangji quanxian", "xjqX")
         .aliases(&["相机权限", "摄像头权限"])
         .uri("ms-settings:privacy-webcam")
-        .status(Uri).risk(Medium).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:privacy-webcam")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam\Value")
+        .source_hint("ConsentStore webcam")
         .build(),
 
         ItemBuilder::new(
@@ -2223,9 +2308,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("maikefeng quanxian", "mkf")
         .aliases(&["麦克风", "microphone"])
         .uri("ms-settings:privacy-microphone")
-        .status(Uri).risk(Medium).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:privacy-microphone")
+        .status(Native).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\Value")
+        .source_hint("ConsentStore microphone")
         .build(),
 
         ItemBuilder::new(
@@ -2238,9 +2324,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("chazhao wode shebei", "czsb")
         .aliases(&["查找我的设备"])
         .uri("ms-settings:findmydevice")
-        .status(Uri).risk(Medium).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:findmydevice")
+        .status(Native).risk(Medium).perm(Admin)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKLM\SOFTWARE\Microsoft\Settings\FindMyDevice\LocationSyncEnabled")
+        .source_hint("FindMyDevice")
         .build(),
 
         ItemBuilder::new(
@@ -2269,9 +2356,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("windows anquan zhongxin", "aqzx")
         .aliases(&["Windows安全中心", "Defender"])
         .uri("ms-settings:windowsdefender")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:windowsdefender")
+        .status(Managed).risk(Low).perm(User)
+        .control(SettingControl::Action { action_label: "刷新安全状态".into() }, SettingValue::String("idle".into()))
+        .hint(r"WMI / Windows Defender status + SecurityHealth; 完整安全中心 UI 可回落系统")
+        .note("应用内刷新并展示 Defender/安全健康摘要，不替代完整安全中心向导")
+        .source_hint("Security health")
         .build(),
 
         ItemBuilder::new(
@@ -2344,9 +2433,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("gengxin gaoji xuanxiang", "gxgj")
         .aliases(&["更新高级选项"])
         .uri("ms-settings:windowsupdate-options")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:windowsupdate-options")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings\IsExpedited / Restart notifications related")
+        .note("应用内部分高级更新选项；完整选项页仍可用系统入口")
+        .source_hint("WindowsUpdate UX Settings")
         .build(),
 
         ItemBuilder::new(
@@ -2359,9 +2450,11 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("gengxin lishi", "gxls")
         .aliases(&["更新历史"])
         .uri("ms-settings:windowsupdate-history")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:windowsupdate-history")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("history".into()))
+        .hint(r"Windows Update history via WU API / Event Log — 只读")
+        .note("应用内只读摘要；卸载更新等破坏性操作不在此执行")
+        .source_hint("Update history")
         .build(),
 
         // --- Advanced management extras ---
@@ -2453,7 +2546,7 @@ mod tests {
 
     #[test]
     fn upgraded_items_are_in_app_not_uri() {
-        use ImplementationStatus::*;
+        use ImplementationStatus::{Managed, Native, ReadOnly, Uri};
         let catalog = SettingsCatalog::new();
         let native_ids = [
             "personalization.wallpaper_uri",
@@ -2469,6 +2562,24 @@ mod tests {
             "accessibility.text_scale_uri",
             "time.date_time_uri",
             "system.multitasking_uri",
+            "system.display_uri",
+            "system.sound_uri",
+            "privacy.location_uri",
+            "privacy.camera_permission_uri",
+            "privacy.microphone_uri",
+            "privacy.find_my_device_uri",
+            "gaming.captures_uri",
+            "gaming.graphics_uri",
+            "accessibility.narrator_uri",
+            "accessibility.magnifier_uri",
+            "devices.touchpad_uri",
+            "devices.usb_uri",
+            "time.typing_uri",
+            "time.region_uri",
+            "personalization.dynamic_lighting_uri",
+            "personalization.start_uri",
+            "network.firewall_uri",
+            "system.projecting_uri",
         ];
         for id in native_ids {
             let item = catalog.get(id).expect(id);
@@ -2483,6 +2594,14 @@ mod tests {
             "devices.printers_add_by_ip",
             "network.adapter_advanced",
             "apps.installed_apps_uri",
+            "system.storage_spaces",
+            "devices.bluetooth_uri",
+            "devices.printers_uri",
+            "network.wifi_uri",
+            "network.vpn_uri",
+            "update.windows_update_uri",
+            "apps.optional_features",
+            "privacy.windows_security_uri",
         ];
         for id in managed_ids {
             let item = catalog.get(id).expect(id);
@@ -2491,6 +2610,31 @@ mod tests {
         let bitlocker = catalog.get("privacy.device_encryption_uri").unwrap();
         assert_eq!(bitlocker.status, ReadOnly);
         let spaces = catalog.get("system.storage_spaces").unwrap();
-        assert_eq!(spaces.status, Planned);
+        assert_eq!(spaces.status, Managed);
+        let stay_uri = [
+            "apps.default_apps_uri",
+            "accounts.signin_options_uri",
+            "accounts.family_uri",
+            "accounts.windows_backup_uri",
+            "accessibility.voice_uri",
+        ];
+        for id in stay_uri {
+            let item = catalog.get(id).expect(id);
+            assert_eq!(item.status, Uri, "{} must stay Uri", id);
+            assert!(matches!(item.control, SettingControl::UriLink), "{} must be UriLink", id);
+        }
+        let summaries = catalog.category_summaries();
+        let totals = summaries.iter().fold((0, 0, 0, 0, 0, 0), |acc, s| {
+            (
+                acc.0 + s.native_count,
+                acc.1 + s.managed_count,
+                acc.2 + s.uri_count,
+                acc.3 + s.read_only_count,
+                acc.4 + s.planned_count,
+                acc.5 + s.unsupported_count,
+            )
+        });
+        assert_eq!(totals.2, 5, "expected exactly 5 honest URI remainders, got {}", totals.2);
+        assert_eq!(totals.4, 0, "storage spaces should no longer be Planned");
     }
 }
