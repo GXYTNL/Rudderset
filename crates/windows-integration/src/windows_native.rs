@@ -784,10 +784,7 @@ impl SystemProvider for WindowsNativeProvider {
             }
             "devices.device_manager" => SettingValue::String(crate::windows_managed_ops::device_manager_summary()),
             "devices.printers_add_by_ip" => SettingValue::String(crate::windows_endpoints::printers_summary()),
-            "network.adapter_advanced" => {
-                let v = Self::read_hklm_dword(r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters", "DisabledComponents", 0);
-                SettingValue::String(if v == 0 { "ipv6_enabled" } else { "ipv6_disabled" }.to_string())
-            }
+            "network.adapter_advanced" => SettingValue::String(crate::windows_managed_ops::adapter_bindings_summary()),
             "network.ipv6_enabled" => {
                 let v = Self::read_hklm_dword(r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters", "DisabledComponents", 0);
                 SettingValue::Bool(v == 0)
@@ -1100,7 +1097,7 @@ impl SystemProvider for WindowsNativeProvider {
                 0,
             ) != 0),
             "network.advanced_sharing" => SettingValue::String(crate::windows_managed_ops::advanced_sharing_summary()),
-            "privacy.search_windows" => SettingValue::String("idle".into()),
+            "privacy.search_windows" => SettingValue::String(crate::windows_managed_ops::search_indexing_summary()),
 
             "accessibility.mono_audio" => SettingValue::Bool(Self::read_hkcu_dword(
                 r"Software\Microsoft\Multimedia\Audio",
@@ -1629,9 +1626,8 @@ impl SystemProvider for WindowsNativeProvider {
             ("devices.printers_add_by_ip", SettingValue::String(target)) => {
                 let _result = crate::windows_managed_ops::printer_add_by_ip(target)?;
             }
-            ("network.adapter_advanced", SettingValue::String(mode)) => {
-                let v = if mode == "ipv6_disabled" { 0xFFu32 } else { 0 };
-                Self::write_hklm_dword(r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters", "DisabledComponents", v)?;
+            ("network.adapter_advanced", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::adapter_bindings_apply(cmd)?;
             }
             ("network.ipv6_enabled", SettingValue::Bool(on)) => {
                 Self::write_hklm_dword(r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters", "DisabledComponents", if *on { 0 } else { 0xFF })?;
@@ -2091,13 +2087,8 @@ impl SystemProvider for WindowsNativeProvider {
             ("network.advanced_sharing", SettingValue::String(cmd)) => {
                 let _ = crate::windows_managed_ops::advanced_sharing_apply(cmd)?;
             }
-            ("privacy.search_windows", SettingValue::String(_)) => {
-                let opened = self.open_ms_settings_uri("ms-settings:cortana-windowssearch");
-                if opened.is_err() {
-                    let _ = std::process::Command::new("control.exe")
-                        .arg("srchadmin.dll")
-                        .spawn();
-                }
+            ("privacy.search_windows", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::search_indexing_apply(cmd)?;
             }
             ("personalization.fonts_cleartype", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(

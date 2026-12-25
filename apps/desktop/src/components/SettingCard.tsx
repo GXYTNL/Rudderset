@@ -1052,15 +1052,19 @@ const EndpointPanel: React.FC<{
   if (id === "network.advanced_sharing") {
     const discovery = takeField(raw, "discovery") ?? "?";
     const fileshare = takeField(raw, "fileshare") ?? "?";
+    const publicfolder = takeField(raw, "publicfolder") ?? "?";
+    const password = takeField(raw, "password") ?? "?";
     return (
       <div className="endpoint-panel">
         <div className="endpoint-toolbar">
-          <span className="meta-chip">网络发现：{discovery}</span>
+          <span className="meta-chip">发现：{discovery}</span>
           <span className="meta-chip">文件共享：{fileshare}</span>
+          <span className="meta-chip">公共文件夹：{publicfolder}</span>
+          <span className="meta-chip">密码保护：{password}</span>
           <button className="btn" onClick={() => send("refresh")}>刷新</button>
         </div>
         <div className="endpoint-section">
-          <div className="endpoint-section-title">应用内开关（防火墙规则组，需管理员）</div>
+          <div className="endpoint-section-title">应用内开关（需管理员，均回读验证）</div>
           <div className="endpoint-row">
             <span>网络发现</span>
             <div className="endpoint-actions">
@@ -1075,14 +1079,111 @@ const EndpointPanel: React.FC<{
               <button className="btn" onClick={() => send("fileshare:off")}>关闭</button>
             </div>
           </div>
+          <div className="endpoint-row">
+            <span>公共文件夹共享</span>
+            <div className="endpoint-actions">
+              <button className="btn btn-primary" onClick={() => send("publicfolder:on")}>开启</button>
+              <button className="btn" onClick={() => send("publicfolder:off")}>关闭</button>
+            </div>
+          </div>
+          <div className="endpoint-row">
+            <span>密码保护共享</span>
+            <div className="endpoint-actions">
+              <button className="btn btn-primary" onClick={() => send("password:on")}>开启</button>
+              <button className="btn" onClick={() => send("password:off")}>关闭</button>
+            </div>
+          </div>
         </div>
         <div className="endpoint-toolbar">
           <button className="btn" onClick={() => send("open")}>
-            高级共享旧界面（公共文件夹/密码保护后备） <IconExternal size={14} />
+            旧界面后备（非本项实现） <IconExternal size={14} />
           </button>
         </div>
         <div className="endpoint-hint">
-          使用 Get-NetFirewallRule 语言无关组 ID（Network Discovery / File and Printer Sharing）并回读 Enabled。公共文件夹与密码保护共享仍走系统旧界面。
+          发现/文件共享：防火墙规则组回读。公共文件夹：ISharingConfigurationManager。密码保护：LSA EveryoneIncludesAnonymous + RestrictNullSessAccess。open 仅后备。
+        </div>
+      </div>
+    );
+  }
+
+  if (id === "privacy.search_windows") {
+    const service = takeField(raw, "service") ?? "?";
+    const included = parsePipeList(takeField(raw, "included"));
+    const excluded = parsePipeList(takeField(raw, "excluded"));
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <span className="meta-chip">WSearch：{service}</span>
+          <span className="meta-chip">包含 {included.length}</span>
+          <span className="meta-chip">排除 {excluded.length}</span>
+          <button className="btn" onClick={() => send("refresh")}>刷新</button>
+          <button className="btn" onClick={() => send("rebuild")}>请求重建索引</button>
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">包含路径</div>
+          <div className="endpoint-list" style={{ maxHeight: 160, overflow: "auto" }}>
+            {included.length === 0 ? <div className="endpoint-hint">（无）</div> : included.map((p) => (
+              <div className="endpoint-row" key={"inc-" + p}>
+                <span>{p}</span>
+                <button className="btn" onClick={() => send("exclude:" + p)}>排除</button>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">排除路径</div>
+          <div className="endpoint-list" style={{ maxHeight: 160, overflow: "auto" }}>
+            {excluded.length === 0 ? <div className="endpoint-hint">（无）</div> : excluded.map((p) => (
+              <div className="endpoint-row" key={"exc-" + p}>
+                <span>{p}</span>
+                <button className="btn" onClick={() => send("include:" + p)}>重新包含</button>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="endpoint-toolbar">
+          <button className="btn" onClick={() => send("open")}>
+            索引选项旧对话框（文件类型等后备） <IconExternal size={14} />
+          </button>
+        </div>
+        <div className="endpoint-hint">
+          应用内读取 WorkingSetRules 并写回 Include；重启 WSearch 使生效。open/srchadmin 仅后备，不算完整索引管理本身。
+        </div>
+      </div>
+    );
+  }
+
+  if (id === "network.adapter_advanced") {
+    const global6 = takeField(raw, "global6") ?? "?";
+    const items = parsePipeList(takeField(raw, "items"));
+    const rows = items.map((row) => {
+      const parts = row.split("|");
+      return { name: parts[0] || "?", component: parts[1] || "?", state: parts[2] || "?" };
+    });
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <span className="meta-chip">全局 IPv6：{global6}</span>
+          <button className="btn" onClick={() => send("refresh")}>刷新</button>
+          <button className="btn btn-primary" onClick={() => send("ipv6_enabled")}>全局启用 IPv6</button>
+          <button className="btn" onClick={() => send("ipv6_disabled")}>全局禁用 IPv6</button>
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">适配器协议绑定（NetAdapterBinding）</div>
+          <div className="endpoint-list" style={{ maxHeight: 240, overflow: "auto" }}>
+            {rows.length === 0 ? <div className="endpoint-hint">（无）</div> : rows.map((r) => (
+              <div className="endpoint-row" key={r.name + r.component}>
+                <span>{r.name} · {r.component} · {r.state}</span>
+                <div className="endpoint-actions">
+                  <button className="btn btn-primary" onClick={() => send("bind:" + r.name + ":" + r.component + ":on")}>开</button>
+                  <button className="btn" onClick={() => send("bind:" + r.name + ":" + r.component + ":off")}>关</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="endpoint-hint">
+          IPv4=ms_tcpip，IPv6=ms_tcpip6；另列 ms_server/ms_msclient 等。全局 DisabledComponents 可能需重启。驱动专有属性仍可能需 ncpa.cpl。
         </div>
       </div>
     );
@@ -1110,6 +1211,8 @@ const ENDPOINT_IDS = new Set([
   "network.metered_connection",
   "system.battery_saver",
   "network.advanced_sharing",
+  "privacy.search_windows",
+  "network.adapter_advanced",
 ]);
 
 export const SettingCard: React.FC<Props> = ({

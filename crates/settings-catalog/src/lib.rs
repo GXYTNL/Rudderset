@@ -1979,23 +1979,18 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "network.adapter_advanced",
-            "网卡 IPv6 绑定偏好",
-            "NIC IPv6 preference",
-            "应用内设置 IPv6 禁用组件的全局偏好。文件共享/QoS/驱动专有属性仍建议配合 ncpa.cpl",
+            "网卡协议绑定",
+            "NIC protocol bindings",
+            "应用内列举并开关适配器 IPv4/IPv6 等协议绑定，并可设置全局 IPv6 DisabledComponents 偏好",
             NetworkAndInternet, "高级网络设置", "Advanced network settings",
         )
-        .pinyin("wangka gaoji shuxing ipv6", "wkgj")
-        .aliases(&["网卡高级", "ncpa.cpl", "IPv6", "QoS", "文件和打印机共享"])
+        .pinyin("wangka xieyi bangding", "wkxy")
+        .aliases(&["网卡高级", "ncpa.cpl", "IPv6", "IPv4", "QoS", "绑定", "ms_tcpip", "ms_tcpip6"])
         .tags(&["network", "advanced"])
         .status(Managed).risk(High).perm(Admin).advanced()
-        .control(SettingControl::Select {
-            options: vec![
-                opt("ipv6_enabled", "启用 IPv6", "IPv6 enabled"),
-                opt("ipv6_disabled", "禁用 IPv6（全局组件）", "IPv6 disabled"),
-            ],
-        }, SettingValue::String("ipv6_enabled".into()))
-        .hint(r"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\DisabledComponents")
-        .note("建议项：网卡高级属性。完整绑定/共享/QoS UI 仍部分旧界面")
+        .control(SettingControl::Action { action_label: "刷新绑定".to_string() }, SettingValue::String("refresh".to_string()))
+        .hint(r"Get/Enable/Disable-NetAdapterBinding + HKLM\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\DisabledComponents")
+        .note("Managed：bind:<适配器>:<组件>:<on|off> 与 ipv6_enabled/disabled 回读验证；驱动专有属性仍可能需 ncpa.cpl")
         .requires_restart()
         .build(),
 
@@ -3549,17 +3544,17 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "network.advanced_sharing",
             "高级共享设置",
             "Advanced sharing settings",
-            "应用内开关网络发现与文件/打印机共享（防火墙规则组）；公共文件夹与密码保护共享仍用 open 打开旧界面",
+            "应用内开关网络发现、文件/打印机共享、公共文件夹共享与密码保护共享，并回读状态",
             NetworkAndInternet, "高级网络设置", "Advanced network settings",
         )
         .pinyin("gaoji gongxiang shezhi", "gjgx")
-        .aliases(&["网络发现", "文件共享", "advanced sharing", "discovery", "fileshare"])
+        .aliases(&["网络发现", "文件共享", "公共文件夹", "密码保护共享", "advanced sharing", "discovery", "fileshare", "public folder"])
         .tags(&["network"])
         .uri("ms-settings:network-advancedsettings")
         .status(Managed).risk(Medium).perm(Admin)
         .control(SettingControl::Action { action_label: "刷新/开关共享".to_string() }, SettingValue::String("refresh".to_string()))
-        .hint(r"Get-NetFirewallRule -Group @FirewallAPI.dll,-32752/-28502 ; open -> control.exe Advanced")
-        .note("Managed：discovery:on|off 与 fileshare:on|off 经防火墙规则组回读验证；open 仅为公共文件夹/密码保护旧 UI 后备")
+        .hint(r"Firewall groups + ISharingConfigurationManager DEFSHAREID_PUBLIC + LSA EveryoneIncludesAnonymous/RestrictNullSessAccess")
+        .note("Managed：discovery/fileshare/publicfolder/password 均可应用内开关并回读；open 仅为旧界面后备")
         .build(),
 
         ItemBuilder::new(
@@ -3680,17 +3675,17 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "privacy.search_windows",
             "搜索 Windows",
             "Searching Windows",
-            "打开搜索索引选项（索引范围、排除文件夹）",
+            "应用内查看索引包含/排除路径，并可排除或重新包含路径、请求重建索引",
             PrivacyAndSecurity, "搜索 Windows", "Searching Windows",
         )
         .pinyin("sousuo windows suoyin", "sswin")
-        .aliases(&["搜索索引", "索引选项", "search indexing"])
+        .aliases(&["搜索索引", "索引选项", "search indexing", "排除文件夹"])
         .tags(&["privacy", "search"])
         .uri("ms-settings:cortana-windowssearch")
         .status(Managed).risk(Medium).perm(Admin)
-        .control(SettingControl::Action { action_label: "打开搜索索引".to_string() }, SettingValue::String("idle".to_string()))
-        .hint("control.exe srchadmin.dll / ShellExecute ms-settings:cortana-windowssearch")
-        .note("Managed：打开索引选项；完整排除路径 UI 仍由系统页完成")
+        .control(SettingControl::Action { action_label: "刷新索引范围".to_string() }, SettingValue::String("refresh".to_string()))
+        .hint(r"HKLM\SOFTWARE\Microsoft\Windows Search\CrawlScopeManager\Windows\SystemIndex\WorkingSetRules + WSearch; open=srchadmin fallback")
+        .note("Managed：WorkingSetRules 列举与 include/exclude 回读；rebuild 经 Search API；open/srchadmin 仅为文件类型等后备")
         .build(),
 
         ItemBuilder::new(

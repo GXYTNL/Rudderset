@@ -459,6 +459,128 @@ impl SystemProvider for SandboxProvider {
                 return Ok(());
             }
         }
+
+        if setting_id == "network.advanced_sharing" {
+            if let SettingValue::String(cmd) = value {
+                let lower = cmd.trim().to_ascii_lowercase();
+                let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                let current = match guard.values.get(setting_id) {
+                    Some(SettingValue::String(s)) if s.starts_with("advanced_sharing:") => s.clone(),
+                    _ => "advanced_sharing: discovery=off fileshare=on publicfolder=off password=on ; note=sandbox".to_string(),
+                };
+                let mut discovery = current.split_whitespace().find_map(|p| p.strip_prefix("discovery=")).unwrap_or("off").trim_matches(';').to_string();
+                let mut fileshare = current.split_whitespace().find_map(|p| p.strip_prefix("fileshare=")).unwrap_or("on").trim_matches(';').to_string();
+                let mut publicfolder = current.split_whitespace().find_map(|p| p.strip_prefix("publicfolder=")).unwrap_or("off").trim_matches(';').to_string();
+                let mut password = current.split_whitespace().find_map(|p| p.strip_prefix("password=")).unwrap_or("on").trim_matches(';').to_string();
+                if lower.is_empty() || lower == "refresh" || lower == "list" || lower == "idle" || lower == "ready" || lower == "open" || lower == "launch" {
+                } else if let Some(rest) = lower.strip_prefix("discovery:") {
+                    discovery = if rest == "on" { "on" } else { "off" }.into();
+                } else if let Some(rest) = lower.strip_prefix("fileshare:").or_else(|| lower.strip_prefix("sharing:")) {
+                    fileshare = if rest == "on" { "on" } else { "off" }.into();
+                } else if let Some(rest) = lower.strip_prefix("publicfolder:") {
+                    publicfolder = if rest == "on" { "on" } else { "off" }.into();
+                } else if let Some(rest) = lower.strip_prefix("password:").or_else(|| lower.strip_prefix("pwd:")) {
+                    password = if rest == "on" { "on" } else { "off" }.into();
+                } else {
+                    return Err(DomainError::ValidationFailed(format!("unknown advanced sharing cmd")));
+                }
+                let summary = format!(
+                    "advanced_sharing: discovery={discovery} fileshare={fileshare} publicfolder={publicfolder} password={password} ; note=sandbox"
+                );
+                guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                self.persist(&guard)?;
+                return Ok(());
+            }
+        }
+        if setting_id == "privacy.search_windows" {
+            if let SettingValue::String(cmd) = value {
+                let raw = cmd.trim();
+                let lower = raw.to_ascii_lowercase();
+                let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                let current = match guard.values.get(setting_id) {
+                    Some(SettingValue::String(s)) if s.starts_with("search_index:") => s.clone(),
+                    _ => "search_index: service=running included=C:\\Users excluded=C:\\Temp ; note=sandbox".to_string(),
+                };
+                let mut included: Vec<String> = current
+                    .split_whitespace()
+                    .find_map(|p| p.strip_prefix("included="))
+                    .map(|v| v.trim_matches(';').split("||").filter(|s| !s.is_empty() && *s != "(none)").map(|s| s.to_string()).collect())
+                    .unwrap_or_default();
+                let mut excluded: Vec<String> = current
+                    .split_whitespace()
+                    .find_map(|p| p.strip_prefix("excluded="))
+                    .map(|v| v.trim_matches(';').split("||").filter(|s| !s.is_empty() && *s != "(none)").map(|s| s.to_string()).collect())
+                    .unwrap_or_default();
+                if lower.is_empty() || lower == "refresh" || lower == "list" || lower == "idle" || lower == "open" || lower == "launch" || lower == "rebuild" || lower == "reindex" {
+                } else if let Some(path) = raw.strip_prefix("exclude:") {
+                    let path = path.trim().to_string();
+                    included.retain(|p| p != &path);
+                    if !excluded.contains(&path) { excluded.push(path); }
+                } else if let Some(path) = raw.strip_prefix("include:") {
+                    let path = path.trim().to_string();
+                    excluded.retain(|p| p != &path);
+                    if !included.contains(&path) { included.push(path); }
+                } else {
+                    return Err(DomainError::ValidationFailed(format!("unknown search index cmd")));
+                }
+                let inc = if included.is_empty() { "(none)".into() } else { included.join("||") };
+                let exc = if excluded.is_empty() { "(none)".into() } else { excluded.join("||") };
+                let summary = format!("search_index: service=running included={inc} excluded={exc} ; note=sandbox");
+                guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                self.persist(&guard)?;
+                return Ok(());
+            }
+        }
+        if setting_id == "network.adapter_advanced" {
+            if let SettingValue::String(cmd) = value {
+                let lower = cmd.trim().to_ascii_lowercase();
+                let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                let current = match guard.values.get(setting_id) {
+                    Some(SettingValue::String(s)) if s.starts_with("adapter_bindings:") => s.clone(),
+                    _ => "adapter_bindings: global6=ipv6_enabled items=Ethernet|ms_tcpip|on||Ethernet|ms_tcpip6|on ; note=sandbox".to_string(),
+                };
+                let mut global6 = current.split_whitespace().find_map(|p| p.strip_prefix("global6=")).unwrap_or("ipv6_enabled").trim_matches(';').to_string();
+                let mut items = current
+                    .split_whitespace()
+                    .find_map(|p| p.strip_prefix("items="))
+                    .map(|v| v.trim_matches(';').to_string())
+                    .unwrap_or_else(|| "(none)".into());
+                if lower.is_empty() || lower == "refresh" || lower == "list" || lower == "idle" {
+                } else if lower == "ipv6_enabled" || lower == "global6:on" {
+                    global6 = "ipv6_enabled".into();
+                } else if lower == "ipv6_disabled" || lower == "global6:off" {
+                    global6 = "ipv6_disabled".into();
+                } else if let Some(rest) = cmd.trim().strip_prefix("bind:") {
+                    let parts: Vec<&str> = rest.splitn(3, ':').collect();
+                    if parts.len() != 3 {
+                        return Err(DomainError::ValidationFailed("bind format error".into()));
+                    }
+                    let want = parts[2].trim().to_ascii_lowercase();
+                    let on = want == "on" || want == "1" || want == "true";
+                    let key = format!("{}|{}", parts[0].trim(), parts[1].trim());
+                    let rows: Vec<String> = if items == "(none)" { Vec::new() } else { items.split("||").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect() };
+                    let mut found = false;
+                    let rows: Vec<String> = rows.into_iter().map(|r| {
+                        let p: Vec<&str> = r.split('|').collect();
+                        if p.len() >= 3 && format!("{}|{}", p[0], p[1]) == key {
+                            found = true;
+                            format!("{}|{}|{}", p[0], p[1], if on { "on" } else { "off" })
+                        } else { r }
+                    }).collect();
+                    if !found {
+                        return Err(DomainError::ValidationFailed(format!("missing binding {key}")));
+                    }
+                    items = rows.join("||");
+                } else {
+                    return Err(DomainError::ValidationFailed(format!("unknown adapter cmd")));
+                }
+                let summary = format!("adapter_bindings: global6={global6} items={items} ; note=sandbox");
+                guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                self.persist(&guard)?;
+                return Ok(());
+            }
+        }
+
 if setting_id == "advanced.cleanmgr" {
             return sandbox_command(
                 self,

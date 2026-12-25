@@ -19,5 +19,6 @@ Run Rudderset.exe on Windows 11 x64. WebView2 runtime is required (usually prein
 
 Rebuilt 2026-12-25 night Asia/Shanghai (local upgrade; not pushed).
 Catalog 210: Native 124 / Managed 62 / ReadOnly 19 / Uri 3.
-Mobile hotspot: WinRT NetworkOperatorTetheringManager with readback.
-Advanced sharing: in-app discovery/fileshare firewall toggles; legacy UI is fallback only.
+Advanced sharing: in-app discovery/fileshare/publicfolder/password with readback; open is fallback only.
+Search Windows: WorkingSetRules include/exclude in-app; srchadmin open is fallback.
+Adapter advanced: NetAdapterBinding IPv4/IPv6 + common bindings in-app.

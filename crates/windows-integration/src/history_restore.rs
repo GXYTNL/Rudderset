@@ -85,10 +85,12 @@ pub fn plan_history_restore(
         "system.recovery_advanced_startup" => HistoryRestore::Unavailable(
             "高级启动会安排重启，不能从历史恢复撤销。".into(),
         ),
-        "personalization.fonts_folder" | "privacy.search_windows" => {
+        "personalization.fonts_folder" => {
             HistoryRestore::Unavailable("该操作只打开界面，没有可恢复的设置变更。".into())
         }
         "network.advanced_sharing" => restore_advanced_sharing(prev, &cmd),
+        "privacy.search_windows" => restore_search_indexing(prev, &cmd),
+        "network.adapter_advanced" => restore_adapter_bindings(prev, &cmd),
         "personalization.fonts_installed" => {
             if is_refresh(cmd.as_str()) || cmd.eq_ignore_ascii_case("open") {
                 HistoryRestore::Unavailable("刷新字体列表或打开 Fonts 文件夹后备没有可恢复的设置变更。".into())
@@ -178,28 +180,37 @@ fn restore_advanced_sharing(prev: &str, cmd: &str) -> HistoryRestore {
             "打开高级共享旧界面或刷新列表没有可恢复的设置变更。".into(),
         );
     }
-    // Prefer restoring discovery/fileshare from previous summary when possible.
     let mut commands = Vec::new();
-    if let Some(v) = prev.split_whitespace().find_map(|p| p.strip_prefix("discovery=")) {
-        let v = v.trim_matches(|ch| ch == ';' || ch == ',');
-        if v == "on" || v == "off" {
-            commands.push(("network.advanced_sharing".into(), format!("discovery:{v}")));
-        }
-    }
-    if let Some(v) = prev.split_whitespace().find_map(|p| p.strip_prefix("fileshare=")) {
-        let v = v.trim_matches(|ch| ch == ';' || ch == ',');
-        if v == "on" || v == "off" {
-            commands.push(("network.advanced_sharing".into(), format!("fileshare:{v}")));
+    for (key, prefix) in [
+        ("discovery=", "discovery:"),
+        ("fileshare=", "fileshare:"),
+        ("publicfolder=", "publicfolder:"),
+        ("password=", "password:"),
+    ] {
+        if let Some(v) = prev.split_whitespace().find_map(|p| p.strip_prefix(key)) {
+            let v = v.trim_matches(|ch| ch == ';' || ch == ',');
+            if v == "on" || v == "off" {
+                commands.push(("network.advanced_sharing".into(), format!("{prefix}{v}")));
+            }
         }
     }
     if commands.is_empty() {
-        // Fall back: invert the recorded command when it is a toggle.
         if let Some(rest) = c.strip_prefix("discovery:") {
             let back = if rest == "on" { "off" } else { "on" };
             commands.push(("network.advanced_sharing".into(), format!("discovery:{back}")));
         } else if let Some(rest) = c.strip_prefix("fileshare:").or_else(|| c.strip_prefix("sharing:")) {
             let back = if rest == "on" { "off" } else { "on" };
             commands.push(("network.advanced_sharing".into(), format!("fileshare:{back}")));
+        } else if let Some(rest) = c.strip_prefix("publicfolder:") {
+            let back = if rest == "on" { "off" } else { "on" };
+            commands.push(("network.advanced_sharing".into(), format!("publicfolder:{back}")));
+        } else if let Some(rest) = c
+            .strip_prefix("password:")
+            .or_else(|| c.strip_prefix("passwordprotect:"))
+            .or_else(|| c.strip_prefix("pwd:"))
+        {
+            let back = if rest == "on" { "off" } else { "on" };
+            commands.push(("network.advanced_sharing".into(), format!("password:{back}")));
         }
     }
     if commands.is_empty() {
@@ -207,6 +218,63 @@ fn restore_advanced_sharing(prev: &str, cmd: &str) -> HistoryRestore {
     } else {
         HistoryRestore::Commands(commands)
     }
+}
+
+fn restore_search_indexing(_prev: &str, cmd: &str) -> HistoryRestore {
+    let c = cmd.trim().to_ascii_lowercase();
+    if c == "open" || c == "launch" || is_refresh(&c) || c == "rebuild" || c == "reindex" {
+        return HistoryRestore::Unavailable(
+            "打开索引选项、刷新或重建索引没有可逆的单一路径快照。".into(),
+        );
+    }
+    if let Some(path) = cmd.strip_prefix("exclude:") {
+        return HistoryRestore::Commands(vec![(
+            "privacy.search_windows".into(),
+            format!("include:{}", path.trim()),
+        )]);
+    }
+    if let Some(path) = cmd.strip_prefix("include:") {
+        return HistoryRestore::Commands(vec![(
+            "privacy.search_windows".into(),
+            format!("exclude:{}", path.trim()),
+        )]);
+    }
+    HistoryRestore::Unavailable("无法从历史推断搜索索引恢复命令。".into())
+}
+
+fn restore_adapter_bindings(prev: &str, cmd: &str) -> HistoryRestore {
+    let c = cmd.trim().to_ascii_lowercase();
+    if is_refresh(&c) {
+        return HistoryRestore::Unavailable("刷新网卡绑定列表没有可恢复变更。".into());
+    }
+    if c == "ipv6_enabled" || c == "global6:on" || c == "global6:enable" {
+        return HistoryRestore::Commands(vec![("network.adapter_advanced".into(), "ipv6_disabled".into())]);
+    }
+    if c == "ipv6_disabled" || c == "global6:off" || c == "global6:disable" {
+        return HistoryRestore::Commands(vec![("network.adapter_advanced".into(), "ipv6_enabled".into())]);
+    }
+    if let Some(rest) = cmd.strip_prefix("bind:") {
+        let parts: Vec<&str> = rest.splitn(3, ':').collect();
+        if parts.len() == 3 {
+            let state = parts[2].trim().to_ascii_lowercase();
+            let back = if state == "on" || state == "1" || state == "true" || state == "enable" {
+                "off"
+            } else {
+                "on"
+            };
+            return HistoryRestore::Commands(vec![(
+                "network.adapter_advanced".into(),
+                format!("bind:{}:{}:{back}", parts[0].trim(), parts[1].trim()),
+            )]);
+        }
+    }
+    if let Some(v) = prev.split_whitespace().find_map(|p| p.strip_prefix("global6=")) {
+        let v = v.trim_matches(|ch| ch == ';' || ch == ',');
+        if v == "ipv6_enabled" || v == "ipv6_disabled" {
+            return HistoryRestore::Commands(vec![("network.adapter_advanced".into(), v.to_string())]);
+        }
+    }
+    HistoryRestore::Unavailable("无法从历史推断网卡绑定恢复命令。".into())
 }
 
 fn restore_device(prev: &str, cmd: &str) -> HistoryRestore {
@@ -1090,6 +1158,53 @@ mod tests {
                 );
             }
             other => panic!("expected Commands, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn advanced_sharing_publicfolder_and_password_restore() {
+        let prev = s("advanced_sharing: discovery=on fileshare=on publicfolder=off password=on ; note=x");
+        let r = plan_history_restore(
+            "network.advanced_sharing",
+            &prev,
+            &s("publicfolder:on"),
+        );
+        match r {
+            HistoryRestore::Commands(cmds) => {
+                assert!(cmds.iter().any(|c| c.1 == "publicfolder:off"));
+                assert!(cmds.iter().any(|c| c.1 == "password:on"));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn adapter_bind_restores_inverse() {
+        let r = plan_history_restore(
+            "network.adapter_advanced",
+            &s("adapter_bindings: global6=ipv6_enabled items=(none)"),
+            &s("bind:Ethernet:ms_tcpip6:off"),
+        );
+        match r {
+            HistoryRestore::Commands(cmds) => {
+                assert_eq!(cmds[0].1, "bind:Ethernet:ms_tcpip6:on");
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn search_exclude_restores_include() {
+        let r = plan_history_restore(
+            "privacy.search_windows",
+            &s("search_index: service=running included=(none) excluded=(none)"),
+            &s("exclude:C:\\Temp"),
+        );
+        match r {
+            HistoryRestore::Commands(cmds) => {
+                assert_eq!(cmds[0].1, "include:C:\\Temp");
+            }
+            other => panic!("unexpected {other:?}"),
         }
     }
 

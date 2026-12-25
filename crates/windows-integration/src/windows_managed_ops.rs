@@ -869,19 +869,179 @@ fn set_firewall_group_enabled(group: &str, enabled: bool) -> Result<(), DomainEr
     Ok(())
 }
 
-/// Advanced sharing: in-app Network Discovery + File/Printer Sharing via firewall groups.
-/// `open` still launches the legacy Advanced sharing UI for public-folder / password options.
+/// Password-protected sharing via LSA + LanmanServer (matches Advanced sharing UI).
+/// ON  => EveryoneIncludesAnonymous=0, RestrictNullSessAccess=1
+/// OFF => EveryoneIncludesAnonymous=1, RestrictNullSessAccess=0
+fn password_protected_sharing_on() -> Result<bool, DomainError> {
+    let script = r#"
+$eia = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' -Name EveryoneIncludesAnonymous -ErrorAction SilentlyContinue).EveryoneIncludesAnonymous
+$rns = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters' -Name RestrictNullSessAccess -ErrorAction SilentlyContinue).RestrictNullSessAccess
+if ($null -eq $eia) { $eia = 0 }
+if ($null -eq $rns) { $rns = 1 }
+# Password-protected sharing ON when anonymous is NOT included and null sessions are restricted.
+if ([int]$eia -eq 0 -and [int]$rns -ne 0) { 'on' } else { 'off' }
+"#;
+    let out = run_powershell(script)?.trim().to_ascii_lowercase();
+    if out == "on" {
+        Ok(true)
+    } else if out == "off" {
+        Ok(false)
+    } else {
+        Err(DomainError::ProviderError(format!(
+            "无法读取密码保护共享状态: {out}"
+        )))
+    }
+}
+
+fn set_password_protected_sharing(want_on: bool) -> Result<(), DomainError> {
+    // want_on=true => require passwords (default secure)
+    let (eia, rns) = if want_on { (0u32, 1u32) } else { (1u32, 0u32) };
+    let script = format!(
+        r#"
+New-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' -Name EveryoneIncludesAnonymous -PropertyType DWord -Value {eia} -Force | Out-Null
+Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' -Name EveryoneIncludesAnonymous -Value {eia}
+New-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters' -Name RestrictNullSessAccess -PropertyType DWord -Value {rns} -Force | Out-Null
+Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters' -Name RestrictNullSessAccess -Value {rns}
+'ok'
+"#
+    );
+    let _ = run_powershell(&script)?;
+    Ok(())
+}
+
+/// Public folder sharing via ISharingConfigurationManager (DEFSHAREID_PUBLIC).
+/// Same COM surface the Advanced sharing UI uses for Public folders.
+fn public_folder_sharing_state() -> Result<String, DomainError> {
+    let script = r#"
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class RuddersetShareCfg {
+  [ComImport, Guid("B4CD448A-9C86-4466-9201-2E62105B87AE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface ISharingConfigurationManager {
+    void CreateShare(int dsid, int role);
+    void DeleteShare(int dsid);
+    [PreserveSig] int ShareExists(int dsid);
+    void GetSharePermissions(int dsid, out int role);
+    void SharePrinters();
+    void StopSharingPrinters();
+    [PreserveSig] int ArePrintersShared();
+  }
+  [ComImport, Guid("49F371E1-8C5C-4d9c-9A3B-54A6827F513C")]
+  class SharingConfigurationManager {}
+  public static string Probe() {
+    var mgr = (ISharingConfigurationManager)new SharingConfigurationManager();
+    int hr = mgr.ShareExists(2); // DEFSHAREID_PUBLIC
+    if (hr == 0) {
+      int role;
+      mgr.GetSharePermissions(2, out role);
+      return "on;role=" + role;
+    }
+    if (hr == 1) return "off;role=-1"; // S_FALSE
+    return "err;hr=" + hr;
+  }
+  public static string SetPublic(bool on) {
+    var mgr = (ISharingConfigurationManager)new SharingConfigurationManager();
+    if (on) mgr.CreateShare(2, 2); // DEFSHAREID_PUBLIC + SHARE_ROLE_CO_OWNER (read/write)
+    else mgr.DeleteShare(2);
+    return Probe();
+  }
+}
+"@
+[RuddersetShareCfg]::Probe()
+"#;
+    let out = run_powershell(script)?.trim().to_ascii_lowercase();
+    if out.starts_with("on") || out.starts_with("off") {
+        Ok(out)
+    } else {
+        Err(DomainError::ProviderError(format!(
+            "ISharingConfigurationManager 公共文件夹探测失败: {out}"
+        )))
+    }
+}
+
+fn set_public_folder_sharing(want_on: bool) -> Result<String, DomainError> {
+    let flag = if want_on { "$true" } else { "$false" };
+    let script = format!(
+        r#"
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class RuddersetShareCfg {{
+  [ComImport, Guid("B4CD448A-9C86-4466-9201-2E62105B87AE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface ISharingConfigurationManager {{
+    void CreateShare(int dsid, int role);
+    void DeleteShare(int dsid);
+    [PreserveSig] int ShareExists(int dsid);
+    void GetSharePermissions(int dsid, out int role);
+    void SharePrinters();
+    void StopSharingPrinters();
+    [PreserveSig] int ArePrintersShared();
+  }}
+  [ComImport, Guid("49F371E1-8C5C-4d9c-9A3B-54A6827F513C")]
+  class SharingConfigurationManager {{}}
+  public static string Probe() {{
+    var mgr = (ISharingConfigurationManager)new SharingConfigurationManager();
+    int hr = mgr.ShareExists(2);
+    if (hr == 0) {{
+      int role;
+      mgr.GetSharePermissions(2, out role);
+      return "on;role=" + role;
+    }}
+    if (hr == 1) return "off;role=-1";
+    return "err;hr=" + hr;
+  }}
+  public static string SetPublic(bool on) {{
+    var mgr = (ISharingConfigurationManager)new SharingConfigurationManager();
+    if (on) mgr.CreateShare(2, 2);
+    else mgr.DeleteShare(2);
+    return Probe();
+  }}
+}}
+"@
+[RuddersetShareCfg]::SetPublic({flag})
+"#
+    );
+    let out = run_powershell(&script)?.trim().to_ascii_lowercase();
+    if out.starts_with("on") || out.starts_with("off") {
+        Ok(out)
+    } else {
+        Err(DomainError::ProviderError(format!(
+            "设置公共文件夹共享失败: {out}"
+        )))
+    }
+}
+
+fn on_off_token(v: Result<bool, DomainError>) -> String {
+    match v {
+        Ok(true) => "on".into(),
+        Ok(false) => "off".into(),
+        Err(e) => format!("err({e})"),
+    }
+}
+
+/// Advanced sharing: discovery/fileshare (firewall groups) + public folder (ISharingConfigurationManager)
+/// + password-protected sharing (LSA/LanmanServer) with readback. open remains labeled legacy fallback.
 pub fn advanced_sharing_summary() -> String {
-    let discovery = match firewall_group_enabled(FW_GROUP_NETWORK_DISCOVERY) {
-        Ok(v) => if v { "on" } else { "off" }.to_string(),
+    let discovery = on_off_token(firewall_group_enabled(FW_GROUP_NETWORK_DISCOVERY));
+    let fileshare = on_off_token(firewall_group_enabled(FW_GROUP_FILE_PRINTER_SHARING));
+    let publicfolder = match public_folder_sharing_state() {
+        Ok(s) => {
+            if s.starts_with("on") {
+                "on".into()
+            } else if s.starts_with("off") {
+                "off".into()
+            } else {
+                s
+            }
+        }
         Err(e) => format!("err({e})"),
     };
-    let fileshare = match firewall_group_enabled(FW_GROUP_FILE_PRINTER_SHARING) {
-        Ok(v) => if v { "on" } else { "off" }.to_string(),
-        Err(e) => format!("err({e})"),
-    };
+    let password = on_off_token(password_protected_sharing_on());
     format!(
-        "advanced_sharing: discovery={discovery} fileshare={fileshare} ; note=firewall_groups; open=legacy_ui_for_public_folder_password"
+        "advanced_sharing: discovery={discovery} fileshare={fileshare} publicfolder={publicfolder} password={password} ; note=firewall_groups+ISharingConfigurationManager+lsa; open=legacy_fallback_only"
     )
 }
 
@@ -901,7 +1061,43 @@ pub fn advanced_sharing_apply(cmd: &str) -> Result<String, DomainError> {
             ])
             .spawn();
         return Ok(format!(
-            "opened_legacy_advanced_sharing_ui ; {}",
+            "opened_legacy_advanced_sharing_ui_fallback ; {}",
+            advanced_sharing_summary()
+        ));
+    }
+    if let Some(rest) = lower.strip_prefix("publicfolder:") {
+        let want = rest == "on" || rest == "1" || rest == "true" || rest == "enable";
+        let after = set_public_folder_sharing(want)?;
+        let on = after.starts_with("on");
+        if on != want {
+            return Err(DomainError::ProviderError(format!(
+                "已设置公共文件夹共享，但回读为 {}（需要管理员权限？）",
+                if on { "on" } else { "off" }
+            )));
+        }
+        return Ok(format!(
+            "ok; publicfolder={} verified=1 ; {}",
+            if on { "on" } else { "off" },
+            advanced_sharing_summary()
+        ));
+    }
+    if let Some(rest) = lower
+        .strip_prefix("password:")
+        .or_else(|| lower.strip_prefix("passwordprotect:"))
+        .or_else(|| lower.strip_prefix("pwd:"))
+    {
+        let want = rest == "on" || rest == "1" || rest == "true" || rest == "enable";
+        set_password_protected_sharing(want)?;
+        let after = password_protected_sharing_on()?;
+        if after != want {
+            return Err(DomainError::ProviderError(format!(
+                "已设置密码保护共享，但回读为 {}（需要管理员权限？）",
+                if after { "on" } else { "off" }
+            )));
+        }
+        return Ok(format!(
+            "ok; password={} verified=1 ; {}",
+            if after { "on" } else { "off" },
             advanced_sharing_summary()
         ));
     }
@@ -925,7 +1121,7 @@ pub fn advanced_sharing_apply(cmd: &str) -> Result<String, DomainError> {
         )
     } else {
         return Err(DomainError::ValidationFailed(
-            "未知高级共享命令（支持 discovery:on|off / fileshare:on|off / refresh / open）".into(),
+            "未知高级共享命令（支持 discovery:on|off / fileshare:on|off / publicfolder:on|off / password:on|off / refresh / open）".into(),
         ));
     };
     set_firewall_group_enabled(group, want)?;
@@ -940,6 +1136,270 @@ pub fn advanced_sharing_apply(cmd: &str) -> Result<String, DomainError> {
         "ok; {label}={} verified=1 ; {}",
         if after { "on" } else { "off" },
         advanced_sharing_summary()
+    ))
+}
+
+/// Windows Search indexing summary: WSearch service + CrawlScope WorkingSetRules include/exclude.
+pub fn search_indexing_summary() -> String {
+    let script = r#"
+$svc = Get-Service -Name WSearch -ErrorAction SilentlyContinue
+$svcState = if ($svc) { $svc.Status.ToString().ToLowerInvariant() } else { 'missing' }
+$rulesPath = 'HKLM:\SOFTWARE\Microsoft\Windows Search\CrawlScopeManager\Windows\SystemIndex\WorkingSetRules'
+$inc = New-Object System.Collections.Generic.List[string]
+$exc = New-Object System.Collections.Generic.List[string]
+if (Test-Path $rulesPath) {
+  Get-ChildItem $rulesPath -ErrorAction SilentlyContinue | ForEach-Object {
+    $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
+    if (-not $p) { return }
+    $url = [string]$p.URL
+    if ([string]::IsNullOrWhiteSpace($url)) { return }
+    $include = 0
+    try { $include = [int]$p.Include } catch { $include = 0 }
+    $short = ($url -replace '^file:///','') -replace '/$',''
+    if ($include -ne 0) { [void]$inc.Add($short) } else { [void]$exc.Add($short) }
+  }
+}
+$incS = if ($inc.Count -eq 0) { '(none)' } else { ($inc | Select-Object -First 24) -join '||' }
+$excS = if ($exc.Count -eq 0) { '(none)' } else { ($exc | Select-Object -First 24) -join '||' }
+"search_index: service=$svcState included=$incS excluded=$excS ; note=WorkingSetRules+WSearch; open=srchadmin_fallback"
+"#;
+    match run_powershell(script) {
+        Ok(s) => {
+            let t = s.trim();
+            if t.is_empty() {
+                "search_index: service=unknown included=(none) excluded=(none) ; note=empty_powershell".into()
+            } else {
+                t.to_string()
+            }
+        }
+        Err(e) => format!(
+            "search_index: service=err included=(none) excluded=(none) ; note={e}"
+        ),
+    }
+}
+
+fn search_set_scope_include(url: &str, include: bool) -> Result<(), DomainError> {
+    let url_ps = url.replace('\'', "''");
+    let inc = if include { "1" } else { "0" };
+    let script = format!(
+        r#"
+$ErrorActionPreference = 'Stop'
+$url = '{url_ps}'
+$include = {inc}
+$rulesPath = 'HKLM:\SOFTWARE\Microsoft\Windows Search\CrawlScopeManager\Windows\SystemIndex\WorkingSetRules'
+if (-not (Test-Path $rulesPath)) {{ New-Item -Path $rulesPath -Force | Out-Null }}
+$found = $null
+Get-ChildItem $rulesPath -ErrorAction SilentlyContinue | ForEach-Object {{
+  $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
+  if ($p -and [string]$p.URL -eq $url) {{ $found = $_.PSPath }}
+}}
+if ($null -eq $found) {{
+  $nums = @(Get-ChildItem $rulesPath -ErrorAction SilentlyContinue | ForEach-Object {{
+    if ($_.PSChildName -match '^\d+$') {{ [int]$_.PSChildName }}
+  }})
+  $next = if ($nums.Count -eq 0) {{ 0 }} else {{ ($nums | Measure-Object -Maximum).Maximum + 1 }}
+  $found = Join-Path $rulesPath ([string]$next)
+  New-Item -Path $found -Force | Out-Null
+  New-ItemProperty -Path $found -Name URL -PropertyType String -Value $url -Force | Out-Null
+}}
+New-ItemProperty -Path $found -Name Include -PropertyType DWord -Value $include -Force | Out-Null
+Set-ItemProperty -Path $found -Name Include -Value $include
+New-ItemProperty -Path $found -Name IsActive -PropertyType DWord -Value 1 -Force -ErrorAction SilentlyContinue | Out-Null
+try {{
+  Restart-Service -Name WSearch -Force -ErrorAction Stop
+}} catch {{
+  try {{ Stop-Service WSearch -Force -ErrorAction SilentlyContinue; Start-Service WSearch -ErrorAction SilentlyContinue }} catch {{}}
+}}
+'ok'
+"#
+    );
+    let _ = run_powershell(&script)?;
+    Ok(())
+}
+
+pub fn search_indexing_apply(cmd: &str) -> Result<String, DomainError> {
+    let raw = cmd.trim();
+    let lower = raw.to_ascii_lowercase();
+    if lower.is_empty() || lower == "idle" || lower == "ready" || lower == "refresh" || lower == "list" {
+        return Ok(search_indexing_summary());
+    }
+    if lower == "open" || lower == "launch" {
+        let _ = std::process::Command::new("control.exe")
+            .arg("srchadmin.dll")
+            .spawn();
+        return Ok(format!(
+            "opened_srchadmin_fallback ; {}",
+            search_indexing_summary()
+        ));
+    }
+    if lower == "rebuild" || lower == "reindex" {
+        let script = r#"
+$ErrorActionPreference = 'Stop'
+# Best-effort rebuild via Search API catalog reset request through PowerShell COM late bind.
+$t = [type]::GetTypeFromCLSID([guid]'7D096C5F-AC08-4F1F-BEB7-5C22C517CE39')
+$mgr = [Activator]::CreateInstance($t)
+$cat = $mgr.GetCatalog('SystemIndex')
+$cat.Reindex()
+'reindex_requested'
+"#;
+        match run_powershell(script) {
+            Ok(s) if s.to_ascii_lowercase().contains("reindex") => Ok(format!(
+                "ok; rebuild=requested ; {}",
+                search_indexing_summary()
+            )),
+            Ok(s) => Err(DomainError::ProviderError(format!(
+                "重建索引未确认: {s}"
+            ))),
+            Err(e) => Err(e),
+        }
+    } else if let Some(path) = raw.strip_prefix("exclude:") {
+        let url = crate::search_format::search_scope_url_from_path(path)?;
+        search_set_scope_include(&url, false)?;
+        Ok(format!(
+            "ok; excluded={} ; {}",
+            path.trim(),
+            search_indexing_summary()
+        ))
+    } else if let Some(path) = raw.strip_prefix("include:") {
+        let url = crate::search_format::search_scope_url_from_path(path)?;
+        search_set_scope_include(&url, true)?;
+        Ok(format!(
+            "ok; included={} ; {}",
+            path.trim(),
+            search_indexing_summary()
+        ))
+    } else {
+        Err(DomainError::ValidationFailed(
+            "未知搜索索引命令（支持 refresh|exclude:<path>|include:<path>|rebuild|open）".into(),
+        ))
+    }
+}
+
+/// Adapter protocol bindings via Get/Enable/Disable-NetAdapterBinding (IPv4/IPv6 + common bindings).
+pub fn adapter_bindings_summary() -> String {
+    let script = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$want = @('ms_tcpip','ms_tcpip6','ms_server','ms_msclient','ms_lltdio','ms_rspndr','ms_pacer')
+$rows = @()
+Get-NetAdapter -Physical | Where-Object { $_.Status -ne $null } | Select-Object -First 12 | ForEach-Object {
+  $n = $_.Name
+  $binds = Get-NetAdapterBinding -Name $n -ErrorAction SilentlyContinue | Where-Object { $want -contains $_.ComponentID }
+  foreach ($b in $binds) {
+    $en = if ($b.Enabled) { 'on' } else { 'off' }
+    $rows += ("{0}|{1}|{2}" -f $n, $b.ComponentID, $en)
+  }
+}
+$global6 = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters' -Name DisabledComponents -ErrorAction SilentlyContinue).DisabledComponents
+if ($null -eq $global6) { $global6 = 0 }
+$g6 = if ([int]$global6 -eq 0) { 'ipv6_enabled' } else { 'ipv6_disabled' }
+$list = if ($rows.Count -eq 0) { '(none)' } else { $rows -join '||' }
+"adapter_bindings: global6=$g6 items=$list ; note=NetAdapterBinding+DisabledComponents"
+"#;
+    match run_powershell(script) {
+        Ok(s) => {
+            let t = s.trim();
+            if t.is_empty() {
+                "adapter_bindings: global6=unknown items=(none) ; note=empty".into()
+            } else {
+                t.to_string()
+            }
+        }
+        Err(e) => format!("adapter_bindings: global6=err items=(none) ; note={e}"),
+    }
+}
+
+pub fn adapter_bindings_apply(cmd: &str) -> Result<String, DomainError> {
+    let raw = cmd.trim();
+    let lower = raw.to_ascii_lowercase();
+    if lower.is_empty() || lower == "idle" || lower == "ready" || lower == "refresh" || lower == "list" {
+        return Ok(adapter_bindings_summary());
+    }
+    if lower == "ipv6_enabled" || lower == "global6:on" || lower == "global6:enable" {
+        let script = r#"
+New-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters' -Name DisabledComponents -PropertyType DWord -Value 0 -Force | Out-Null
+Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters' -Name DisabledComponents -Value 0
+'ok'
+"#;
+        let _ = run_powershell(script)?;
+        return Ok(format!(
+            "ok; global6=ipv6_enabled verified_pending_reboot ; {}",
+            adapter_bindings_summary()
+        ));
+    }
+    if lower == "ipv6_disabled" || lower == "global6:off" || lower == "global6:disable" {
+        let script = r#"
+New-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters' -Name DisabledComponents -PropertyType DWord -Value 255 -Force | Out-Null
+Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters' -Name DisabledComponents -Value 255
+'ok'
+"#;
+        let _ = run_powershell(script)?;
+        return Ok(format!(
+            "ok; global6=ipv6_disabled verified_pending_reboot ; {}",
+            adapter_bindings_summary()
+        ));
+    }
+    if let Some(rest) = raw.strip_prefix("bind:") {
+        let parts: Vec<&str> = rest.splitn(3, ':').collect();
+        if parts.len() != 3 {
+            return Err(DomainError::ValidationFailed(
+                "bind 格式: bind:<适配器名>:<组件ID>:<on|off>，例如 bind:Ethernet:ms_tcpip6:off".into(),
+            ));
+        }
+        let adapter = parts[0].trim();
+        let component = parts[1].trim();
+        let state = parts[2].trim().to_ascii_lowercase();
+        if adapter.is_empty() || component.is_empty() {
+            return Err(DomainError::ValidationFailed(
+                "适配器名与组件 ID 不能为空".into(),
+            ));
+        }
+        if !adapter
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.' | '(' | ')'))
+        {
+            return Err(DomainError::ValidationFailed(
+                "适配器名含非法字符".into(),
+            ));
+        }
+        if !component
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            return Err(DomainError::ValidationFailed(
+                "组件 ID 仅允许字母数字与下划线".into(),
+            ));
+        }
+        let want_on = state == "on" || state == "1" || state == "true" || state == "enable";
+        if !(want_on || state == "off" || state == "0" || state == "false" || state == "disable") {
+            return Err(DomainError::ValidationFailed(
+                "绑定状态须为 on 或 off".into(),
+            ));
+        }
+        let cmdlet = if want_on {
+            "Enable-NetAdapterBinding"
+        } else {
+            "Disable-NetAdapterBinding"
+        };
+        let script = format!(
+            "$ErrorActionPreference='Stop'; {cmdlet} -Name '{a}' -ComponentID '{c}' -ErrorAction Stop; $b=Get-NetAdapterBinding -Name '{a}' -ComponentID '{c}' -ErrorAction Stop; if ($b.Enabled) {{ 'on' }} else {{ 'off' }}",
+            a = adapter.replace('\'', "''"),
+            c = component.replace('\'', "''"),
+        );
+        let after = run_powershell(&script)?.trim().to_ascii_lowercase();
+        let on = after == "on" || after == "true";
+        if on != want_on {
+            return Err(DomainError::ProviderError(format!(
+                "已设置绑定 {adapter}/{component}，但回读为 {after}（需要管理员权限？）"
+            )));
+        }
+        return Ok(format!(
+            "ok; bind={adapter}|{component}|{} verified=1 ; {}",
+            if on { "on" } else { "off" },
+            adapter_bindings_summary()
+        ));
+    }
+    Err(DomainError::ValidationFailed(
+        "未知网卡绑定命令（支持 refresh|ipv6_enabled|ipv6_disabled|bind:<名>:<组件>:<on|off>）".into(),
     ))
 }
 

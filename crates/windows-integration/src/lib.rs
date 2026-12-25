@@ -1,6 +1,8 @@
 pub mod sandbox;
 pub mod history_restore;
 mod fonts_format;
+mod search_format;
+pub use search_format::{parse_search_index_lists, search_scope_url_from_path};
 pub use fonts_format::format_fonts_installed_summary;
 #[cfg(windows)]
 pub mod windows_native;
@@ -74,6 +76,7 @@ pub fn is_command_setting(setting_id: &str) -> bool {
             | "system.recovery_advanced_startup"
             | "personalization.fonts_folder"
             | "network.advanced_sharing"
+            | "network.adapter_advanced"
             | "privacy.search_windows"
             | "network.wifi_uri"
             | "network.vpn_uri"

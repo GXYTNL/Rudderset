@@ -1,3 +1,15 @@
+## Unreleased — local upgrade (public folder/password sharing + search index + NIC bindings)
+
+- Advanced sharing: in-app **public folder sharing** via 'ISharingConfigurationManager' (DEFSHAREID_PUBLIC) with ShareExists/GetSharePermissions readback; **password-protected sharing** via LSA 'EveryoneIncludesAnonymous' + LanmanServer 'RestrictNullSessAccess' with readback. History restores all four toggles. 'open' remains labeled legacy fallback only.
+- Search Windows: Managed in-app WorkingSetRules include/exclude listing + 'exclude:'/'include:' writeback (restart WSearch) + best-effort rebuild; 'open'/srchadmin labeled fallback for file-type UI.
+- Adapter advanced: Managed 'Get/Enable/Disable-NetAdapterBinding' for ms_tcpip/ms_tcpip6 and common bindings, plus global IPv6 DisabledComponents; UI endpoint panel.
+- Focus assist / focus sessions / Xbox networking: still URI (no verified stable read/write/readback path this round).
+- Catalog **210**: Native 124 / Managed 62 / ReadOnly 19 / Uri **3** / AppPreference 1 / Unsupported 1 (unchanged counts; honesty upgrades inside Managed).
+- UI: advanced sharing / search index / adapter binding endpoint panels; primary actions stay in-app.
+- Tests: cargo test --workspace --offline 48 passed; desktop vitest 10 passed; history restore coverage for publicfolder/password/bind/exclude.
+- Artifacts rebuilt under 'portable-win/' when source changed.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (mobile hotspot WinRT + advanced sharing)
 
 - Mobile hotspot: `network.mobile_hotspot_uri` removed; new Managed `network.mobile_hotspot` uses WinRT `NetworkOperatorTetheringManager` Start/StopTetheringAsync with `TetheringOperationalState` readback (SSID/client summary). Capability failures refuse fake registry success. System page remains metadata only.
