@@ -3,7 +3,7 @@ Rudderset portable Windows builds (cross-compiled on Linux)
 - Rudderset.exe
   Tauri 2 desktop GUI (webview). This is the real settings app UI.
   Target: x86_64-pc-windows-gnu
-  Built with rustc 1.85 / tauri 2
+  Built with rustc / tauri 2
 
 - WebView2Loader.dll
   Companion loader copied next to the GUI when present.
@@ -17,10 +17,10 @@ Rudderset portable Windows builds (cross-compiled on Linux)
 
 Run Rudderset.exe on Windows 11 x64. WebView2 runtime is required (usually preinstalled on Win11).
 
-Rebuilt 2026-12-25 22:04 Asia/Shanghai (local upgrade; not pushed).
-Catalog 304: Native 216 / Managed 64 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
-Added this round: Explorer FullPath + ShowCompColor; taskbar desktop Peek; mouse scroll inactive windows; NumLock at startup; Windows welcome experience; recycle confirm delete; hibernate/disk timeouts AC+DC.
-UI: search/palette deep-link to setting; merged Power/Display/Printers/Lock screen subcategory labels.
-Skipped (honesty): night light strength/schedule; background type; Start recently added; touchpad sensitivity/cursor speed/on-off; three/four-finger gestures; pointer color.
+Rebuilt 2026-12-25 22:13 Asia/Shanghai (local upgrade; not pushed).
+Catalog 318: Native 230 / Managed 64 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
+Added this round: tips/setup suggestions; silent suggested apps; taskbar chat; filter/sticky/toggle key extras; mouse keys speed/accel; mouse pointer scheme.
+Honesty: time.typing_uri retitled as physical-keyboard text suggestions (still Native toggle).
+Skipped (honesty): night light strength/schedule; background type/slideshow; Start recently added; touchpad sensitivity/cursor speed/on-off; three/four-finger gestures; pointer color; lock-screen status apps.
 Focus assist / focus sessions / Xbox networking: still honest URI.
 Not run on real Windows. Never touches SystemSettings.exe / user PC.

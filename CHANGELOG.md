@@ -1,3 +1,23 @@
+## Unreleased — local upgrade (tips/chat/silent-apps + filter/sticky/toggle/mouse-keys extras + pointer scheme, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +14 Native** (total **318**): Native **230** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `system.tips_and_suggestions` — SubscribedContent-338389Enabled, readback（通知：使用提示）
+  - `system.setup_suggestions` — ScoobeSystemSettingEnabled, readback（完成设备设置建议）
+  - `privacy.silent_app_install` — SilentInstalledAppsEnabled, readback
+  - `personalization.taskbar_chat` — TaskbarMn, readback（较新系统可能无聊天 UI）
+  - `accessibility.filter_keys_hotkey` / `filter_keys_sound` / `filter_keys_mode` / `filter_keys_time_ms` — SPI FILTERKEYS flags/timings, readback
+  - `accessibility.sticky_keys_hotkey` / `sticky_keys_sound` — SPI STICKYKEYS flags, readback
+  - `accessibility.toggle_keys_hotkey` — SPI TOGGLEKEYS flag, readback
+  - `accessibility.mouse_keys_max_speed` / `mouse_keys_accel` — SPI MOUSEKEYS, readback
+  - `devices.mouse_pointer_scheme` — Cursors Schemes + SPI_SETCURSORS, readback（非 Win11 彩色指针）
+- **Honesty / search**: `time.typing_uri` 标题与别名改为「物理键盘文本建议」（仍为 Native 开关，不是 URI 跳转）。
+- Suggestion extras already present (not duplicated): `update.pause_updates` indefinite；operation history restore；search aliases on new items.
+- History: PreviousValue restore for all new Native items.
+- Skipped this round (honesty): night light strength/schedule (CloudStore); desktop background type/slideshow; Start recently added apps; touchpad sensitivity/cursor speed/on-off; three/four-finger gestures; mouse pointer **color** (scheme only); lock-screen status apps (CloudStore).
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe (22:13 Asia/Shanghai).
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (Explorer/Peek/mouse/NumLock/welcome/recycle + hibernate/disk + UI deep-link, 2026-12-25 Asia/Shanghai)
 
 - **Catalog +11 Native** (total **304**): Native **216** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.

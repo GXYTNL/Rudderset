@@ -1304,6 +1304,80 @@ ItemBuilder::new(
         .source_hint("ContentDeliveryManager\\SoftLandingEnabled")
         .build(),
 
+
+        ItemBuilder::new(
+            "system.tips_and_suggestions",
+            "使用 Windows 时获取提示和建议",
+            "Get tips and suggestions when using Windows",
+            "在通知中显示 Windows 使用提示、技巧与建议（可关闭以减少打扰）",
+            System, "通知", "Notifications",
+        )
+        .pinyin("tishi he jianyi tips", "tsjy")
+        .aliases(&["使用提示", "技巧建议", "tips and suggestions", "SubscribedContent-338389Enabled", "获取提示"])
+        .tags(&["notifications", "privacy", "no-ads", "quick"])
+        .uri("ms-settings:notifications")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager\SubscribedContent-338389Enabled")
+        .note("Native：写入 SubscribedContent-338389Enabled 并回读。对应系统「通知」中的使用提示开关。")
+        .source_hint("ContentDeliveryManager\\SubscribedContent-338389Enabled")
+        .build(),
+
+        ItemBuilder::new(
+            "system.setup_suggestions",
+            "建议完成设备设置的方式",
+            "Suggest ways to finish setting up my device",
+            "关闭「建议完成设备设置」推销（Scoobe）",
+            System, "通知", "Notifications",
+        )
+        .pinyin("shebei shezhi jianyi scoobe", "sbsz")
+        .aliases(&["完成设置", "Scoobe", "setup suggestions", "设备设置建议"])
+        .tags(&["notifications", "privacy", "no-ads"])
+        .uri("ms-settings:notifications")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\UserProfileEngagement\ScoobeSystemSettingEnabled")
+        .note("Native：写入 ScoobeSystemSettingEnabled 并回读。")
+        .source_hint("UserProfileEngagement\\ScoobeSystemSettingEnabled")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.silent_app_install",
+            "自动安装建议的应用",
+            "Automatically install suggested apps",
+            "关闭静默安装建议应用（减少推销应用）",
+            PrivacyAndSecurity, "常规", "General",
+        )
+        .pinyin("zidong anzhuang jianyi yingyong", "zdaz")
+        .aliases(&["静默安装", "建议应用", "SilentInstalledAppsEnabled", "suggested apps"])
+        .tags(&["privacy", "no-ads", "quick"])
+        .uri("ms-settings:privacy-general")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager\SilentInstalledAppsEnabled")
+        .note("Native：写入 SilentInstalledAppsEnabled 并回读。")
+        .source_hint("ContentDeliveryManager\\SilentInstalledAppsEnabled")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.taskbar_chat",
+            "任务栏聊天按钮",
+            "Taskbar chat button",
+            "显示或隐藏任务栏上的聊天（Teams）按钮。较新的 Windows 11 版本可能已移除该入口，注册表仍可回读。",
+            Personalization, "任务栏", "Taskbar",
+        )
+        .pinyin("renwulan liaotian chat", "rwllt")
+        .aliases(&["聊天按钮", "Teams 聊天", "TaskbarMn", "taskbar chat", "ChatIcon"])
+        .tags(&["taskbar"])
+        .uri("ms-settings:taskbar")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarMn")
+        .note("Native：写入 TaskbarMn 并回读。若系统已移除聊天 UI，开关仍反映注册表值，界面可能无按钮。")
+        .source_hint("Explorer\\Advanced\\TaskbarMn")
+        .build(),
+
+
 ItemBuilder::new(
             "system.snap_assist",
             "窗口贴靠布局（Snap Assist）",
@@ -3966,18 +4040,19 @@ ItemBuilder::new(
 
         ItemBuilder::new(
             "time.typing_uri",
-            "输入 / 触摸键盘 / 剪贴板输入",
-            "Typing",
-            "输入体验相关页",
+            "在物理键盘上键入时显示文本建议",
+            "Show text suggestions when typing on the physical keyboard",
+            "硬件键盘文本预测 / 建议（不是打开系统输入页的跳转）",
             TimeAndLanguage, "输入", "Typing",
         )
-        .pinyin("shuru jianpan", "sr")
-        .aliases(&["输入", "触摸键盘"])
+        .pinyin("wuli jianpan wenben jianyi", "wljp")
+        .aliases(&["文本建议", "输入建议", "硬件键盘建议", "EnableHwkbTextPrediction", "text suggestions", "text prediction", "物理键盘建议", "输入"])
         .uri("ms-settings:typing")
-        .status(Native).risk(Low).perm(User)
+        .status(Native).risk(Low).perm(User).recoverable(true)
         .control(SettingControl::Toggle, SettingValue::Bool(true))
         .hint(r"HKCU\Software\Microsoft\Input\Settings\EnableHwkbTextPrediction")
-        .source_hint("Text prediction")
+        .note("Native：写入 EnableHwkbTextPrediction 并回读。历史 id 仍为 time.typing_uri，语义为文本建议开关而非 URI 跳转。")
+        .source_hint(r"Input\Settings\EnableHwkbTextPrediction")
         .build(),
 
         // --- Gaming ---
@@ -4861,6 +4936,201 @@ ItemBuilder::new(
         .control(SettingControl::Toggle, SettingValue::Bool(false))
         .hint(r"SPI_SETFILTERKEYS + HKCU\Control Panel\Accessibility\Keyboard Response Flags")
         .build(),
+
+
+        ItemBuilder::new(
+            "accessibility.filter_keys_hotkey",
+            "筛选键快捷键",
+            "Filter keys shortcut",
+            "按住右 Shift 八秒可开关筛选键",
+            Accessibility, "键盘", "Keyboard",
+        )
+        .pinyin("shaixuanjian kuaijiejian", "sxjkj")
+        .aliases(&["筛选键热键", "FKF_HOTKEYACTIVE", "filter keys hotkey", "右 Shift 筛选键"])
+        .tags(&["accessibility", "keyboard"])
+        .uri("ms-settings:easeofaccess-keyboard")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"SPI_SETFILTERKEYS FKF_HOTKEYACTIVE")
+        .note("Native：SystemParametersInfoW 读写 FKF_HOTKEYACTIVE 并回读。")
+        .source_hint("SPI FILTERKEYS flags")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.filter_keys_sound",
+            "筛选键按键时发出声音",
+            "Beep when keys are pressed (filter keys)",
+            "筛选键接受按键时播放咔嗒声",
+            Accessibility, "键盘", "Keyboard",
+        )
+        .pinyin("shaixuanjian shengyin", "sxjsy")
+        .aliases(&["筛选键提示音", "FKF_CLICKON", "filter keys beep"])
+        .tags(&["accessibility", "keyboard"])
+        .uri("ms-settings:easeofaccess-keyboard")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"SPI_SETFILTERKEYS FKF_CLICKON")
+        .note("Native：SystemParametersInfoW 读写 FKF_CLICKON 并回读。")
+        .source_hint("SPI FILTERKEYS flags")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.filter_keys_mode",
+            "筛选键模式",
+            "Filter keys mode",
+            "慢速键（需按住才接受）或弹起键（忽略快速重复按键）",
+            Accessibility, "键盘", "Keyboard",
+        )
+        .pinyin("shaixuanjian moshi", "sxjms")
+        .aliases(&["慢速键", "弹起键", "bounce keys", "slow keys", "filter keys mode"])
+        .tags(&["accessibility", "keyboard"])
+        .uri("ms-settings:easeofaccess-keyboard")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("slow", "慢速键", "Slow keys"),
+                opt("bounce", "弹起键", "Bounce keys"),
+            ],
+        }, SettingValue::String("slow".into()))
+        .hint(r"SPI FILTERKEYS WaitMSec vs BounceMSec")
+        .note("Native：BounceMSec>0 为弹起键，否则为慢速键；写入后回读模式。")
+        .source_hint("SPI FILTERKEYS timings")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.filter_keys_time_ms",
+            "筛选键接受时间",
+            "Filter keys acceptance time",
+            "慢速键等待时间或弹起键忽略间隔（毫秒）",
+            Accessibility, "键盘", "Keyboard",
+        )
+        .pinyin("shaixuanjian shijian", "sxjsj")
+        .aliases(&["筛选键延迟", "bounce time", "wait time", "filter keys ms"])
+        .tags(&["accessibility", "keyboard"])
+        .uri("ms-settings:easeofaccess-keyboard")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Range { min: 100, max: 2000, step: 100, unit: "ms".into() }, SettingValue::Int(1000))
+        .hint(r"SPI FILTERKEYS iWaitMSec / iBounceMSec")
+        .note("Native：按当前模式写入 Wait 或 Bounce 毫秒并回读。")
+        .source_hint("SPI FILTERKEYS timings")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.sticky_keys_hotkey",
+            "粘滞键快捷键",
+            "Sticky keys shortcut",
+            "按 Shift 五次可开关粘滞键",
+            Accessibility, "键盘", "Keyboard",
+        )
+        .pinyin("nianzhijian kuaijiejian", "nzjkj")
+        .aliases(&["粘滞键热键", "SKF_HOTKEYACTIVE", "sticky keys hotkey"])
+        .tags(&["accessibility", "keyboard"])
+        .uri("ms-settings:easeofaccess-keyboard")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"SPI_SETSTICKYKEYS SKF_HOTKEYACTIVE")
+        .note("Native：SystemParametersInfoW 读写 SKF_HOTKEYACTIVE 并回读。")
+        .source_hint("SPI STICKYKEYS flags")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.sticky_keys_sound",
+            "粘滞键打开时播放声音",
+            "Play a sound when sticky keys are turned on or off",
+            "修改修饰键状态时播放声音反馈",
+            Accessibility, "键盘", "Keyboard",
+        )
+        .pinyin("nianzhijian shengyin", "nzjsy")
+        .aliases(&["粘滞键声音", "SKF_AUDIBLEFEEDBACK", "sticky keys sound"])
+        .tags(&["accessibility", "keyboard"])
+        .uri("ms-settings:easeofaccess-keyboard")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"SPI_SETSTICKYKEYS SKF_AUDIBLEFEEDBACK")
+        .note("Native：SystemParametersInfoW 读写 SKF_AUDIBLEFEEDBACK 并回读。")
+        .source_hint("SPI STICKYKEYS flags")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.toggle_keys_hotkey",
+            "切换键快捷键",
+            "Toggle keys shortcut",
+            "按住 Num Lock 五秒可开关切换键",
+            Accessibility, "键盘", "Keyboard",
+        )
+        .pinyin("qiehuanjian kuaijiejian", "qhjkj")
+        .aliases(&["切换键热键", "TKF_HOTKEYACTIVE", "toggle keys hotkey"])
+        .tags(&["accessibility", "keyboard"])
+        .uri("ms-settings:easeofaccess-keyboard")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"SPI_SETTOGGLEKEYS TKF_HOTKEYACTIVE")
+        .note("Native：SystemParametersInfoW 读写 TKF_HOTKEYACTIVE 并回读。")
+        .source_hint("SPI TOGGLEKEYS flags")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.mouse_keys_max_speed",
+            "鼠标键最大速度",
+            "Mouse keys maximum speed",
+            "用数字键盘移动指针时的最大速度",
+            Accessibility, "鼠标", "Mouse",
+        )
+        .pinyin("shubiaojian zuida sudu", "sbjsd")
+        .aliases(&["鼠标键速度", "iMaxSpeed", "mouse keys speed"])
+        .tags(&["accessibility", "mouse"])
+        .uri("ms-settings:easeofaccess-mouse")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Range { min: 10, max: 100, step: 5, unit: "".into() }, SettingValue::Int(40))
+        .hint(r"SPI_SETMOUSEKEYS iMaxSpeed")
+        .note("Native：SystemParametersInfoW 读写 iMaxSpeed 并回读。")
+        .source_hint("SPI MOUSEKEYS")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.mouse_keys_accel",
+            "鼠标键加速时间",
+            "Mouse keys acceleration time",
+            "指针加速到最大速度所需时间（毫秒）",
+            Accessibility, "鼠标", "Mouse",
+        )
+        .pinyin("shubiaojian jiasu shijian", "sbjjs")
+        .aliases(&["鼠标键加速", "iTimeToMaxSpeed", "mouse keys acceleration"])
+        .tags(&["accessibility", "mouse"])
+        .uri("ms-settings:easeofaccess-mouse")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Range { min: 500, max: 5000, step: 100, unit: "ms".into() }, SettingValue::Int(3000))
+        .hint(r"SPI_SETMOUSEKEYS iTimeToMaxSpeed")
+        .note("Native：SystemParametersInfoW 读写 iTimeToMaxSpeed 并回读。")
+        .source_hint("SPI MOUSEKEYS")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.mouse_pointer_scheme",
+            "鼠标指针方案",
+            "Mouse pointer scheme",
+            "选择系统鼠标指针方案（Windows 默认 / 黑 / 反色等）。自定义方案显示为「当前自定义」。",
+            BluetoothAndDevices, "鼠标", "Mouse",
+        )
+        .pinyin("shubiao zhizhen fangan", "sbzf")
+        .aliases(&["指针方案", "鼠标方案", "cursor scheme", "Windows Black", "Windows Inverted", "指针样式"])
+        .tags(&["mouse", "pointer"])
+        .uri("ms-settings:easeofaccess-mousepointer")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("windows_default", "Windows 默认", "Windows Default"),
+                opt("windows_black", "Windows 黑色", "Windows Black"),
+                opt("windows_inverted", "Windows 反色", "Windows Inverted"),
+                opt("windows_large", "Windows 大号", "Windows large / magnified"),
+                opt("custom", "当前自定义（只读保留）", "Current custom (keep)"),
+            ],
+        }, SettingValue::String("windows_default".into()))
+        .hint(r"HKCU\Control Panel\Cursors + Schemes + SPI_SETCURSORS")
+        .note("Native：从 HKLM/HKCU Schemes 加载方案写入 Cursors 各指针并 SPI_SETCURSORS，回读默认方案名。选 custom 不改动。指针颜色（Win11 彩色指针）本轮仍跳过。")
+        .source_hint("Control Panel\\Cursors")
+        .build(),
+
 
         ItemBuilder::new(
             "accessibility.toggle_keys",

@@ -431,6 +431,192 @@ impl WindowsNativeProvider {
         Ok(())
     }
 
+        fn tips_and_suggestions_on() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager",
+            "SubscribedContent-338389Enabled",
+            1,
+        ) != 0
+    }
+
+    fn set_tips_and_suggestions(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+        Self::write_hkcu_dword(path, "SubscribedContent-338389Enabled", if on { 1 } else { 0 })?;
+        let got = Self::tips_and_suggestions_on();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "SubscribedContent-338389Enabled 回读不匹配：want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn setup_suggestions_on() -> bool {
+        Self::read_hkcu_dword(
+            r"SOFTWARE\Microsoft\Windows\CurrentVersion\UserProfileEngagement",
+            "ScoobeSystemSettingEnabled",
+            1,
+        ) != 0
+    }
+
+    fn set_setup_suggestions(on: bool) -> Result<(), DomainError> {
+        let path = r"SOFTWARE\Microsoft\Windows\CurrentVersion\UserProfileEngagement";
+        Self::write_hkcu_dword(path, "ScoobeSystemSettingEnabled", if on { 1 } else { 0 })?;
+        let got = Self::setup_suggestions_on();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "ScoobeSystemSettingEnabled 回读不匹配：want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn silent_app_install_on() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager",
+            "SilentInstalledAppsEnabled",
+            1,
+        ) != 0
+    }
+
+    fn set_silent_app_install(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+        Self::write_hkcu_dword(path, "SilentInstalledAppsEnabled", if on { 1 } else { 0 })?;
+        let got = Self::silent_app_install_on();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "SilentInstalledAppsEnabled 回读不匹配：want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn taskbar_chat_on() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+            "TaskbarMn",
+            0,
+        ) != 0
+    }
+
+    fn set_taskbar_chat(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+        Self::write_hkcu_dword(path, "TaskbarMn", if on { 1 } else { 0 })?;
+        let got = Self::taskbar_chat_on();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "TaskbarMn 回读不匹配：want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn mouse_pointer_scheme() -> String {
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let name = hkcu
+            .open_subkey(r"Control Panel\Cursors")
+            .ok()
+            .and_then(|k| k.get_value::<String, _>("").ok())
+            .unwrap_or_default();
+        let n = name.to_ascii_lowercase();
+        if n.is_empty() || n.contains("windows default") || n == "(none)" || n == "none" {
+            "windows_default".into()
+        } else if n.contains("black") {
+            "windows_black".into()
+        } else if n.contains("inverted") {
+            "windows_inverted".into()
+        } else if n.contains("large") || n.contains("magnified") {
+            "windows_large".into()
+        } else {
+            "custom".into()
+        }
+    }
+
+    fn set_mouse_pointer_scheme(scheme: &str) -> Result<(), DomainError> {
+        let s = scheme.trim().to_ascii_lowercase();
+        if s == "custom" {
+            return Ok(());
+        }
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+        let cursor_names = [
+            "Arrow", "Help", "AppStarting", "Wait", "Crosshair", "IBeam", "NWPen", "No",
+            "SizeNS", "SizeWE", "SizeNWSE", "SizeNESW", "SizeAll", "UpArrow", "Hand",
+        ];
+
+        let mut scheme_blob: Option<(String, String)> = None;
+        let scheme_paths = [
+            (true, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Control Panel\Cursors\Schemes"),
+            (false, r"Control Panel\Cursors\Schemes"),
+        ];
+        for (use_hklm, path) in scheme_paths {
+            let hive = if use_hklm { &hklm } else { &hkcu };
+            let Ok(key) = hive.open_subkey(path) else { continue };
+            for (name, _) in key.enum_values().filter_map(|x| x.ok()) {
+                let nl = name.to_ascii_lowercase();
+                let hit = match s.as_str() {
+                    "windows_default" => nl.contains("default") && !nl.contains("large") && !nl.contains("black"),
+                    "windows_black" => nl.contains("black"),
+                    "windows_inverted" => nl.contains("inverted"),
+                    "windows_large" => nl.contains("large") || nl.contains("magnified"),
+                    _ => false,
+                };
+                if hit {
+                    if let Ok(val) = key.get_value::<String, _>(&name) {
+                        scheme_blob = Some((name, val));
+                        break;
+                    }
+                }
+            }
+            if scheme_blob.is_some() {
+                break;
+            }
+        }
+
+        let cursors_key = hkcu
+            .create_subkey(r"Control Panel\Cursors")
+            .map_err(|e| DomainError::ProviderError(format!("open Cursors: {e}")))?
+            .0;
+
+        if let Some((display, data)) = scheme_blob {
+            let parts: Vec<&str> = data.split(',').collect();
+            for (i, name) in cursor_names.iter().enumerate() {
+                let path = parts.get(i).map(|p| p.trim()).unwrap_or("");
+                cursors_key
+                    .set_value(*name, &path.to_string())
+                    .map_err(|e| DomainError::ProviderError(format!("set cursor {name}: {e}")))?;
+            }
+            cursors_key
+                .set_value("", &display)
+                .map_err(|e| DomainError::ProviderError(format!("set scheme name: {e}")))?;
+        } else if s == "windows_default" {
+            for name in cursor_names {
+                let _ = cursors_key.set_value(name, &String::new());
+            }
+            cursors_key
+                .set_value("", &"Windows Default".to_string())
+                .map_err(|e| DomainError::ProviderError(format!("set scheme name: {e}")))?;
+        } else {
+            return Err(DomainError::ProviderError(format!(
+                "本机未找到指针方案 '{scheme}' 的 Schemes 数据"
+            )));
+        }
+
+        let ok = unsafe { SystemParametersInfoW(0x0057, 0, std::ptr::null_mut(), 0x01 | 0x02) };
+        if ok == 0 {
+            return Err(DomainError::ProviderError(
+                "SystemParametersInfoW(SPI_SETCURSORS) 失败".into(),
+            ));
+        }
+        let got = Self::mouse_pointer_scheme();
+        if got != s && !(s == "windows_large" && (got == "custom" || got == "windows_large")) {
+            return Err(DomainError::ProviderError(format!(
+                "鼠标指针方案回读不匹配：want={s} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
     fn set_precision_touchpad_bool(name: &str, on: bool) -> Result<(), DomainError> {
         // Windows Settings REG exports commonly use 0xffffffff for "on" on these toggles.
         // Readback treats any non-zero as on (matches SPI BOOL semantics).
@@ -1727,6 +1913,21 @@ impl SystemProvider for WindowsNativeProvider {
             ) != 0),
             "accessibility.sticky_keys" => SettingValue::Bool(crate::windows_accessibility::sticky_keys_on()),
             "accessibility.filter_keys" => SettingValue::Bool(crate::windows_accessibility::filter_keys_on()),
+            "system.tips_and_suggestions" => SettingValue::Bool(Self::tips_and_suggestions_on()),
+            "system.setup_suggestions" => SettingValue::Bool(Self::setup_suggestions_on()),
+            "privacy.silent_app_install" => SettingValue::Bool(Self::silent_app_install_on()),
+            "personalization.taskbar_chat" => SettingValue::Bool(Self::taskbar_chat_on()),
+            "accessibility.filter_keys_hotkey" => SettingValue::Bool(crate::windows_accessibility::filter_keys_hotkey_on()),
+            "accessibility.filter_keys_sound" => SettingValue::Bool(crate::windows_accessibility::filter_keys_sound_on()),
+            "accessibility.filter_keys_mode" => SettingValue::String(crate::windows_accessibility::filter_keys_mode()),
+            "accessibility.filter_keys_time_ms" => SettingValue::Int(crate::windows_accessibility::filter_keys_time_ms()),
+            "accessibility.sticky_keys_hotkey" => SettingValue::Bool(crate::windows_accessibility::sticky_keys_hotkey_on()),
+            "accessibility.sticky_keys_sound" => SettingValue::Bool(crate::windows_accessibility::sticky_keys_sound_on()),
+            "accessibility.toggle_keys_hotkey" => SettingValue::Bool(crate::windows_accessibility::toggle_keys_hotkey_on()),
+            "accessibility.mouse_keys_max_speed" => SettingValue::Int(crate::windows_accessibility::mouse_keys_max_speed()),
+            "accessibility.mouse_keys_accel" => SettingValue::Int(crate::windows_accessibility::mouse_keys_accel_ms()),
+            "devices.mouse_pointer_scheme" => SettingValue::String(Self::mouse_pointer_scheme()),
+
             "accessibility.toggle_keys" => SettingValue::Bool(crate::windows_accessibility::toggle_keys_on()),
             "accessibility.underline_shortcuts" => SettingValue::Bool(Self::spi_get_bool(0x100A)),
             "accessibility.mouse_keys" => SettingValue::Bool(crate::windows_accessibility::mouse_keys_on()),
@@ -3685,6 +3886,49 @@ impl SystemProvider for WindowsNativeProvider {
             ("accessibility.filter_keys", SettingValue::Bool(on)) => {
                 crate::windows_accessibility::set_filter_keys(*on)?;
             }
+            ("system.tips_and_suggestions", SettingValue::Bool(on)) => {
+                Self::set_tips_and_suggestions(*on)?;
+            }
+            ("system.setup_suggestions", SettingValue::Bool(on)) => {
+                Self::set_setup_suggestions(*on)?;
+            }
+            ("privacy.silent_app_install", SettingValue::Bool(on)) => {
+                Self::set_silent_app_install(*on)?;
+            }
+            ("personalization.taskbar_chat", SettingValue::Bool(on)) => {
+                Self::set_taskbar_chat(*on)?;
+            }
+            ("accessibility.filter_keys_hotkey", SettingValue::Bool(on)) => {
+                crate::windows_accessibility::set_filter_keys_hotkey(*on)?;
+            }
+            ("accessibility.filter_keys_sound", SettingValue::Bool(on)) => {
+                crate::windows_accessibility::set_filter_keys_sound(*on)?;
+            }
+            ("accessibility.filter_keys_mode", SettingValue::String(mode)) => {
+                crate::windows_accessibility::set_filter_keys_mode(mode)?;
+            }
+            ("accessibility.filter_keys_time_ms", SettingValue::Int(v)) => {
+                crate::windows_accessibility::set_filter_keys_time_ms(*v)?;
+            }
+            ("accessibility.sticky_keys_hotkey", SettingValue::Bool(on)) => {
+                crate::windows_accessibility::set_sticky_keys_hotkey(*on)?;
+            }
+            ("accessibility.sticky_keys_sound", SettingValue::Bool(on)) => {
+                crate::windows_accessibility::set_sticky_keys_sound(*on)?;
+            }
+            ("accessibility.toggle_keys_hotkey", SettingValue::Bool(on)) => {
+                crate::windows_accessibility::set_toggle_keys_hotkey(*on)?;
+            }
+            ("accessibility.mouse_keys_max_speed", SettingValue::Int(v)) => {
+                crate::windows_accessibility::set_mouse_keys_max_speed(*v)?;
+            }
+            ("accessibility.mouse_keys_accel", SettingValue::Int(v)) => {
+                crate::windows_accessibility::set_mouse_keys_accel_ms(*v)?;
+            }
+            ("devices.mouse_pointer_scheme", SettingValue::String(scheme)) => {
+                Self::set_mouse_pointer_scheme(scheme)?;
+            }
+
             ("accessibility.toggle_keys", SettingValue::Bool(on)) => {
                 crate::windows_accessibility::set_toggle_keys(*on)?;
             }
