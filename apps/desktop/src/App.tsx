@@ -5,6 +5,7 @@ import type {
   AppMode,
   AppStateSnapshot,
   AuditEntry,
+  OperationHistoryEntry,
   OperationPlan,
   OperationResult,
   SettingCategory,
@@ -33,6 +34,7 @@ import { IntegrationCenter } from "./pages/IntegrationCenter";
 import { AdvancedManagement } from "./pages/AdvancedManagement";
 import { SnapshotsView } from "./pages/SnapshotsView";
 import { AuditLogView } from "./pages/AuditLogView";
+import { OperationHistoryView } from "./pages/OperationHistoryView";
 import { GlobalSearchView } from "./pages/GlobalSearchView";
 
 const ACCENTS = [
@@ -56,6 +58,7 @@ export const App: React.FC = () => {
   const [snapshots, setSnapshots] = useState<SnapshotSummary[]>([]);
   const [activeDiff, setActiveDiff] = useState<SnapshotDiff | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
+  const [operationHistory, setOperationHistory] = useState<OperationHistoryEntry[]>([]);
 
   const [pendingPlan, setPendingPlan] = useState<OperationPlan | null>(null);
   const [execResult, setExecResult] = useState<OperationResult | null>(null);
@@ -70,12 +73,13 @@ export const App: React.FC = () => {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [st, ov, settings, snaps, logs, adv] = await Promise.all([
+      const [st, ov, settings, snaps, logs, hist, adv] = await Promise.all([
         api.getAppState(),
         api.getSystemOverview(),
         api.listSettings(),
         api.listSnapshots(),
         api.listAuditLogs(100),
+        api.listOperationHistory(200),
         api.getAdvancedSnapshot(),
       ]);
       setAppState(st);
@@ -83,6 +87,7 @@ export const App: React.FC = () => {
       setAllSettings(settings);
       setSnapshots(snaps);
       setAuditLogs(logs);
+      setOperationHistory(hist);
       setAdvanced(adv);
       setLoadError(null);
     } catch (e) {
@@ -228,19 +233,20 @@ export const App: React.FC = () => {
     if (activeView === "home") return { title: "系统概览", sub: "设备状态、快捷控制与一键替代总览" };
     if (activeView === "search") return { title: "全局智能搜索", sub: "离线中文、英文、拼音、首字母与自然语言意图检索" };
     if (activeView === "snapshots") return { title: "配置版本与快照", sub: "SHA-256 校验、差异对比与一键安全恢复" };
-    if (activeView === "audit") return { title: "安全审计日志", sub: "所有变更、确认、验证与回滚的不可篡改记录" };
+    if (activeView === "history") return { title: "操作历史", sub: "每项变更的前后值记录，支持一键恢复误操作" };
+  if (activeView === "audit") return { title: "安全审计日志", sub: "所有变更、确认、验证与回滚的不可篡改记录" };
     if (currentCategory && appState) {
       const cat = appState.categories.find((c) => c.category === currentCategory);
       if (cat) return { title: cat.title_zh, sub: cat.description_zh };
     }
-    return { title: "New Settings", sub: "Your Windows, Your Control." };
+    return { title: "Rudderset", sub: "Your Windows, Your Control." };
   })();
 
   if (loadError && !appState) {
     return (
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", padding: 24 }}>
         <div className="metric-card" style={{ maxWidth: 520, textAlign: "center", padding: 28 }}>
-          <h2 style={{ marginBottom: 10 }}>无法连接到 New Settings Rust 后端</h2>
+          <h2 style={{ marginBottom: 10 }}>无法连接到 Rudderset Rust 后端</h2>
           <p style={{ color: "var(--text-secondary)", fontSize: 13.5, marginBottom: 16 }}>
             错误详情：{loadError}。在浏览器预览模式下，请确保已启动 <code>cargo run --bin new-settings-server</code>。
           </p>
@@ -257,7 +263,7 @@ export const App: React.FC = () => {
         <div className="brand-header">
           <div className="brand-logo"><IconLogo size={20} /></div>
           <div>
-            <div className="brand-title">New Settings</div>
+            <div className="brand-title">Rudderset</div>
             <div className="brand-sub">Your Windows, Your Control.</div>
           </div>
         </div>
@@ -449,6 +455,20 @@ export const App: React.FC = () => {
             />
           )}
 
+          {activeView === "history" && (
+            <OperationHistoryView
+              entries={operationHistory}
+              onRestore={async (id) => {
+                try {
+                  const plan = await api.planRestoreFromHistory(id);
+                  setPendingPlan(plan);
+                  setExecResult(null);
+                } catch (e) {
+                  showToast(e instanceof Error ? e.message : String(e));
+                }
+              }}
+            />
+          )}
           {activeView === "audit" && <AuditLogView logs={auditLogs} />}
         </div>
       </main>

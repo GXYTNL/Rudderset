@@ -1,11 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api/client";
-import type {
-  ImplementationStatus,
+import { formatSettingValue, type ImplementationStatus,
   RiskLevel,
   SearchHit,
-  SettingCategory,
-} from "../types";
+  SettingCategory, } from "../types";
 
 interface Props {
   searchHistory: string[];
@@ -106,7 +104,12 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateCat
                   匹配：{hit.matched_by.join(", ")} (score {hit.score})
                 </span>
               </div>
-              <div className="setting-desc">{hit.item.description_zh}</div>
+              <div className="setting-desc">{hit.item.description_zh}
+                  {hit.current_value ? (
+                    <div style={{ marginTop: 4, color: "var(--accent)", fontWeight: 600 }}>
+                      当前：{formatSettingValue(hit.current_value)}
+                    </div>
+                  ) : null}</div>
             </div>
             <button
               className="btn btn-primary"

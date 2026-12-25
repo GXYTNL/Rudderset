@@ -208,7 +208,7 @@ impl SystemProvider for SandboxProvider {
             desktop_shortcut: read_bool("integration.start_menu_pin"),
             auto_start_tray: read_bool("integration.auto_start_tray"),
             system_settings_intact: true,
-            explanation_zh: "Windows 11 通过 TrustedInstaller 保护 SystemSettings.exe。New Settings 绝不删除、覆写或破坏系统原生文件，而是通过完全可逆的 Win+I 快捷键接管、new-settings:// 协议注册与托盘驻留实现一键替代，随时可一键还原默认。".to_string(),
+            explanation_zh: "Windows 11 通过 TrustedInstaller 保护 SystemSettings.exe。Rudderset 绝不删除、覆写或破坏系统原生文件，而是通过完全可逆的 Win+I 快捷键接管、new-settings:// 协议注册与托盘驻留实现一键替代，随时可一键还原默认。".to_string(),
         }
     }
 

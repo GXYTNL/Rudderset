@@ -58,14 +58,14 @@ export const IntegrationCenter: React.FC<Props> = ({
           <div className="metric-value" style={{ fontSize: 18 }}>
             {status.win_i_hotkey_enabled ? "已接管" : "未接管"}
           </div>
-          <div className="metric-sub">按下 Win+I 优先呼出 New Settings</div>
+          <div className="metric-sub">按下 Win+I 优先呼出 Rudderset</div>
         </div>
         <div className="metric-card">
-          <div className="metric-label">new-settings:// 协议</div>
+          <div className="metric-label">rudderset:// 协议</div>
           <div className="metric-value" style={{ fontSize: 18 }}>
             {status.protocol_registered ? "已注册" : "未注册"}
           </div>
-          <div className="metric-sub">HKCU\Software\Classes\new-settings</div>
+          <div className="metric-sub">HKCU\Software\Classes\rudderset</div>
         </div>
         <div className="metric-card">
           <div className="metric-label">托盘驻留极速呼出</div>

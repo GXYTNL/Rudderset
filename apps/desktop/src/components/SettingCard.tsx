@@ -60,6 +60,14 @@ export const SettingCard: React.FC<Props> = ({
         </div>
 
         <div className="setting-desc">{item.description_zh}</div>
+        <div className="setting-meta-row">
+          {item.subcategory_zh ? <span className="meta-chip">{item.subcategory_zh}</span> : null}
+          {item.value_source_hint_zh ? (
+            <span className="meta-chip">来源：{item.value_source_hint_zh}</span>
+          ) : null}
+          {item.requires_restart ? <span className="meta-chip warn">可能需要重启/注销</span> : null}
+          {item.policy_may_lock ? <span className="meta-chip">可能被策略锁定</span> : null}
+        </div>
 
         <div className="setting-meta">
           <span>当前：{formatSettingValue(current_value)}</span>

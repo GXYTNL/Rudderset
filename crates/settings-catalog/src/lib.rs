@@ -57,6 +57,7 @@ impl SettingsCatalog {
                     uri_count: items.iter().filter(|i| i.status == ImplementationStatus::Uri).count(),
                     read_only_count: items.iter().filter(|i| i.status == ImplementationStatus::ReadOnly).count(),
                     planned_count: items.iter().filter(|i| i.status == ImplementationStatus::Planned).count(),
+                    unsupported_count: items.iter().filter(|i| i.status == ImplementationStatus::Unsupported).count(),
                 }
             })
             .collect()
@@ -100,6 +101,9 @@ impl ItemBuilder {
                 default_value: SettingValue::Bool(false),
                 registry_or_api_hint: String::new(),
                 notes_zh: None,
+                value_source_hint_zh: None,
+                requires_restart: false,
+                policy_may_lock: false,
             },
         }
     }
@@ -166,6 +170,21 @@ impl ItemBuilder {
         self
     }
 
+    fn source_hint(mut self, hint: &str) -> Self {
+        self.item.value_source_hint_zh = Some(hint.to_string());
+        self
+    }
+
+    fn requires_restart(mut self) -> Self {
+        self.item.requires_restart = true;
+        self
+    }
+
+    fn policy_may_lock(mut self) -> Self {
+        self.item.policy_may_lock = true;
+        self
+    }
+
     fn build(self) -> SettingItem {
         self.item
     }
@@ -180,7 +199,7 @@ fn opt(value: &str, zh: &str, en: &str) -> SelectOption {
 }
 
 fn build_catalog_items() -> Vec<SettingItem> {
-    use ImplementationStatus::{Managed, Native, ReadOnly as StatusReadOnly, Uri};
+    use ImplementationStatus::{Managed, Native, Planned, ReadOnly as StatusReadOnly, Unsupported, Uri};
     use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
     use RiskLevel::*;
     use SettingCategory::*;
@@ -1140,9 +1159,9 @@ fn build_catalog_items() -> Vec<SettingItem> {
         // ======================== 13. INTEGRATION CENTER (ONE-CLICK WIN11 REPLACEMENT) ========================
         ItemBuilder::new(
             "integration.win_i_hotkey",
-            "一键接管 Win+I 快捷键打开 New Settings",
+            "一键接管 Win+I 快捷键打开 Rudderset",
             "Intercept Win+I Hotkey",
-            "通过安全可逆的全局快捷键/壳层钩子响应 Win+I 打开 New Settings（绝不破坏、删除或篡改 SystemSettings.exe）",
+            "通过安全可逆的全局快捷键/壳层钩子响应 Win+I 打开 Rudderset（绝不破坏、删除或篡改 SystemSettings.exe）",
             IntegrationCenter, "快捷键接管", "Hotkey Integration",
         )
         .pinyin("yijian jieguan wini kuaijiejian tidai win11 shezhi", "yjtd")
@@ -1156,17 +1175,17 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "integration.protocol_handler",
-            "注册 new-settings:// 自定义协议",
-            "Register new-settings:// Protocol",
-            "在当前用户注册表注册 new-settings:// 协议，便于从命令行、脚本、开始菜单或快捷方式直接呼出指定设置页",
+            "注册 rudderset:// 自定义协议",
+            "Register rudderset:// Protocol",
+            "在当前用户注册表注册 rudderset:// 协议，便于从命令行、脚本、开始菜单或快捷方式直接呼出指定设置页",
             IntegrationCenter, "协议集成", "Protocol Handler",
         )
-        .pinyin("zhuce xieyi new-settings protocol", "zcxy")
-        .aliases(&["协议注册", "URL协议", "new-settings://", "protocol"])
+        .pinyin("zhuce xieyi rudderset protocol", "zcxy")
+        .aliases(&["协议注册", "URL协议", "rudderset://", "protocol"])
         .tags(&["integration"])
         .status(Native).risk(Low).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
-        .hint(r"HKCU\Software\Classes\new-settings\shell\open\command")
+        .hint(r"HKCU\Software\Classes\rudderset\shell\open\command")
         .build(),
 
         ItemBuilder::new(
@@ -1186,7 +1205,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "integration.start_menu_pin",
-            "在开始菜单与桌面创建「新设置」快捷入口",
+            "在开始菜单与桌面创建「Rudderset」快捷入口",
             "Create Start Menu & Desktop Shortcuts",
             "创建标准 .lnk 快捷方式以便固定到任务栏与开始菜单，替代系统设置图标位置",
             IntegrationCenter, "快捷方式", "Shortcuts",
@@ -1196,11 +1215,1123 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .tags(&["integration"])
         .status(Managed).risk(Low).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
-        .hint(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\New Settings.lnk")
+        .hint(r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Rudderset.lnk")
+        .build(),
+
+        // ======================== EXPANDED WIN11 STRUCTURE + SUGGESTION ITEMS ========================
+
+        // --- System: Display / Sound / Power / Storage / About extras ---
+        ItemBuilder::new(
+            "system.display_night_light",
+            "夜间模式（护眼）",
+            "Night light",
+            "降低蓝光，适合夜间使用；对应 Windows 11「系统 → 显示 → 夜间模式」",
+            System, "显示", "Display",
+        )
+        .pinyin("yejian moshi huyan", "yjms")
+        .aliases(&["夜间模式", "护眼", "蓝光", "night light", "太亮了"])
+        .tags(&["display", "quick"])
+        .uri("ms-settings:nightlight")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\CloudStore\... NightLight")
+        .source_hint("用户设置；组策略可禁用")
+        .build(),
+
+        ItemBuilder::new(
+            "system.display_scale",
+            "缩放与布局",
+            "Scale & layout",
+            "打开 Windows 原生缩放与布局页（DPI）。复杂多显示器场景诚实标注为 URI",
+            System, "显示", "Display",
+        )
+        .pinyin("suofang buju dpi", "sfbj")
+        .aliases(&["缩放", "DPI", "125%", "scale"])
+        .uri("ms-settings:display")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:display")
+        .note("多显示器 DPI 组合复杂，保持 URI，不伪装为原生完整实现")
+        .build(),
+
+        ItemBuilder::new(
+            "system.sound_output_volume",
+            "主音量（系统输出）",
+            "Master output volume",
+            "调节当前默认播放设备的主音量",
+            System, "声音", "Sound",
+        )
+        .pinyin("zhuyinliang shuchu", "zyl")
+        .aliases(&["音量", "声音大小", "volume", "静音"])
+        .tags(&["sound", "quick"])
+        .uri("ms-settings:sound")
+        .status(Managed).risk(Low).perm(User)
+        .control(SettingControl::Range { min: 0, max: 100, step: 1, unit: "%".into() }, SettingValue::Int(50))
+        .hint("IAudioEndpointVolume / sandbox simulated")
+        .source_hint("用户设置")
+        .build(),
+
+        ItemBuilder::new(
+            "system.sound_advanced",
+            "声音高级：通信设备 / 独占模式 / 空间音频",
+            "Sound advanced (communications / exclusive)",
+            "对应建议中仍常依赖 mmsys.cpl 的高级声音能力。当前提供受控入口与状态说明，完整原生波形与设备树标记为后续",
+            System, "声音", "Sound",
+        )
+        .pinyin("shengyin gaoji tongxin duzhan", "sygj")
+        .aliases(&["通信设备", "独占模式", "5.1", "7.1", "mmsys.cpl", "高级声音"])
+        .uri("ms-settings:sound")
+        .status(Planned).risk(Medium).perm(User).recoverable(false).advanced()
+        .control(SettingControl::ReadOnly, SettingValue::None)
+        .hint("Future: WASAPI device topology; interim may open mmsys.cpl only when labeled as external")
+        .note("诚实标注 PLANNED：不会把旧对话框伪装成应用内原生页")
+        .build(),
+
+        ItemBuilder::new(
+            "system.power_screen_timeout",
+            "关闭屏幕时间（接通电源）",
+            "Screen timeout (plugged in)",
+            "设置接通电源时关闭显示器前的分钟数",
+            System, "电源", "Power",
+        )
+        .pinyin("guanbi pingmu shijian", "gbpm")
+        .aliases(&["息屏", "关闭屏幕", "screen timeout", "显示器超时"])
+        .tags(&["power", "quick"])
+        .uri("ms-settings:powersleep")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("1", "1 分钟", "1 minute"),
+                opt("5", "5 分钟", "5 minutes"),
+                opt("10", "10 分钟", "10 minutes"),
+                opt("15", "15 分钟", "15 minutes"),
+                opt("30", "30 分钟", "30 minutes"),
+                opt("0", "从不", "Never"),
+            ],
+        }, SettingValue::String("10".into()))
+        .hint(r"powercfg /change monitor-timeout-ac")
+        .source_hint("用户电源方案；策略可覆盖")
+        .policy_may_lock()
+        .build(),
+
+        ItemBuilder::new(
+            "system.power_sleep_timeout",
+            "睡眠时间（接通电源）",
+            "Sleep timeout (plugged in)",
+            "设置接通电源时进入睡眠前的分钟数",
+            System, "电源", "Power",
+        )
+        .pinyin("shuimian shijian", "smsj")
+        .aliases(&["睡眠", "休眠", "sleep", "合盖"])
+        .tags(&["power", "quick"])
+        .uri("ms-settings:powersleep")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("5", "5 分钟", "5 minutes"),
+                opt("10", "10 分钟", "10 minutes"),
+                opt("15", "15 分钟", "15 minutes"),
+                opt("30", "30 分钟", "30 minutes"),
+                opt("60", "1 小时", "1 hour"),
+                opt("0", "从不", "Never"),
+            ],
+        }, SettingValue::String("30".into()))
+        .hint(r"powercfg /change standby-timeout-ac")
+        .policy_may_lock()
+        .build(),
+
+        ItemBuilder::new(
+            "system.power_lid_action",
+            "合盖动作",
+            "Lid close action",
+            "笔记本合上盖子时：睡眠 / 休眠 / 关机 / 什么也不做",
+            System, "电源", "Power",
+        )
+        .pinyin("hegai budongzuo hegai bushuimian", "hgdz")
+        .aliases(&["合盖不休眠", "合盖", "lid close", "合上盖子"])
+        .tags(&["power", "laptop"])
+        .uri("ms-settings:powersleep")
+        .status(Managed).risk(Medium).perm(Admin)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("sleep", "睡眠", "Sleep"),
+                opt("hibernate", "休眠", "Hibernate"),
+                opt("shutdown", "关机", "Shut down"),
+                opt("do_nothing", "什么也不做", "Do nothing"),
+            ],
+        }, SettingValue::String("sleep".into()))
+        .hint(r"powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION")
+        .source_hint("电源计划；可能需管理员")
+        .requires_restart()
+        .note("对应建议：口语「合盖不休眠」应能搜到并直达")
+        .build(),
+
+        ItemBuilder::new(
+            "system.power_fast_startup",
+            "快速启动",
+            "Fast startup",
+            "关机时使用混合关机以加快下次开机（可能影响双系统）",
+            System, "电源", "Power",
+        )
+        .pinyin("kuaisu qidong", "ksqd")
+        .aliases(&["快速启动", "混合关机", "fast startup"])
+        .uri("ms-settings:powersleep")
+        .status(Managed).risk(Medium).perm(Admin).advanced()
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power\HiberbootEnabled")
+        .requires_restart()
+        .policy_may_lock()
+        .build(),
+
+        ItemBuilder::new(
+            "system.power_plan_custom",
+            "自定义电源计划与高级电源选项",
+            "Custom power plans",
+            "创建/编辑电源计划、USB 选择性暂停等高级项。完整电源方案编辑标记为 MANAGED",
+            System, "电源", "Power",
+        )
+        .pinyin("zidingyi dianyuan jihua", "zddy")
+        .aliases(&["电源计划", "USB 选择性暂停", "高性能", "平衡", "power plan"])
+        .status(Managed).risk(Medium).perm(Admin).advanced()
+        .control(SettingControl::Select {
+            options: vec![
+                opt("balanced", "平衡", "Balanced"),
+                opt("high_performance", "高性能", "High performance"),
+                opt("power_saver", "节能", "Power saver"),
+            ],
+        }, SettingValue::String("balanced".into()))
+        .hint("powercfg /list + /setactive")
+        .source_hint("当前活动电源方案")
+        .build(),
+
+        ItemBuilder::new(
+            "system.disk_management",
+            "磁盘管理（分区 / 盘符 / 格式化）",
+            "Disk Management",
+            "分区、扩容、改盘符、格式化。Windows 设置存储页无法完成这些操作；此处提供独立高级入口，完整图形分区器为 PLANNED",
+            System, "存储", "Storage",
+        )
+        .pinyin("cipan guanli fenqu panfu", "cpgl")
+        .aliases(&["磁盘管理", "分区", "盘符", "格式化", "diskmgmt.msc"])
+        .status(Planned).risk(Critical).perm(Admin).recoverable(false).advanced()
+        .control(SettingControl::ReadOnly, SettingValue::None)
+        .hint("Future: Virtual Disk Service / Storage API; never pretend URI is native disk UI")
+        .note("建议项：磁盘管理几乎没迁到设置——Rudderset 单独规划原生实现，不跳转伪装")
+        .build(),
+
+        ItemBuilder::new(
+            "system.storage_spaces",
+            "存储空间",
+            "Storage Spaces",
+            "存储池与虚拟磁盘管理",
+            System, "存储", "Storage",
+        )
+        .pinyin("cunchu kongjian", "cckj")
+        .aliases(&["存储空间", "storage spaces"])
+        .status(Planned).risk(High).perm(Admin).recoverable(false).advanced()
+        .control(SettingControl::ReadOnly, SettingValue::None)
+        .hint("Storage Spaces API")
+        .build(),
+
+        ItemBuilder::new(
+            "system.multitasking_uri",
+            "多任务处理（虚拟桌面 / 贴靠）",
+            "Multitasking",
+            "Windows 11 多任务处理页",
+            System, "多任务处理", "Multitasking",
+        )
+        .pinyin("duorenwu chuli xuniji", "drw")
+        .aliases(&["虚拟桌面", "多任务", "Alt+Tab"])
+        .uri("ms-settings:multitasking")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:multitasking")
+        .build(),
+
+        ItemBuilder::new(
+            "system.projecting_uri",
+            "投影到此电脑",
+            "Projecting to this PC",
+            "无线投影接收设置",
+            System, "投影到此电脑", "Projecting to this PC",
+        )
+        .pinyin("touying dao ci diannao", "ty")
+        .aliases(&["投影", "Miracast"])
+        .uri("ms-settings:project")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:project")
+        .build(),
+
+        ItemBuilder::new(
+            "system.nearby_sharing",
+            "附近共享",
+            "Nearby sharing",
+            "允许附近设备共享文件",
+            System, "附近共享", "Nearby sharing",
+        )
+        .pinyin("fujin gongxiang", "fjgx")
+        .aliases(&["附近共享", "nearby sharing"])
+        .uri("ms-settings:crossdevice")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\CDP\NearShareChannelUserAuthZ")
+        .build(),
+
+        ItemBuilder::new(
+            "system.clipboard_sync",
+            "跨设备剪贴板同步",
+            "Clipboard sync across devices",
+            "通过微软账户在设备间同步剪贴板",
+            System, "剪贴板", "Clipboard",
+        )
+        .pinyin("jianqieban tongbu", "jqbtb")
+        .aliases(&["剪贴板同步", "云剪贴板"])
+        .uri("ms-settings:clipboard")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Clipboard\EnableClipboardHistory + cloud sync")
+        .build(),
+
+        ItemBuilder::new(
+            "system.environment_variables",
+            "环境变量",
+            "Environment variables",
+            "用户与系统 PATH 等环境变量（原系统属性高级页）",
+            System, "关于", "About",
+        )
+        .pinyin("huanjing bianliang path", "hjbl")
+        .aliases(&["环境变量", "PATH", "sysdm.cpl"])
+        .status(Planned).risk(High).perm(Admin).recoverable(true).advanced()
+        .control(SettingControl::ReadOnly, SettingValue::None)
+        .hint("HKCU/HKLM Environment")
+        .note("建议项：系统属性高级页迁移")
+        .build(),
+
+        ItemBuilder::new(
+            "system.performance_options",
+            "性能选项（视觉效果 / 虚拟内存）",
+            "Performance options",
+            "视觉效果、处理器计划、虚拟内存与 DEP",
+            System, "关于", "About",
+        )
+        .pinyin("xingneng xuanxiang xuniji", "xnxx")
+        .aliases(&["性能选项", "虚拟内存", "视觉效果最佳性能"])
+        .status(Planned).risk(High).perm(Admin).advanced()
+        .control(SettingControl::ReadOnly, SettingValue::None)
+        .hint("SystemPropertiesPerformance.exe / registry VisualFX")
+        .build(),
+
+        ItemBuilder::new(
+            "system.startup_recovery",
+            "启动和故障恢复",
+            "Startup and recovery",
+            "默认操作系统、超时、写入调试信息",
+            System, "关于", "About",
+        )
+        .pinyin("qidong guzhang huifu", "qdhz")
+        .aliases(&["启动和故障恢复", "蓝屏转储"])
+        .status(Planned).risk(Critical).perm(Admin).advanced()
+        .control(SettingControl::ReadOnly, SettingValue::None)
+        .hint(r"HKLM\SYSTEM\CurrentControlSet\Control\CrashControl")
+        .requires_restart()
+        .build(),
+
+        ItemBuilder::new(
+            "system.system_restore",
+            "系统还原",
+            "System Restore",
+            "创建还原点与从还原点恢复",
+            System, "关于", "About",
+        )
+        .pinyin("xitong huanyuan", "xthy")
+        .aliases(&["系统还原", "还原点"])
+        .status(Planned).risk(High).perm(Admin).advanced()
+        .control(SettingControl::ReadOnly, SettingValue::None)
+        .hint("SR API / vssadmin")
+        .build(),
+
+        // --- Devices ---
+        ItemBuilder::new(
+            "devices.device_manager",
+            "设备管理器（硬件树 / 驱动 / 错误代码）",
+            "Device Manager",
+            "完整硬件树、错误代码、硬件 ID、禁用/启用、驱动回滚。设置应用设备页覆盖不了这些能力",
+            BluetoothAndDevices, "设备", "Devices",
+        )
+        .pinyin("shebei guanliqi qudong", "sbglq")
+        .aliases(&["设备管理器", "驱动回滚", "黄色感叹号", "devmgmt.msc", "硬件ID"])
+        .status(Planned).risk(High).perm(Admin).recoverable(true).advanced()
+        .control(SettingControl::ReadOnly, SettingValue::None)
+        .hint("SetupDi* / CfgMgr32 native tree — PLANNED, not a fake URI page")
+        .note("建议项：设备管理器能力不够——规划原生硬件树")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.touchpad_uri",
+            "触摸板",
+            "Touchpad",
+            "笔记本触摸板手势与灵敏度",
+            BluetoothAndDevices, "触摸板", "Touchpad",
+        )
+        .pinyin("chumo ban", "cmb")
+        .aliases(&["触摸板", "触控板", "touchpad"])
+        .uri("ms-settings:devices-touchpad")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:devices-touchpad")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.usb_uri",
+            "USB 设置",
+            "USB",
+            "USB 电池节约等",
+            BluetoothAndDevices, "USB", "USB",
+        )
+        .pinyin("usb shezhi", "usb")
+        .aliases(&["USB"])
+        .uri("ms-settings:usb")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:usb")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.cameras_uri",
+            "相机",
+            "Cameras",
+            "已安装相机与隐私相关入口",
+            BluetoothAndDevices, "相机", "Cameras",
+        )
+        .pinyin("xiangji shexiangtou", "xj")
+        .aliases(&["相机", "摄像头"])
+        .uri("ms-settings:camera")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:camera")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.printers_add_by_ip",
+            "按 IP / 主机名添加打印机",
+            "Add printer by IP",
+            "跳过强制自动扫描，直接按 TCP/IP 或主机名添加（建议项）",
+            BluetoothAndDevices, "打印机和扫描仪", "Printers & scanners",
+        )
+        .pinyin("tianjia dayinji ip", "tjdyj")
+        .aliases(&["添加打印机", "IP打印机", "网络打印机", "按IP添加"])
+        .status(Planned).risk(Medium).perm(Admin).advanced()
+        .control(SettingControl::ReadOnly, SettingValue::None)
+        .hint("Print Spooler / Add-Printer PowerShell")
+        .note("建议项：新流程总要先自动扫描")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.autoplay_uri",
+            "自动播放",
+            "AutoPlay",
+            "插入可移动媒体时的默认操作",
+            BluetoothAndDevices, "自动播放", "AutoPlay",
+        )
+        .pinyin("zidong bofang", "zdbf")
+        .aliases(&["自动播放", "autoplay"])
+        .uri("ms-settings:autoplay")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:autoplay")
+        .build(),
+
+        // --- Network ---
+        ItemBuilder::new(
+            "network.ethernet_uri",
+            "以太网",
+            "Ethernet",
+            "有线网络连接属性",
+            NetworkAndInternet, "以太网", "Ethernet",
+        )
+        .pinyin("yitaiwang youxian", "ytw")
+        .aliases(&["以太网", "有线网络", "ethernet"])
+        .uri("ms-settings:network-ethernet")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:network-ethernet")
+        .build(),
+
+        ItemBuilder::new(
+            "network.airplane_mode",
+            "飞行模式",
+            "Airplane mode",
+            "一键关闭无线电台",
+            NetworkAndInternet, "飞行模式", "Airplane mode",
+        )
+        .pinyin("feixing moshi", "fxms")
+        .aliases(&["飞行模式", "airplane"])
+        .uri("ms-settings:network-airplanemode")
+        .status(Managed).risk(Medium).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint("Radio Management API / sandbox")
+        .build(),
+
+        ItemBuilder::new(
+            "network.mobile_hotspot_uri",
+            "移动热点",
+            "Mobile hotspot",
+            "将网络共享给其他设备",
+            NetworkAndInternet, "移动热点", "Mobile hotspot",
+        )
+        .pinyin("yidong redian", "ydrd")
+        .aliases(&["热点", "mobile hotspot"])
+        .uri("ms-settings:network-mobilehotspot")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:network-mobilehotspot")
+        .build(),
+
+        ItemBuilder::new(
+            "network.adapter_advanced",
+            "网卡高级属性（IPv4/IPv6/共享/QoS/绑定）",
+            "NIC advanced properties",
+            "协议绑定、文件和打印机共享、QoS、驱动专有选项。对应 ncpa.cpl 高级能力",
+            NetworkAndInternet, "高级网络设置", "Advanced network settings",
+        )
+        .pinyin("wangka gaoji shuxing ipv6", "wkgj")
+        .aliases(&["网卡高级", "ncpa.cpl", "IPv6", "QoS", "文件和打印机共享", "改DNS"])
+        .status(Planned).risk(High).perm(Admin).advanced()
+        .control(SettingControl::ReadOnly, SettingValue::None)
+        .hint("INetCfg / Network List Manager — native planned")
+        .note("建议项：网卡高级属性不完整；双网卡场景需谨慎验证")
+        .build(),
+
+        ItemBuilder::new(
+            "network.ipv6_enabled",
+            "启用 IPv6（全局偏好）",
+            "IPv6 preference",
+            "控制 IPv6 组件启用偏好（需管理员；具体适配器绑定见网卡高级）",
+            NetworkAndInternet, "高级网络设置", "Advanced network settings",
+        )
+        .pinyin("qiyong ipv6", "ipv6")
+        .aliases(&["IPv6", "关闭IPv6"])
+        .status(Managed).risk(High).perm(Admin).advanced()
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"DisabledComponents / adapter bindings")
+        .requires_restart()
+        .policy_may_lock()
+        .source_hint("系统/策略；改后可能需重启")
+        .build(),
+
+        ItemBuilder::new(
+            "network.firewall_uri",
+            "Windows 安全中心防火墙",
+            "Windows Firewall",
+            "防火墙与网络保护入口",
+            NetworkAndInternet, "高级网络设置", "Advanced network settings",
+        )
+        .pinyin("fanghuoqiang", "fhq")
+        .aliases(&["防火墙", "firewall"])
+        .uri("ms-settings:windowsdefender")
+        .status(Uri).risk(Medium).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> Windows Security firewall")
+        .build(),
+
+        ItemBuilder::new(
+            "network.dns_custom",
+            "自定义 DNS（改 DNS）",
+            "Custom DNS",
+            "为活动连接设置首选/备用 DNS；支持口语「改 DNS」搜索直达",
+            NetworkAndInternet, "高级网络设置", "Advanced network settings",
+        )
+        .pinyin("zidingyi dns gai dns", "dns")
+        .aliases(&["改 DNS", "自定义DNS", "1.1.1.1", "114DNS", "DNS"])
+        .tags(&["network", "quick"])
+        .status(Managed).risk(Medium).perm(Admin)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("dhcp", "自动（DHCP）", "Automatic (DHCP)"),
+                opt("cloudflare", "Cloudflare 1.1.1.1", "Cloudflare"),
+                opt("google", "Google 8.8.8.8", "Google"),
+                opt("aliyun", "阿里 DoH/公共 DNS", "Aliyun"),
+            ],
+        }, SettingValue::String("dhcp".into()))
+        .hint("Set-DnsClientServerAddress / iphlpapi")
+        .source_hint("适配器配置；策略可锁定")
+        .policy_may_lock()
+        .build(),
+
+        // --- Personalization extras ---
+        ItemBuilder::new(
+            "personalization.colors_accent_uri",
+            "强调色",
+            "Accent color",
+            "系统强调色选择",
+            Personalization, "颜色", "Colors",
+        )
+        .pinyin("qiangdiao se", "qds")
+        .aliases(&["强调色", "主题色", "accent"])
+        .uri("ms-settings:colors")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:colors")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.themes_uri",
+            "主题",
+            "Themes",
+            "主题包、对比主题",
+            Personalization, "主题", "Themes",
+        )
+        .pinyin("zhuti", "zt")
+        .aliases(&["主题", "themes"])
+        .uri("ms-settings:themes")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:themes")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.start_uri",
+            "开始菜单布局",
+            "Start",
+            "开始菜单磁贴/推荐布局",
+            Personalization, "开始", "Start",
+        )
+        .pinyin("kaishi caidan", "kscd")
+        .aliases(&["开始菜单", "start menu"])
+        .uri("ms-settings:personalization-start")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:personalization-start")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.start_show_recommendations",
+            "开始菜单显示建议/推荐",
+            "Show recommendations in Start",
+            "关闭开始菜单中的建议应用与文件（去广告/推荐）",
+            Personalization, "开始", "Start",
+        )
+        .pinyin("kaishi tuijian jianyi", "kstj")
+        .aliases(&["关闭推荐", "开始菜单推荐", "去广告"])
+        .tags(&["privacy", "quick", "no-ads"])
+        .uri("ms-settings:personalization-start")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\Start_IrisRecommendations")
+        .source_hint("用户设置")
+        .note("设置内不推销：默认偏向关闭推荐")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.dynamic_lighting_uri",
+            "动态光效",
+            "Dynamic lighting",
+            "RGB 设备动态光效",
+            Personalization, "动态光效", "Dynamic lighting",
+        )
+        .pinyin("dongtai guangxiao", "dtgx")
+        .aliases(&["动态光效", "RGB"])
+        .uri("ms-settings:dynamiclighting")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:dynamiclighting")
+        .build(),
+
+        // --- Apps ---
+        ItemBuilder::new(
+            "apps.optional_features",
+            "可选功能",
+            "Optional features",
+            "添加/移除可选功能（语言包、RSAT 等）",
+            Apps, "可选功能", "Optional features",
+        )
+        .pinyin("kexuan gongneng", "kxgn")
+        .aliases(&["可选功能", "optional features"])
+        .uri("ms-settings:optionalfeatures")
+        .status(Uri).risk(Medium).perm(Admin).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:optionalfeatures")
+        .build(),
+
+        ItemBuilder::new(
+            "apps.windows_features",
+            "更多 Windows 功能（启用或关闭 Windows 功能）",
+            "Turn Windows features on or off",
+            "经典 optionalfeatures 组件（Hyper-V、.NET、WSL 相关组件等）",
+            Apps, "可选功能", "Optional features",
+        )
+        .pinyin("windows gongneng hyperv wsl", "wgn")
+        .aliases(&["Windows功能", "启用或关闭Windows功能", "Hyper-V", "optionalfeatures"])
+        .status(Managed).risk(High).perm(Admin).advanced()
+        .control(SettingControl::ReadOnly, SettingValue::None)
+        .hint("DISM / Enable-WindowsOptionalFeature — managed workflow, not a silent URI disguise")
+        .note("建议项：设置里藏得很深且仍开旧窗口；此处单独高级入口并诚实标注")
+        .requires_restart()
+        .build(),
+
+        ItemBuilder::new(
+            "apps.offline_maps_uri",
+            "离线地图",
+            "Offline maps",
+            "下载离线地图",
+            Apps, "离线地图", "Offline maps",
+        )
+        .pinyin("lixian ditu", "lxdt")
+        .aliases(&["离线地图"])
+        .uri("ms-settings:maps")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:maps")
+        .build(),
+
+        ItemBuilder::new(
+            "apps.apps_for_websites_uri",
+            "网站应用",
+            "Apps for websites",
+            "链接打开方式",
+            Apps, "高级应用设置", "Advanced app settings",
+        )
+        .pinyin("wangzhan yingyong", "wzyy")
+        .aliases(&["网站应用"])
+        .uri("ms-settings:appsforwebsites")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:appsforwebsites")
+        .build(),
+
+        // --- Accounts ---
+        ItemBuilder::new(
+            "accounts.local_account_path",
+            "本地账户与微软账户同等入口",
+            "Local vs Microsoft account",
+            "明确展示本地账户路径，不强迫微软账户（建议项）",
+            Accounts, "你的信息", "Your info",
+        )
+        .pinyin("bendi zhanghu ju deng", "bdzh")
+        .aliases(&["本地账户", "微软账户", "离线账户"])
+        .status(Managed).risk(Medium).perm(Admin)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("local_visible", "突出本地账户选项", "Emphasize local account"),
+                opt("microsoft_default", "微软账户引导（系统默认）", "Microsoft account guided"),
+            ],
+        }, SettingValue::String("local_visible".into()))
+        .hint("UI preference + account APIs; does not force MSA")
+        .note("建议项：本地账户与微软账户应同等可见")
+        .build(),
+
+        ItemBuilder::new(
+            "accounts.family_uri",
+            "家庭选项",
+            "Family",
+            "家庭组与儿童账户",
+            Accounts, "家庭", "Family",
+        )
+        .pinyin("jiating xuanxiang", "jt")
+        .aliases(&["家庭", "儿童账户"])
+        .uri("ms-settings:otherusers")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:otherusers")
+        .build(),
+
+        ItemBuilder::new(
+            "accounts.work_school_uri",
+            "访问工作或学校",
+            "Access work or school",
+            "Azure AD / 工作账户连接",
+            Accounts, "访问工作或学校", "Access work or school",
+        )
+        .pinyin("gongzuo xuexiao zhanghu", "gzxx")
+        .aliases(&["工作或学校", "Azure AD"])
+        .uri("ms-settings:workplace")
+        .status(Uri).risk(Medium).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:workplace")
+        .build(),
+
+        ItemBuilder::new(
+            "accounts.windows_backup_uri",
+            "Windows 备份",
+            "Windows backup",
+            "OneDrive 备份设置",
+            Accounts, "Windows 备份", "Windows backup",
+        )
+        .pinyin("windows beifen", "bf")
+        .aliases(&["备份", "OneDrive备份"])
+        .uri("ms-settings:backup")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:backup")
+        .build(),
+
+        // --- Time & Language ---
+        ItemBuilder::new(
+            "time.region_uri",
+            "区域与区域格式",
+            "Region",
+            "国家/地区与区域格式",
+            TimeAndLanguage, "语言和区域", "Language & region",
+        )
+        .pinyin("quyu geshi", "qy")
+        .aliases(&["区域", "国家地区"])
+        .uri("ms-settings:regionformatting")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:regionformatting")
+        .build(),
+
+        ItemBuilder::new(
+            "time.typing_uri",
+            "输入 / 触摸键盘 / 剪贴板输入",
+            "Typing",
+            "输入体验相关页",
+            TimeAndLanguage, "输入", "Typing",
+        )
+        .pinyin("shuru jianpan", "sr")
+        .aliases(&["输入", "触摸键盘"])
+        .uri("ms-settings:typing")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:typing")
+        .build(),
+
+        // --- Gaming ---
+        ItemBuilder::new(
+            "gaming.captures_uri",
+            "截图与游戏剪辑",
+            "Captures",
+            "游戏栏捕获设置",
+            Gaming, "截图", "Captures",
+        )
+        .pinyin("jietu youxi jianji", "jt")
+        .aliases(&["游戏截图", "captures"])
+        .uri("ms-settings:gaming-gamedvr")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:gaming-gamedvr")
+        .build(),
+
+        // --- Accessibility ---
+        ItemBuilder::new(
+            "accessibility.narrator_uri",
+            "讲述人",
+            "Narrator",
+            "屏幕阅读器",
+            Accessibility, "视觉", "Vision",
+        )
+        .pinyin("jiangshuren", "jsr")
+        .aliases(&["讲述人", "narrator"])
+        .uri("ms-settings:easeofaccess-narrator")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:easeofaccess-narrator")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.magnifier_uri",
+            "放大镜",
+            "Magnifier",
+            "屏幕放大",
+            Accessibility, "视觉", "Vision",
+        )
+        .pinyin("fangdajing", "fdj")
+        .aliases(&["放大镜", "magnifier"])
+        .uri("ms-settings:easeofaccess-magnifier")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:easeofaccess-magnifier")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.color_filters",
+            "颜色滤镜",
+            "Color filters",
+            "色盲模式等颜色滤镜",
+            Accessibility, "视觉", "Vision",
+        )
+        .pinyin("yanse lvjing", "yslj")
+        .aliases(&["颜色滤镜", "色盲", "color filters"])
+        .uri("ms-settings:easeofaccess-colorfilter")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\ColorFiltering\Active")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.high_contrast_uri",
+            "对比度主题",
+            "Contrast themes",
+            "高对比度主题",
+            Accessibility, "视觉", "Vision",
+        )
+        .pinyin("duibidu zhuti", "dbd")
+        .aliases(&["高对比度", "contrast"])
+        .uri("ms-settings:easeofaccess-highcontrast")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:easeofaccess-highcontrast")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.voice_uri",
+            "语音访问 / 语音输入",
+            "Speech",
+            "语音辅助功能",
+            Accessibility, "交互", "Interaction",
+        )
+        .pinyin("yuyin fangwen", "yy")
+        .aliases(&["语音访问", "语音输入"])
+        .uri("ms-settings:speech")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:speech")
+        .build(),
+
+        // --- Privacy & Security ---
+        ItemBuilder::new(
+            "privacy.settings_suggestions",
+            "在设置应用中显示建议内容",
+            "Show suggestions in Settings",
+            "关闭设置首页推销 Microsoft 365 / Xbox / OneDrive 等建议（无广告原则）",
+            PrivacyAndSecurity, "常规隐私", "General",
+        )
+        .pinyin("shezhi jianyi neirong guanggao", "szjy")
+        .aliases(&["关闭设置推荐", "设置广告", "建议内容", "无广告"])
+        .tags(&["privacy", "no-ads", "quick"])
+        .uri("ms-settings:privacy-general")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager\SubscribedContent-338393Enabled etc.")
+        .source_hint("用户设置；更新后可能被重置")
+        .note("建议项：设置内不要放广告；Rudderset 自身也不展示订阅推销")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.location_uri",
+            "位置",
+            "Location",
+            "位置服务总开关与应用权限",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("weizhi fuwu", "wz")
+        .aliases(&["位置", "定位", "location"])
+        .uri("ms-settings:privacy-location")
+        .status(Uri).risk(Medium).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:privacy-location")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.camera_permission_uri",
+            "相机权限",
+            "Camera privacy",
+            "应用相机访问权限",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("xiangji quanxian", "xjqX")
+        .aliases(&["相机权限", "摄像头权限"])
+        .uri("ms-settings:privacy-webcam")
+        .status(Uri).risk(Medium).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:privacy-webcam")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.microphone_uri",
+            "麦克风权限",
+            "Microphone privacy",
+            "应用麦克风访问权限",
+            PrivacyAndSecurity, "应用权限", "App permissions",
+        )
+        .pinyin("maikefeng quanxian", "mkf")
+        .aliases(&["麦克风", "microphone"])
+        .uri("ms-settings:privacy-microphone")
+        .status(Uri).risk(Medium).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:privacy-microphone")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.find_my_device_uri",
+            "查找我的设备",
+            "Find my device",
+            "设备定位查找",
+            PrivacyAndSecurity, "安全", "Security",
+        )
+        .pinyin("chazhao wode shebei", "czsb")
+        .aliases(&["查找我的设备"])
+        .uri("ms-settings:findmydevice")
+        .status(Uri).risk(Medium).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:findmydevice")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.device_encryption_uri",
+            "设备加密 / BitLocker",
+            "Device encryption / BitLocker",
+            "家庭版设备加密与专业版 BitLocker 完整管理入口说明",
+            PrivacyAndSecurity, "安全", "Security",
+        )
+        .pinyin("bitlocker shebei jiami", "bl")
+        .aliases(&["BitLocker", "设备加密", "磁盘加密"])
+        .status(Planned).risk(Critical).perm(Admin).advanced()
+        .control(SettingControl::ReadOnly, SettingValue::None)
+        .hint("BitLocker WMI / manage-bde — planned native panels per edition")
+        .note("建议项：完整 BitLocker 管理仍偏控制面板")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.windows_security_uri",
+            "Windows 安全中心",
+            "Windows Security",
+            "病毒和威胁防护等",
+            PrivacyAndSecurity, "安全", "Security",
+        )
+        .pinyin("windows anquan zhongxin", "aqzx")
+        .aliases(&["Windows安全中心", "Defender"])
+        .uri("ms-settings:windowsdefender")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:windowsdefender")
+        .build(),
+
+        ItemBuilder::new(
+            "privacy.for_developers_uri",
+            "开发者选项",
+            "For developers",
+            "开发人员模式等",
+            PrivacyAndSecurity, "面向开发人员", "For developers",
+        )
+        .pinyin("kaifazhe xuanxiang", "kfzx")
+        .aliases(&["开发人员模式", "开发者选项"])
+        .uri("ms-settings:developers")
+        .status(Uri).risk(High).perm(Admin).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:developers")
+        .build(),
+
+        // --- Windows Update: custom / indefinite pause (suggestion #71) ---
+        ItemBuilder::new(
+            "update.pause_updates",
+            "暂停 Windows 更新",
+            "Pause Windows updates",
+            "自定义暂停时长，含永久暂停（直到手动恢复）。可恢复：关闭暂停即恢复更新检查",
+            WindowsUpdate, "其他选项", "More options",
+        )
+        .pinyin("zanting gengxin yongjiu zanting", "ztgx")
+        .aliases(&["暂停更新", "永久暂停更新", "停止更新", "pause updates", "永远不更新"])
+        .tags(&["update", "quick"])
+        .uri("ms-settings:windowsupdate")
+        .status(Managed).risk(High).perm(Admin)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("off", "不暂停（正常更新）", "Not paused"),
+                opt("7d", "暂停 7 天", "Pause 7 days"),
+                opt("14d", "暂停 14 天", "Pause 14 days"),
+                opt("35d", "暂停 35 天", "Pause 35 days"),
+                opt("90d", "暂停 90 天", "Pause 90 days"),
+                opt("indefinite", "永久暂停（直到手动恢复）", "Pause indefinitely"),
+            ],
+        }, SettingValue::String("off".into()))
+        .hint(r"HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings Pause* + AU policy; indefinite uses recoverable local policy overlay")
+        .source_hint("用户/本地策略；企业 MDM 可能强制")
+        .policy_may_lock()
+        .note("建议 #71：可自定义暂停时间，含永久暂停；操作写入历史，可一键恢复")
+        .build(),
+
+        ItemBuilder::new(
+            "update.pause_restore",
+            "恢复已暂停的 Windows 更新",
+            "Resume Windows updates",
+            "清除暂停状态，立即恢复更新检查（与暂停成对，便于误操作恢复）",
+            WindowsUpdate, "其他选项", "More options",
+        )
+        .pinyin("huifu gengxin quxiao zanting", "hfgx")
+        .aliases(&["恢复更新", "取消暂停更新", "resume updates"])
+        .tags(&["update"])
+        .status(Managed).risk(Medium).perm(Admin)
+        .control(SettingControl::Action { action_label: "立即恢复更新".to_string() }, SettingValue::String("ready".to_string()))
+        .hint("Clear PauseFeatureUpdatesEndTime / PauseQualityUpdatesEndTime")
+        .build(),
+
+        ItemBuilder::new(
+            "update.advanced_options_uri",
+            "Windows 更新高级选项",
+            "Windows Update advanced options",
+            "可选更新、更新通知等",
+            WindowsUpdate, "其他选项", "More options",
+        )
+        .pinyin("gengxin gaoji xuanxiang", "gxgj")
+        .aliases(&["更新高级选项"])
+        .uri("ms-settings:windowsupdate-options")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:windowsupdate-options")
+        .build(),
+
+        ItemBuilder::new(
+            "update.history_uri",
+            "更新历史记录",
+            "Update history",
+            "已安装的更新列表",
+            WindowsUpdate, "更新历史记录", "Update history",
+        )
+        .pinyin("gengxin lishi", "gxls")
+        .aliases(&["更新历史"])
+        .uri("ms-settings:windowsupdate-history")
+        .status(Uri).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint("ShellExecuteW -> ms-settings:windowsupdate-history")
+        .build(),
+
+        // --- Advanced management extras ---
+        ItemBuilder::new(
+            "advanced.god_mode_note",
+            "经典控制面板汇总入口说明",
+            "Control Panel index",
+            "在迁移完成前保留清晰的控制面板能力地图，不把入口藏起来（建议项）",
+            AdvancedManagement, "控制面板地图", "Control Panel map",
+        )
+        .pinyin("kongzhi mianban", "kzmb")
+        .aliases(&["控制面板", "control panel"])
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::None)
+        .hint("Informational map only")
+        .note("建议 #70：迁移完成前不要把控制面板藏到找不到")
+        .build(),
+
+        ItemBuilder::new(
+            "advanced.windows_server_only_example",
+            "仅 Windows Server 的角色与功能（本机不适用）",
+            "Server Manager roles (N/A on client)",
+            "在 Windows 11 客户端上标记为 UNSUPPORTED，避免假装可配置",
+            AdvancedManagement, "控制面板地图", "Control Panel map",
+        )
+        .pinyin("fuwuqi juese", "fwq")
+        .aliases(&["服务器管理器", "角色和功能"])
+        .status(Unsupported).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::None)
+        .hint("Unsupported on Windows 11 client editions")
+        .build(),
+
+        ItemBuilder::new(
+            "advanced.cleanmgr",
+            "磁盘清理",
+            "Disk Cleanup",
+            "清理临时文件与系统文件（受控）",
+            AdvancedManagement, "维护", "Maintenance",
+        )
+        .pinyin("cipan qingli", "cpql")
+        .aliases(&["磁盘清理", "cleanmgr"])
+        .status(Managed).risk(Medium).perm(Admin).advanced()
+        .control(SettingControl::Action { action_label: "启动清理计划".to_string() }, SettingValue::String("ready".to_string()))
+        .hint("cleanmgr / Storage Sense APIs")
         .build(),
     ]
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1209,7 +2340,7 @@ mod tests {
     #[test]
     fn catalog_covers_all_categories_and_unique_ids() {
         let catalog = SettingsCatalog::new();
-        assert!(catalog.all().len() >= 40, "expected comprehensive catalog");
+        assert!(catalog.all().len() >= 120, "expected Win11-structured comprehensive catalog");
 
         let mut ids = HashSet::new();
         for item in catalog.all() {

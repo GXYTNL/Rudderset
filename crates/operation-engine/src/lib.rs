@@ -1,9 +1,9 @@
 use chrono::Utc;
-use new_settings_audit_log::AuditLogStore;
+use new_settings_audit_log::{AuditLogStore, OperationHistoryStore};
 use new_settings_catalog::SettingsCatalog;
 use new_settings_config_schema::validate_setting_value;
 use new_settings_config_versioning::SnapshotManager;
-use new_settings_domain::{
+use new_settings_domain::{OperationHistoryEntry, 
     AppliedChange, AuditEntry, DomainError, OperationPlan, OperationResult, PermissionScope,
     PlannedChange, RiskLevel, SettingValue, SnapshotTrigger, WorkflowStage,
 };
@@ -148,6 +148,7 @@ impl OperationEngine {
         provider: &dyn SystemProvider,
         snapshots: &SnapshotManager,
         audit: &AuditLogStore,
+        history: &OperationHistoryStore,
     ) -> Result<OperationResult, DomainError> {
         if !user_confirmed {
             return Err(DomainError::ConfirmationRequired(
@@ -305,6 +306,38 @@ impl OperationEngine {
         };
         let _ = audit.append(&audit_entry);
 
+        // Dedicated per-setting operation history (before/after) for mistaken-op restore.
+        if success {
+            for change in &applied {
+                let title = catalog
+                    .get(&change.setting_id)
+                    .map(|i| i.title_zh.clone())
+                    .unwrap_or_else(|| change.setting_id.clone());
+                let hist = OperationHistoryEntry {
+                    id: Uuid::new_v4().to_string(),
+                    timestamp: Utc::now(),
+                    plan_id: plan.plan_id.clone(),
+                    setting_id: change.setting_id.clone(),
+                    title_zh: title,
+                    previous_value: change.previous_value.clone(),
+                    new_value: change.target_value.clone(),
+                    verified_value: change.verified_value.clone(),
+                    risk_level: plan.highest_risk,
+                    success: true,
+                    rolled_back: false,
+                    restored_from_history: false,
+                    snapshot_id: pre_snapshot_id.clone(),
+                    provider_mode: provider.mode(),
+                    details_zh: format!(
+                        "已从 {} 变更为 {}",
+                        change.previous_value.display_human(),
+                        change.target_value.display_human()
+                    ),
+                };
+                let _ = history.append(&hist);
+            }
+        }
+
         Ok(OperationResult {
             plan_id: plan.plan_id,
             executed_at: Utc::now(),
@@ -332,6 +365,7 @@ mod tests {
         let provider = SandboxProvider::new(&dir, &catalog).unwrap();
         let snapshots = SnapshotManager::new(dir.join("snapshots")).unwrap();
         let audit = AuditLogStore::new(dir.join("audit")).unwrap();
+        let history = OperationHistoryStore::new(dir.join("history")).unwrap();
         let engine = OperationEngine::new();
 
         // 1. CRITICAL setting must reject without double confirm phrase
@@ -349,7 +383,7 @@ mod tests {
             .unwrap();
         assert!(crit_plan.requires_double_confirm);
         assert!(engine
-            .confirm_and_execute(&crit_plan.plan_id, true, Some("wrong"), &catalog, &provider, &snapshots, &audit)
+            .confirm_and_execute(&crit_plan.plan_id, true, Some("wrong"), &catalog, &provider, &snapshots, &audit, &history)
             .is_err());
 
         // Succeeds with exact phrase
@@ -360,9 +394,7 @@ mod tests {
                 Some(CRITICAL_CONFIRM_PHRASE),
                 &catalog,
                 &provider,
-                &snapshots,
-                &audit,
-            )
+                &snapshots, &audit, &history)
             .unwrap();
         assert!(ok_res.success);
         assert!(ok_res.pre_snapshot_id.is_some());
@@ -386,7 +418,7 @@ mod tests {
             )
             .unwrap();
         let fail_res = engine
-            .confirm_and_execute(&fail_plan.plan_id, true, None, &catalog, &provider, &snapshots, &audit)
+            .confirm_and_execute(&fail_plan.plan_id, true, None, &catalog, &provider, &snapshots, &audit, &history)
             .unwrap();
         assert!(!fail_res.success);
         assert!(fail_res.rolled_back);

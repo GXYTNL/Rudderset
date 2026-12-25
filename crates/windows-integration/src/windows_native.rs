@@ -173,7 +173,7 @@ impl SystemProvider for WindowsNativeProvider {
             }
             "integration.protocol_handler" => {
                 let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-                SettingValue::Bool(hkcu.open_subkey(r"Software\Classes\new-settings").is_ok())
+                SettingValue::Bool(hkcu.open_subkey(r"Software\Classes\rudderset").is_ok())
             }
             "integration.auto_start_tray" => {
                 let hkcu = RegKey::predef(HKEY_CURRENT_USER);
@@ -306,13 +306,13 @@ impl SystemProvider for WindowsNativeProvider {
                 let hkcu = RegKey::predef(HKEY_CURRENT_USER);
                 if *enable {
                     let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "new-settings.exe".into());
-                    let (root_key, _) = hkcu.create_subkey(r"Software\Classes\new-settings").map_err(|e| DomainError::ProviderError(e.to_string()))?;
-                    root_key.set_value("", &"URL:New Settings Protocol").map_err(|e| DomainError::ProviderError(e.to_string()))?;
+                    let (root_key, _) = hkcu.create_subkey(r"Software\Classes\rudderset").map_err(|e| DomainError::ProviderError(e.to_string()))?;
+                    root_key.set_value("", &"URL:Rudderset Protocol").map_err(|e| DomainError::ProviderError(e.to_string()))?;
                     root_key.set_value("URL Protocol", &"").map_err(|e| DomainError::ProviderError(e.to_string()))?;
-                    let (cmd_key, _) = hkcu.create_subkey(r"Software\Classes\new-settings\shell\open\command").map_err(|e| DomainError::ProviderError(e.to_string()))?;
+                    let (cmd_key, _) = hkcu.create_subkey(r"Software\Classes\rudderset\shell\open\command").map_err(|e| DomainError::ProviderError(e.to_string()))?;
                     cmd_key.set_value("", &format!("\"{}\" \"%1\"", exe)).map_err(|e| DomainError::ProviderError(e.to_string()))?;
                 } else {
-                    let _ = hkcu.delete_subkey_all(r"Software\Classes\new-settings");
+                    let _ = hkcu.delete_subkey_all(r"Software\Classes\rudderset");
                 }
             }
             ("integration.auto_start_tray", SettingValue::Bool(enable)) => {
@@ -394,7 +394,7 @@ impl SystemProvider for WindowsNativeProvider {
             desktop_shortcut: read_bool("integration.start_menu_pin"),
             auto_start_tray: read_bool("integration.auto_start_tray"),
             system_settings_intact: true,
-            explanation_zh: "Windows 11 通过 TrustedInstaller 保护 SystemSettings.exe。New Settings 绝不修改系统受保护文件，而是通过安全可逆的 Win+I 快捷键接管、new-settings:// 协议注册与托盘驻留实现一键替代，随时可一键还原默认。".to_string(),
+            explanation_zh: "Windows 11 通过 TrustedInstaller 保护 SystemSettings.exe。Rudderset 绝不修改系统受保护文件，而是通过安全可逆的 Win+I 快捷键接管、new-settings:// 协议注册与托盘驻留实现一键替代，随时可一键还原默认。".to_string(),
         }
     }
 

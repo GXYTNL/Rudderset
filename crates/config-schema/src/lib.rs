@@ -105,6 +105,9 @@ mod tests {
             default_value: SettingValue::Int(10),
             registry_or_api_hint: "".into(),
             notes_zh: None,
+            value_source_hint_zh: None,
+            requires_restart: false,
+            policy_may_lock: false,
         };
         assert!(validate_setting_value(&item, &SettingValue::Int(10)).is_ok());
         assert!(validate_setting_value(&item, &SettingValue::Int(99)).is_err());

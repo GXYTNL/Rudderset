@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Minimal least-privilege capability set for New Settings",
+  "description": "Minimal least-privilege capability set for Rudderset",
   "windows": [
     "main"
   ],

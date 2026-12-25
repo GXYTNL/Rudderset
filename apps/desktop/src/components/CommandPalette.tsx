@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api/client";
-import type { SearchHit, SettingCategory } from "../types";
+import { formatSettingValue, type SearchHit, type SettingCategory } from "../types";
 import { IconSearch } from "./Icons";
 
 interface Props {
@@ -87,6 +87,11 @@ export const CommandPalette: React.FC<Props> = ({
                 </div>
                 <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 3 }}>
                   {hit.item.description_zh}
+                </div>
+                <div style={{ fontSize: 12, color: "var(--accent)", marginTop: 4, fontWeight: 600 }}>
+                  当前：{hit.current_value ? formatSettingValue(hit.current_value) : "—"}
+                  {hit.requires_restart ? " · 可能需重启" : ""}
+                  {hit.value_source_hint_zh ? ` · ${hit.value_source_hint_zh}` : ""}
                 </div>
               </div>
               <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>

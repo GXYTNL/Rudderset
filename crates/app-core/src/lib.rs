@@ -1,7 +1,7 @@
-use new_settings_audit_log::AuditLogStore;
+use new_settings_audit_log::{AuditLogStore, OperationHistoryStore};
 use new_settings_catalog::SettingsCatalog;
 use new_settings_config_versioning::SnapshotManager;
-use new_settings_domain::{
+use new_settings_domain::{OperationHistoryEntry, 
     AdvancedSnapshot, AppMode, AuditEntry, CategorySummary, DomainError, IntegrationStatus,
     OperationPlan, OperationResult, ProviderMode, SettingCategory, SettingDetail, SettingValue,
     SnapshotDiff, SnapshotSummary, SnapshotTrigger, SystemOverview,
@@ -62,6 +62,7 @@ pub struct AppCore {
     pub catalog: SettingsCatalog,
     pub snapshots: SnapshotManager,
     pub audit: AuditLogStore,
+    pub history: OperationHistoryStore,
     pub engine: OperationEngine,
     pub provider: Box<dyn SystemProvider>,
     prefs_file: PathBuf,
@@ -77,6 +78,7 @@ impl AppCore {
         let catalog = SettingsCatalog::new();
         let snapshots = SnapshotManager::new(data_dir.join("snapshots"))?;
         let audit = AuditLogStore::new(data_dir.join("audit"))?;
+        let history = OperationHistoryStore::new(data_dir.join("operation-history"))?;
         let engine = OperationEngine::new();
         let provider = create_default_provider(&data_dir, &catalog)?;
 
@@ -94,6 +96,7 @@ impl AppCore {
             catalog,
             snapshots,
             audit,
+            history,
             engine,
             provider,
             prefs_file,
@@ -104,7 +107,7 @@ impl AppCore {
         if core.snapshots.list_summaries()?.is_empty() {
             let _ = core.create_manual_snapshot(
                 "初始系统基线快照".to_string(),
-                "首次启动 New Settings 时自动捕获的配置基线".to_string(),
+                "首次启动 Rudderset 时自动捕获的配置基线".to_string(),
             );
         }
 
@@ -169,7 +172,13 @@ impl AppCore {
                 self.save_prefs(&prefs);
             }
         }
-        Ok(SearchEngine::search(&self.catalog, &query))
+        let mut response = SearchEngine::search(&self.catalog, &query);
+        for hit in &mut response.hits {
+            hit.current_value = self.provider.read_setting(&hit.item.id).ok();
+            hit.value_source_hint_zh = hit.item.value_source_hint_zh.clone();
+            hit.requires_restart = hit.item.requires_restart;
+        }
+        Ok(response)
     }
 
     pub fn list_settings_by_category(
@@ -278,6 +287,7 @@ impl AppCore {
             self.provider.as_ref(),
             &self.snapshots,
             &self.audit,
+            &self.history,
         )?;
         if result.success {
             if let Ok(mut prefs) = self.prefs.write() {
@@ -375,6 +385,28 @@ impl AppCore {
         self.audit.list_recent(limit)
     }
 
+    pub fn list_operation_history(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<OperationHistoryEntry>, DomainError> {
+        self.history.list_recent(limit)
+    }
+
+    /// Restore a single setting to the previous_value recorded in operation history.
+    /// Goes through the normal safety workflow (plan → confirm → execute).
+    pub fn plan_restore_from_history(
+        &self,
+        history_id: &str,
+    ) -> Result<OperationPlan, DomainError> {
+        let entry = self.history.get(history_id)?;
+        if entry.rolled_back {
+            return Err(DomainError::ValidationFailed(
+                "该历史记录已回滚，无需再次恢复".into(),
+            ));
+        }
+        self.create_operation_plan(&entry.setting_id, entry.previous_value, false)
+    }
+
     pub fn get_system_overview(&self) -> Result<SystemOverview, DomainError> {
         let snaps = self.snapshots.list_summaries().unwrap_or_default();
         let last_at = snaps.first().map(|s| s.created_at);
@@ -409,6 +441,13 @@ mod tests {
         assert!(res.success);
         assert!(core.get_app_state().unwrap().integration_status.win_i_hotkey_enabled);
 
+        let history = core.list_operation_history(50).unwrap();
+        assert!(
+            history.len() >= 4,
+            "each applied change should be recorded in operation history"
+        );
+        assert_eq!(history[0].setting_id.is_empty(), false);
+
         // Diff against baseline snapshot should show 4 changes
         let snaps = core.list_snapshots().unwrap();
         let baseline = snaps.last().unwrap();
@@ -420,6 +459,34 @@ mod tests {
         let restore_res = core.confirm_and_execute_plan(&restore_plan.plan_id, true, None).unwrap();
         assert!(restore_res.success);
         assert!(!core.get_app_state().unwrap().integration_status.win_i_hotkey_enabled);
+
+        // Dedicated history restore for a single setting (pause updates style)
+        let pause_plan = core
+            .create_operation_plan(
+                "update.pause_updates",
+                SettingValue::String("indefinite".into()),
+                false,
+            )
+            .unwrap();
+        let pause_res = core
+            .confirm_and_execute_plan(&pause_plan.plan_id, true, None)
+            .unwrap();
+        assert!(pause_res.success);
+        let hist = core.list_operation_history(20).unwrap();
+        let pause_entry = hist
+            .iter()
+            .find(|e| e.setting_id == "update.pause_updates")
+            .expect("pause update history");
+        let hist_restore = core.plan_restore_from_history(&pause_entry.id).unwrap();
+        assert_eq!(hist_restore.changes.len(), 1);
+        assert_eq!(
+            hist_restore.changes[0].target_value,
+            SettingValue::String("off".into())
+        );
+        let hist_restore_res = core
+            .confirm_and_execute_plan(&hist_restore.plan_id, true, None)
+            .unwrap();
+        assert!(hist_restore_res.success);
 
         let _ = fs::remove_dir_all(&dir);
     }

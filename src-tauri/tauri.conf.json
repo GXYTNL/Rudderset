@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "New Settings",
+  "productName": "Rudderset",
   "version": "0.1.0",
-  "identifier": "dev.gxyt.newsettings",
+  "identifier": "dev.gxyt.rudderset",
   "build": {
     "beforeDevCommand": {
       "script": "pnpm dev",
@@ -18,7 +18,7 @@
   "app": {
     "windows": [
       {
-        "title": "New Settings — Your Windows, Your Control.",
+        "title": "Rudderset — Your Windows, Your Control.",
         "width": 1280,
         "height": 820,
         "minWidth": 1024,

@@ -4,6 +4,7 @@ import type {
   AppMode,
   AppStateSnapshot,
   AuditEntry,
+  OperationHistoryEntry,
   ImplementationStatus,
   OperationPlan,
   OperationResult,
@@ -177,6 +178,21 @@ export const api = {
 
   listAuditLogs(limit = 100): Promise<AuditEntry[]> {
     return isTauri() ? invoke("list_audit_logs", { limit }) : httpJson("/api/audit");
+  },
+
+  listOperationHistory(limit = 200): Promise<OperationHistoryEntry[]> {
+    return isTauri()
+      ? invoke("list_operation_history", { limit })
+      : httpJson("/api/history");
+  },
+
+  planRestoreFromHistory(historyId: string): Promise<OperationPlan> {
+    return isTauri()
+      ? invoke("plan_restore_from_history", { historyId })
+      : httpJson("/api/history/restore-plan", {
+          method: "POST",
+          body: JSON.stringify({ history_id: historyId }),
+        });
   },
 
   openSettingsUri(uri: string): Promise<string> {

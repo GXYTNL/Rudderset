@@ -45,7 +45,7 @@ export const HomeDashboard: React.FC<Props> = ({
               {integrated ? "已启用一键替代 Win11 设置" : "未接管 Win+I（原生入口保持默认）"}
             </span>
           </div>
-          <h2>欢迎使用 New Settings</h2>
+          <h2>欢迎使用 Rudderset</h2>
           <p>
             比 Windows 原生设置更容易找到功能，比传统优化软件更安全、透明、可恢复。
             {overview

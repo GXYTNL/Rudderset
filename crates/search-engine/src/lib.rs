@@ -3,7 +3,7 @@ pub mod natural_language;
 
 use new_settings_catalog::SettingsCatalog;
 use new_settings_domain::{
-    AppMode, ImplementationStatus, RiskLevel, SettingCategory, SettingItem,
+    AppMode, ImplementationStatus, RiskLevel, SettingCategory, SettingItem, SettingValue,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Instant;
@@ -23,6 +23,12 @@ pub struct SearchHit {
     pub item: SettingItem,
     pub score: u32,
     pub matched_by: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_value: Option<SettingValue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_source_hint_zh: Option<String>,
+    #[serde(default)]
+    pub requires_restart: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -72,6 +78,9 @@ impl SearchEngine {
                         item: item.clone(),
                         score: 100,
                         matched_by: vec!["browse".to_string()],
+                        current_value: None,
+                        value_source_hint_zh: None,
+                        requires_restart: false,
                     });
                 }
 
@@ -81,6 +90,9 @@ impl SearchEngine {
                         item: item.clone(),
                         score,
                         matched_by: reasons,
+                        current_value: None,
+                        value_source_hint_zh: item.value_source_hint_zh.clone(),
+                        requires_restart: item.requires_restart,
                     })
                 } else {
                     None

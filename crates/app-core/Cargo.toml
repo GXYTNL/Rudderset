@@ -8,6 +8,10 @@ license.workspace = true
 name = "new-settings-server"
 path = "src/bin/server.rs"
 
+[[bin]]
+name = "bench_search"
+path = "src/bin/bench_search.rs"
+
 [dependencies]
 new-settings-domain = { path = "../domain" }
 new-settings-catalog = { path = "../settings-catalog" }

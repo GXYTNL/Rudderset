@@ -71,6 +71,9 @@ export interface SettingItem {
   default_value: SettingValue;
   registry_or_api_hint: string;
   notes_zh: string | null;
+  value_source_hint_zh?: string | null;
+  requires_restart?: boolean;
+  policy_may_lock?: boolean;
 }
 
 export interface SettingDetail {
@@ -93,6 +96,7 @@ export interface CategorySummary {
   uri_count: number;
   read_only_count: number;
   planned_count: number;
+  unsupported_count?: number;
 }
 
 export interface IntegrationStatus {
@@ -123,6 +127,9 @@ export interface SearchHit {
   item: SettingItem;
   score: number;
   matched_by: string[];
+  current_value?: SettingValue | null;
+  value_source_hint_zh?: string | null;
+  requires_restart?: boolean;
 }
 
 export interface SearchResponse {
@@ -211,6 +218,24 @@ export interface SnapshotDiff {
   changed_entries: SnapshotDiffEntry[];
   unchanged_count: number;
   integrity_valid: boolean;
+}
+
+export interface OperationHistoryEntry {
+  id: string;
+  timestamp: string;
+  plan_id: string;
+  setting_id: string;
+  title_zh: string;
+  previous_value: SettingValue;
+  new_value: SettingValue;
+  verified_value: SettingValue;
+  risk_level: RiskLevel;
+  success: boolean;
+  rolled_back: boolean;
+  restored_from_history: boolean;
+  snapshot_id: string | null;
+  provider_mode: ProviderMode;
+  details_zh: string;
 }
 
 export interface AuditEntry {

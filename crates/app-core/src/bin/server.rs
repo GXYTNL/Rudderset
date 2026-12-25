@@ -21,6 +21,8 @@ struct SnapReq { name: String, description: String }
 #[derive(Deserialize)]
 struct RestoreReq { snapshot_id: String, selected_ids: Option<Vec<String>> }
 #[derive(Deserialize)]
+struct HistRestoreReq { history_id: String }
+#[derive(Deserialize)]
 struct UriReq { uri: String }
 
 fn json_resp(status: u16, body: serde_json::Value) -> Response<std::io::Cursor<Vec<u8>>> {
@@ -42,7 +44,7 @@ fn main() {
     let core = AppCore::new(&data_dir).expect("failed to initialize AppCore");
     let addr = format!("127.0.0.1:{}", port);
     let server = Server::http(&addr).expect("failed to bind local bridge server");
-    println!("New Settings Rust Backend Bridge listening on http://{}", addr);
+    println!("Rudderset Rust Backend Bridge listening on http://{}", addr);
 
     for mut req in server.incoming_requests() {
         if *req.method() == Method::Options {
@@ -73,6 +75,7 @@ fn main() {
                 core.diff_snapshot(id).map(|v| json!(v)).map_err(|e| e.to_string())
             }
             (Method::Get, "/api/audit") => core.list_audit_logs(100).map(|v| json!(v)).map_err(|e| e.to_string()),
+            (Method::Get, "/api/history") => core.list_operation_history(200).map(|v| json!(v)).map_err(|e| e.to_string()),
             (Method::Post, "/api/search") => {
                 serde_json::from_str::<SearchQuery>(&body_str)
                     .map_err(|e| e.to_string())
@@ -107,6 +110,11 @@ fn main() {
                 serde_json::from_str::<SnapReq>(&body_str)
                     .map_err(|e| e.to_string())
                     .and_then(|r| core.create_manual_snapshot(r.name, r.description).map(|v| json!(v)).map_err(|e| e.to_string()))
+            }
+            (Method::Post, "/api/history/restore-plan") => {
+                serde_json::from_str::<HistRestoreReq>(&body_str)
+                    .map_err(|e| e.to_string())
+                    .and_then(|r| core.plan_restore_from_history(&r.history_id).map(|v| json!(v)).map_err(|e| e.to_string()))
             }
             (Method::Post, "/api/snapshots/restore-plan") => {
                 serde_json::from_str::<RestoreReq>(&body_str)

@@ -233,6 +233,15 @@ pub struct SettingItem {
     pub default_value: SettingValue,
     pub registry_or_api_hint: String,
     pub notes_zh: Option<String>,
+    /// Where the effective value may come from (user / policy / default), when knowable.
+    #[serde(default)]
+    pub value_source_hint_zh: Option<String>,
+    /// Whether changing this setting typically needs a sign-out or reboot.
+    #[serde(default)]
+    pub requires_restart: bool,
+    /// Whether group policy / MDM may lock this setting.
+    #[serde(default)]
+    pub policy_may_lock: bool,
 }
 
 /// Live setting state combining catalog definition with current value from provider.
@@ -267,6 +276,8 @@ pub struct CategorySummary {
     pub uri_count: usize,
     pub read_only_count: usize,
     pub planned_count: usize,
+    #[serde(default)]
+    pub unsupported_count: usize,
 }
 
 /// Workflow state machine phases for every mutating operation.
@@ -399,6 +410,27 @@ pub struct SnapshotDiff {
     pub changed_entries: Vec<SnapshotDiffEntry>,
     pub unchanged_count: usize,
     pub integrity_valid: bool,
+}
+
+/// One recorded setting change in the dedicated operation history.
+/// Separate from the append-only audit trail so users can restore mistaken edits.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OperationHistoryEntry {
+    pub id: String,
+    pub timestamp: DateTime<Utc>,
+    pub plan_id: String,
+    pub setting_id: String,
+    pub title_zh: String,
+    pub previous_value: SettingValue,
+    pub new_value: SettingValue,
+    pub verified_value: SettingValue,
+    pub risk_level: RiskLevel,
+    pub success: bool,
+    pub rolled_back: bool,
+    pub restored_from_history: bool,
+    pub snapshot_id: Option<String>,
+    pub provider_mode: ProviderMode,
+    pub details_zh: String,
 }
 
 /// Structured append-only audit log entry.
@@ -557,6 +589,8 @@ pub enum DomainError {
     PlanNotFound(String),
     #[error("snapshot not found: {0}")]
     SnapshotNotFound(String),
+    #[error("operation history entry not found: {0}")]
+    HistoryNotFound(String),
     #[error("snapshot integrity check failed: {0}")]
     IntegrityError(String),
     #[error("provider execution error: {0}")]

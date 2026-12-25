@@ -1,4 +1,14 @@
-# CHANGELOG.md
+# Changelog
+
+## Unreleased — Rudderset upgrade
+
+- Product identity renamed to **Rudderset** (user-facing). Dual license MIT OR Apache-2.0 unchanged.
+- Expanded Windows 11 settings catalog to **128** items across all 11 native categories + advanced/integration, with honest NATIVE/MANAGED/URI/READ_ONLY/UNSUPPORTED/PLANNED labels.
+- Added suggestion-driven advanced entries (NIC advanced, device manager, disk management, sound advanced, power lid/fast startup, Windows features, BitLocker, IP printer add, etc.) placed in Win11-expected categories.
+- Added custom / indefinite Windows Update pause + resume (`update.pause_updates` / `update.pause_restore`).
+- Added dedicated **operation history** with before/after values and per-item restore via safety workflow.
+- Search results now include current value / source / restart hints; UI densified for desktop Fluent aesthetics.
+- Protocol registration display updated toward `rudderset://` (reversible; does not touch SystemSettings.exe).
 
 ## [0.1.0] - 2026-12-25
 ### Added

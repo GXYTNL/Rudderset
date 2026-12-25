@@ -2,7 +2,7 @@
 
 use new_settings_app_core::{AppCore, AppStateSnapshot};
 use new_settings_domain::{
-    AdvancedSnapshot, AppMode, AuditEntry, OperationPlan, OperationResult, SettingCategory,
+    AdvancedSnapshot, AppMode, AuditEntry, OperationHistoryEntry, OperationPlan, OperationResult, SettingCategory,
     SettingDetail, SettingValue, SnapshotDiff, SnapshotSummary, SystemOverview,
 };
 use new_settings_search_engine::{SearchQuery, SearchResponse};
@@ -114,6 +114,26 @@ fn list_audit_logs(core: State<'_, ManagedCore>, limit: Option<usize>) -> Result
 }
 
 #[tauri::command]
+fn list_operation_history(
+    core: State<'_, ManagedCore>,
+    limit: Option<usize>,
+) -> Result<Vec<OperationHistoryEntry>, String> {
+    core.0
+        .list_operation_history(limit.unwrap_or(200))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn plan_restore_from_history(
+    core: State<'_, ManagedCore>,
+    history_id: String,
+) -> Result<OperationPlan, String> {
+    core.0
+        .plan_restore_from_history(&history_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn get_system_overview(core: State<'_, ManagedCore>) -> Result<SystemOverview, String> {
     core.0.get_system_overview().map_err(|e| e.to_string())
 }
@@ -154,10 +174,12 @@ fn main() {
             diff_snapshot,
             plan_snapshot_restore,
             list_audit_logs,
+            list_operation_history,
+            plan_restore_from_history,
             get_system_overview,
             get_advanced_snapshot,
             open_settings_uri
         ])
         .run(tauri::generate_context!())
-        .expect("error while running New Settings Tauri application");
+        .expect("error while running Rudderset Tauri application");
 }
