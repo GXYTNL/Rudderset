@@ -148,7 +148,7 @@ export const HomeDashboard: React.FC<Props> = ({
             >
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <span style={{ fontWeight: 700, fontSize: 14.5 }}>{cat.title_zh}</span>
-                <span className="badge badge-native">{cat.native_count + cat.managed_count} 原生/受控</span>
+                <span className="badge badge-native">{cat.native_count + cat.managed_count} 原生/受控{(cat.app_preference_count ?? 0) > 0 ? ` · ${cat.app_preference_count} 应用偏好` : ""}</span>
               </div>
               <div style={{ fontSize: 12.5, color: "var(--text-secondary)", marginTop: 6 }}>
                 {cat.description_zh}

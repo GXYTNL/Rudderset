@@ -25,7 +25,9 @@ pub fn validate_setting_value(item: &SettingItem, value: &SettingValue) -> Resul
                 "当前环境或版本暂不支持修改此项".to_string(),
             ));
         }
-        ImplementationStatus::Native | ImplementationStatus::Managed => {}
+        ImplementationStatus::Native
+        | ImplementationStatus::AppPreference
+        | ImplementationStatus::Managed => {}
     }
 
     match (&item.control, value) {

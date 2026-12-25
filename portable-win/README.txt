@@ -17,5 +17,5 @@ Rudderset portable Windows builds (cross-compiled on Linux)
 
 Run Rudderset.exe on Windows 11 x64. WebView2 runtime is required (usually preinstalled on Win11).
 
-Rebuilt 2026-12-25 evening (local upgrade; not pushed). Honesty fixes: local-account preference,
-night-light CloudStore state toggle, airplane IRadioManager.
+Rebuilt 2026-12-25 night (local upgrade; not pushed). AppPreference status for local-account UI preference;
+machine environment variables Managed; focus assist remains honest URI after CloudStore research.

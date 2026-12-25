@@ -1,5 +1,6 @@
 export type ImplementationStatus =
   | "NATIVE"
+  | "APP_PREFERENCE"
   | "MANAGED"
   | "URI"
   | "READ_ONLY"
@@ -92,6 +93,7 @@ export interface CategorySummary {
   description_zh: string;
   total_count: number;
   native_count: number;
+  app_preference_count?: number;
   managed_count: number;
   uri_count: number;
   read_only_count: number;

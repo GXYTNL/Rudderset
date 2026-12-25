@@ -54,6 +54,18 @@ impl WindowsNativeProvider {
         }
     }
 
+    fn accessibility_keyboard_summary() -> String {
+        let sticky = Self::read_hkcu_dword(r"Control Panel\Accessibility\StickyKeys", "Flags", 0);
+        let filter = Self::read_hkcu_dword(r"Control Panel\Accessibility\Keyboard Response", "Flags", 0);
+        let toggle = Self::read_hkcu_dword(r"Control Panel\Accessibility\ToggleKeys", "Flags", 0);
+        format!(
+            "keyboard_summary; sticky={} filter={} toggle={}; native_items=sticky_keys,filter_keys,toggle_keys",
+            u8::from(sticky & 1 != 0),
+            u8::from(filter & 1 != 0),
+            u8::from(toggle & 1 != 0)
+        )
+    }
+
     fn read_hkcu_dword(path: &str, name: &str, default: u32) -> u32 {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         hkcu.open_subkey(path)
@@ -717,6 +729,16 @@ impl SystemProvider for WindowsNativeProvider {
             "system.environment_variables" => {
                 SettingValue::String(format!("PATH={}", Self::read_hkcu_string(r"Environment", "Path", "")))
             }
+            "system.machine_environment_variables" => {
+                SettingValue::String(format!(
+                    "Path={}",
+                    Self::read_hklm_string(
+                        r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment",
+                        "Path",
+                        "",
+                    )
+                ))
+            }
             "system.performance_options" => {
                 let v = Self::read_hkcu_dword(
                     r"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects",
@@ -907,9 +929,7 @@ impl SystemProvider for WindowsNativeProvider {
                 let s = crate::windows_managed_ops::presence_sensing_summary();
                 SettingValue::Bool(s.to_ascii_lowercase().contains("consent=allow"))
             }
-            "accessibility.keyboard_page" => SettingValue::String(
-                "see sticky_keys / filter_keys / toggle_keys (native items in Accessibility)".into(),
-            ),
+            "accessibility.keyboard_page" => SettingValue::String(Self::accessibility_keyboard_summary()),
             "gaming.xbox_networking" => SettingValue::String("xbox_networking: open_system_page_for_nat_check".into()),
                         "network.mobile_hotspot_uri" => {
                 // Honest: do not treat PeerlessTimeoutEnabled as hotspot power.
@@ -1486,6 +1506,42 @@ impl SystemProvider for WindowsNativeProvider {
                     let _ = key.delete_value(name);
                 } else {
                     key.set_value(name, &value).map_err(|e| DomainError::ProviderError(e.to_string()))?;
+                }
+                Self::broadcast_setting_change("Environment");
+            }
+            ("system.machine_environment_variables", SettingValue::String(pair)) => {
+                let pair = pair.trim();
+                let (name, value) = match pair.split_once('=') {
+                    Some((n, v)) => (n.trim(), v),
+                    None => return Err(DomainError::ValidationFailed("系统环境变量格式须为 NAME=value".into())),
+                };
+                if name.is_empty() {
+                    return Err(DomainError::ValidationFailed("变量名不能为空".into()));
+                }
+                let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+                let key = hklm
+                    .open_subkey_with_flags(
+                        r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment",
+                        KEY_READ | KEY_WRITE,
+                    )
+                    .map_err(|e| DomainError::ProviderError(format!("打开机器级环境变量失败（通常需要管理员）: {e}")))?;
+                if value.is_empty() {
+                    let _ = key.delete_value(name);
+                } else {
+                    key.set_value(name, &value).map_err(|e| DomainError::ProviderError(e.to_string()))?;
+                }
+                let readback: String = key.get_value(name).unwrap_or_default();
+                if !value.is_empty() && readback != value {
+                    return Err(DomainError::ProviderError(format!(
+                        "机器级环境变量回读不匹配：want={value} got={readback}"
+                    )));
+                }
+                if value.is_empty() {
+                    if key.get_value::<String, _>(name).is_ok() {
+                        return Err(DomainError::ProviderError(format!(
+                            "机器级环境变量删除后仍存在: {name}"
+                        )));
+                    }
                 }
                 Self::broadcast_setting_change("Environment");
             }

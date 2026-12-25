@@ -216,7 +216,7 @@ fn score_item(item: &SettingItem, q: &str, expanded: &[String]) -> (u32, Vec<Str
         }
     }
 
-    if score > 0 && matches!(item.status, ImplementationStatus::Native | ImplementationStatus::Managed) {
+    if score > 0 && matches!(item.status, ImplementationStatus::Native | ImplementationStatus::AppPreference | ImplementationStatus::Managed) {
         score += 5;
     }
 

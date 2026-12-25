@@ -10,6 +10,8 @@ use thiserror::Error;
 pub enum ImplementationStatus {
     /// Implemented via supported Windows APIs / registry with read-before-write & verify-after-write.
     Native,
+    /// Rudderset-only preference (HKCU\\Software\\Rudderset or app config). Not a Windows setting.
+    AppPreference,
     /// Controlled via structured management workflow (e.g. Windows services, startup entries, integration hooks).
     Managed,
     /// Opens the corresponding native Windows Settings page via ms-settings: URI.
@@ -272,6 +274,8 @@ pub struct CategorySummary {
     pub description_zh: String,
     pub total_count: usize,
     pub native_count: usize,
+    #[serde(default)]
+    pub app_preference_count: usize,
     pub managed_count: usize,
     pub uri_count: usize,
     pub read_only_count: usize,

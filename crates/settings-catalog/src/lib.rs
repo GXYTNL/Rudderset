@@ -53,6 +53,7 @@ impl SettingsCatalog {
                     description_zh: cat.description_zh().to_string(),
                     total_count: items.len(),
                     native_count: items.iter().filter(|i| i.status == ImplementationStatus::Native).count(),
+                    app_preference_count: items.iter().filter(|i| i.status == ImplementationStatus::AppPreference).count(),
                     managed_count: items.iter().filter(|i| i.status == ImplementationStatus::Managed).count(),
                     uri_count: items.iter().filter(|i| i.status == ImplementationStatus::Uri).count(),
                     read_only_count: items.iter().filter(|i| i.status == ImplementationStatus::ReadOnly).count(),
@@ -199,7 +200,7 @@ fn opt(value: &str, zh: &str, en: &str) -> SelectOption {
 }
 
 fn build_catalog_items() -> Vec<SettingItem> {
-    use ImplementationStatus::{Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
     use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
     use RiskLevel::*;
     use SettingCategory::*;
@@ -1627,7 +1628,25 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Native).risk(High).perm(User).advanced()
         .control(SettingControl::Text { placeholder: "PATH=C:\\Tools;%PATH%".into() }, SettingValue::String(String::new()))
         .hint(r"HKCU\Environment + WM_SETTINGCHANGE Environment")
-        .note("建议项：用户环境变量已原生；机器级 PATH 需提升")
+        .note("建议项：用户环境变量已原生；机器级见 system.machine_environment_variables")
+        .requires_restart()
+        .build(),
+
+        ItemBuilder::new(
+            "system.machine_environment_variables",
+            "系统环境变量（机器级）",
+            "Machine environment variables",
+            "受控读写 HKLM 机器级环境变量，格式 NAME=value；空 value 表示删除。通常需要管理员；写入后广播 Environment",
+            System, "关于 / 高级系统设置", "About / advanced system",
+        )
+        .pinyin("xitong huanjing bianliang jiqi", "xthjbl")
+        .aliases(&["系统环境变量", "机器 PATH", "系统 PATH", "machine environment", "HKLM Environment"])
+        .tags(&["system", "advanced"])
+        .status(Managed).risk(High).perm(Admin).advanced().recoverable(true)
+        .control(SettingControl::Text { placeholder: "Path=C:\\Tools;%Path%".into() }, SettingValue::String(String::new()))
+        .hint(r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment + WM_SETTINGCHANGE")
+        .note("Managed：真实写入机器级环境变量并回读；不会自动重启已启动进程。用户级见 system.environment_variables。")
+        .source_hint("HKLM Session Manager\\Environment")
         .requires_restart()
         .build(),
 
@@ -2110,7 +2129,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         )
         .pinyin("bendi zhanghu jiemian pianhao", "bdzh")
         .aliases(&["本地账户", "微软账户", "离线账户", "账户入口强调"])
-        .status(Native).risk(Low).perm(User).recoverable(true)
+        .status(AppPreference).risk(Low).perm(User).recoverable(true)
         .control(SettingControl::Select {
             options: vec![
                 opt("local_visible", "突出本地账户选项", "Emphasize local account"),
@@ -2118,7 +2137,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             ],
         }, SettingValue::String("local_visible".into()))
         .hint(r"HKCU\Software\Rudderset\LocalAccountEmphasis（仅应用界面偏好）")
-        .note("NATIVE 应用偏好：写入 Rudderset 自有配置并回读验证；绝不伪装成 Windows 账户策略变更")
+        .note("APP_PREFERENCE：写入 Rudderset 自有配置并回读验证；不是 Windows 账户策略，也不计入 Native Windows 设置")
         .source_hint("Rudderset 界面偏好")
         .build(),
 
@@ -2563,7 +2582,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "system.focus_assist",
             "专注助手 / 勿扰",
             "Focus assist / Do not disturb",
-            "打开系统专注 / 勿扰页。Win11 状态在 CloudStore 二进制中，应用内无法可靠读写并回读验证，故不伪装为 Native",
+            "打开系统专注 / 勿扰页。CloudStore quiethourssettings 与 WNF 可读状态均无公开可验证的写入+回读布局（不同于夜间模式 state blob），故保持 URI",
             System, "专注", "Focus",
         )
         .pinyin("zhuanzhu zhushou wurrao", "zzzs")
@@ -2573,15 +2592,15 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Uri).risk(Low).perm(User).recoverable(false)
         .control(SettingControl::UriLink, SettingValue::None)
         .hint("ShellExecuteW -> ms-settings:quiethours / ms-settings:focusassist")
-        .source_hint("系统 CloudStore QuietHours；非 Rudderset 镜像")
-        .note("诚实 URI：不写入 Software\\Rudderset\\Focus，也不把未验证的 CloudStore 猜测当成功")
+        .source_hint("系统 CloudStore QuietHours / WNF_SHEL_QUIETHOURS；非 Rudderset 镜像")
+        .note("诚实 URI：评估过 CloudStore 与夜间模式同类写法，但缺少可解析夹具与回读验证路径；WNF 仅非正式只读探测，不用于伪装 Native")
         .build(),
 
         ItemBuilder::new(
             "system.focus_session_duration",
             "专注时段",
             "Focus sessions",
-            "打开系统专注时段页。默认时长由系统时钟 / 专注组件持有；仅写 Software\\Rudderset 不能改变 Windows",
+            "打开系统专注时段页。FocusSessionManager 为受限 WinRT；默认时长无公开可验证 CloudStore 读写路径",
             System, "专注", "Focus",
         )
         .pinyin("zhuanzhu shiduan shichang", "zzsd")
@@ -2591,7 +2610,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Uri).risk(Low).perm(User).recoverable(false)
         .control(SettingControl::UriLink, SettingValue::None)
         .hint("ShellExecuteW -> ms-settings:focusassist")
-        .note("诚实 URI：不再把 Rudderset 本地分钟数冒充系统专注时长")
+        .note("诚实 URI：不把 Rudderset 本地分钟数冒充系统专注时长；无与夜间模式对等的可回读 blob")
         .build(),
 
         ItemBuilder::new(
@@ -3819,10 +3838,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .tags(&["accessibility", "keyboard"])
         .uri("ms-settings:easeofaccess-keyboard")
         .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
-        .control(SettingControl::ReadOnly, SettingValue::String("see sticky_keys / filter_keys / toggle_keys".into()))
-        .hint("Catalog cross-ref: accessibility.sticky_keys, filter_keys, toggle_keys")
-        .note("ReadOnly 导航说明：具体开关已在同分类下分项实现为 Native")
-        .source_hint("目录交叉引用")
+        .control(SettingControl::ReadOnly, SettingValue::String("keyboard_summary".into()))
+        .hint("Live HKCU Accessibility StickyKeys/FilterKeys/ToggleKeys Flags + cross-ref native toggles")
+        .note("ReadOnly 汇总：应用内读取粘滞键/筛选键/切换键当前 Flags；改开关请用同分类 Native 分项")
+        .source_hint("HKCU Accessibility + 目录交叉引用")
         .build(),
 
         ItemBuilder::new(
@@ -3889,7 +3908,7 @@ mod tests {
 
     #[test]
     fn upgraded_items_are_in_app_not_uri() {
-        use ImplementationStatus::{Managed, Native, ReadOnly, Uri};
+        use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly, Uri};
         let catalog = SettingsCatalog::new();
         let native_ids = [
             "personalization.wallpaper_uri",
@@ -3991,10 +4010,12 @@ mod tests {
         assert_eq!(night.status, Native, "night light CloudStore state toggle is Native");
         assert!(matches!(night.control, SettingControl::Toggle));
         let local_pref = catalog.get("accounts.local_account_path").unwrap();
-        assert_eq!(local_pref.status, Native, "local account emphasis is Rudderset app preference Native");
+        assert_eq!(local_pref.status, AppPreference, "local account emphasis must be AppPreference, not Native Windows");
+        assert_ne!(local_pref.status, Native, "must not count as Native Windows setting");
         assert!(
             local_pref.title_zh.contains("界面偏好")
-                || local_pref.notes_zh.as_deref().unwrap_or("").contains("应用偏好"),
+                || local_pref.notes_zh.as_deref().unwrap_or("").contains("应用偏好")
+                || local_pref.notes_zh.as_deref().unwrap_or("").contains("APP_PREFERENCE"),
             "local account item must be labeled as Rudderset UI preference, not Windows policy"
         );
         assert!(
@@ -4061,6 +4082,7 @@ mod tests {
             "network.dialup_uri",
             "devices.connected_devices",
             "time.language_features",
+            "system.machine_environment_variables",
         ] {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Managed, "{} should be Managed", id);
@@ -4115,7 +4137,7 @@ mod tests {
         assert_eq!(default_apps.status, Managed, "default apps should be Managed read-only associations");
         assert!(!matches!(default_apps.control, SettingControl::UriLink));
         let summaries = catalog.category_summaries();
-        let totals = summaries.iter().fold((0, 0, 0, 0, 0, 0), |acc, s| {
+        let totals = summaries.iter().fold((0, 0, 0, 0, 0, 0, 0), |acc, s| {
             (
                 acc.0 + s.native_count,
                 acc.1 + s.managed_count,
@@ -4123,9 +4145,16 @@ mod tests {
                 acc.3 + s.read_only_count,
                 acc.4 + s.planned_count,
                 acc.5 + s.unsupported_count,
+                acc.6 + s.app_preference_count,
             )
         });
         assert_eq!(totals.2, 3, "expected exactly 3 honest URI remainders (focus assist + focus sessions + xbox networking), got {}", totals.2);
         assert_eq!(totals.4, 0, "storage spaces should no longer be Planned");
+        assert_eq!(totals.6, 1, "exactly one AppPreference (local account emphasis), got {}", totals.6);
+        assert_eq!(
+            totals.0 + totals.1 + totals.2 + totals.3 + totals.4 + totals.5 + totals.6,
+            catalog.all().len(),
+            "status counts must cover whole catalog"
+        );
     }
 }

@@ -16,6 +16,7 @@ interface Props {
 
 const statusLabel: Record<string, { text: string; cls: string }> = {
   NATIVE: { text: "NATIVE 原生", cls: "badge-native" },
+  APP_PREFERENCE: { text: "APP 应用偏好", cls: "badge-apppref" },
   MANAGED: { text: "MANAGED 受控", cls: "badge-managed" },
   URI: { text: "URI 跳转原生设置", cls: "badge-uri" },
   READ_ONLY: { text: "READ ONLY 只读", cls: "badge-readonly" },
@@ -122,6 +123,13 @@ function friendlyCurrent(detail: SettingDetail): string {
   }
   if (id === "system.display_night_light") {
     return formatSettingValue(v);
+  }
+  if (id === "accessibility.keyboard_page") {
+    if (!s.includes("keyboard_summary")) return s;
+    const sticky = /sticky=1/.test(s) ? "粘滞键开" : "粘滞键关";
+    const filter = /filter=1/.test(s) ? "筛选键开" : "筛选键关";
+    const toggle = /toggle=1/.test(s) ? "切换键开" : "切换键关";
+    return sticky + " · " + filter + " · " + toggle;
   }
     if (id === "update.pause_updates") {
     const mode = s.split("|")[0] ?? s;

@@ -75,7 +75,7 @@ export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) =>
       </div>
 
       {entries.length === 0 ? (
-        <div className="empty-state">还没有可恢复的操作记录。修改任意设置后会出现在这里。</div>
+        <div className="empty-state">还没有操作记录。修改任意设置后会出现在这里；可恢复项可一键还原变更前的值。</div>
       ) : filtered.length === 0 ? (
         <div className="empty-state">没有符合筛选条件的记录。</div>
       ) : (

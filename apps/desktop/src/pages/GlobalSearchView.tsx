@@ -56,6 +56,7 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateCat
           >
             <option value="">全部实现状态</option>
             <option value="NATIVE">仅 NATIVE 原生</option>
+            <option value="APP_PREFERENCE">仅 APP 应用偏好</option>
             <option value="MANAGED">仅 MANAGED 受控</option>
             <option value="URI">仅 URI 跳转</option>
             <option value="READ_ONLY">仅 READ_ONLY 只读</option>

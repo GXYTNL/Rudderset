@@ -526,10 +526,12 @@ html, body, #root {
   letter-spacing: 0.02em;
 }
 .badge-native { background: rgba(46, 204, 113, 0.16); color: #57d18c; border: 1px solid rgba(46, 204, 113, 0.3); }
+.badge-apppref { background: rgba(167, 139, 250, 0.16); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.32); }
 .badge-managed { background: rgba(76, 194, 255, 0.16); color: #4cc2ff; border: 1px solid rgba(76, 194, 255, 0.3); }
 .badge-uri { background: rgba(247, 201, 72, 0.16); color: #f7c948; border: 1px solid rgba(247, 201, 72, 0.32); }
 .badge-readonly { background: rgba(148, 163, 184, 0.16); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.3); }
 [data-theme="light"] .badge-native { color: #0f7b3e; }
+[data-theme="light"] .badge-apppref { color: #6d28d9; }
 [data-theme="light"] .badge-managed { color: #0067c0; }
 [data-theme="light"] .badge-uri { color: #9d5d00; }
 
