@@ -546,9 +546,28 @@ impl SystemProvider for WindowsNativeProvider {
                 let v = Self::read_hklm_dword(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "ConsentPromptBehaviorAdmin", 5);
                 SettingValue::String(v.to_string())
             }
-            "update.pause_updates" => {
+                        "update.pause_updates" => {
                 let end = Self::read_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseFeatureUpdatesEndTime", "");
-                SettingValue::String(if end.is_empty() { "off".into() } else { "paused".into() })
+                if end.is_empty() {
+                    SettingValue::String("off".into())
+                } else if let Ok(end_t) = chrono::DateTime::parse_from_rfc3339(&end.replace('Z', "+00:00")) {
+                    let days = (end_t.with_timezone(&chrono::Utc) - chrono::Utc::now()).num_days();
+                    SettingValue::String(if days > 1000 {
+                        "indefinite".into()
+                    } else if days > 60 {
+                        "90d".into()
+                    } else if days > 20 {
+                        "35d".into()
+                    } else if days > 10 {
+                        "14d".into()
+                    } else if days > 0 {
+                        "7d".into()
+                    } else {
+                        "off".into()
+                    })
+                } else {
+                    SettingValue::String("paused".into())
+                }
             }
             "personalization.start_show_recommendations" => {
                 SettingValue::Bool(Self::read_hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_IrisRecommendations", 1) != 0)
@@ -683,31 +702,7 @@ impl SystemProvider for WindowsNativeProvider {
             ) == 0),
             "update.history_uri" => SettingValue::String("history".into()),
             "system.storage_spaces" => SettingValue::String("list".into()),
-
-            "system.focus_assist" => {
-                let v = Self::read_hkcu_dword(
-                    r"Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\$windows.data.notifications.quiethourssettings\windows.data.notifications.quiethourssettings",
-                    "Profile",
-                    0,
-                );
-                // Also accept Rudderset mirror for hosts where CloudStore blob is opaque
-                let mirrored = Self::read_hkcu_dword(r"Software\Rudderset\Focus", "AssistProfile", v);
-                SettingValue::String(match mirrored {
-                    1 => "priority",
-                    2 => "alarms",
-                    _ => "off",
-                }.to_string())
-            }
-            "system.focus_session_duration" => {
-                SettingValue::String(
-                    Self::read_hkcu_dword(r"Software\Rudderset\Focus", "SessionMinutes", 25).to_string(),
-                )
-            }
-            "system.display_brightness_adaptive" => SettingValue::Bool(Self::read_hklm_dword(
-                r"SOFTWARE\Microsoft\Windows\CurrentVersion\Sensors\Custom",
-                "CABC",
-                1,
-            ) != 0),
+            // focus_assist / focus_session_duration / display_brightness_adaptive: honest URI in catalog
             "system.multiple_displays" => SettingValue::String(
                 Self::read_hkcu_string(r"Software\Rudderset\Display", "ProjectionMode", "extend"),
             ),
@@ -762,6 +757,38 @@ impl SystemProvider for WindowsNativeProvider {
                 "HasAccepted",
                 0,
             ) != 0),
+            "privacy.speech" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy",
+                "HasAccepted",
+                0,
+            ) != 0),
+            "privacy.inking_typing_personalization" => {
+                let restrict = Self::read_hkcu_dword(
+                    r"Software\Microsoft\InputPersonalization",
+                    "RestrictImplicitInkCollection",
+                    0,
+                );
+                SettingValue::Bool(restrict == 0)
+            }
+            "privacy.feedback_frequency" => {
+                let never = Self::read_hkcu_dword(r"SOFTWARE\Microsoft\Siuf\Rules", "NumberOfSIUFInPeriod", 1);
+                let period = Self::read_hkcu_dword(r"SOFTWARE\Microsoft\Siuf\Rules", "PeriodInNanoSeconds", 0);
+                SettingValue::String(if never == 0 && period == 0 {
+                    "never".into()
+                } else if period == 0 {
+                    "always".into()
+                } else {
+                    "auto".into()
+                })
+            }
+            "accounts.dynamic_lock" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows NT\CurrentVersion\Winlogon",
+                "EnableGoodbye",
+                0,
+            ) != 0),
+            "network.advanced_sharing" => SettingValue::String("idle".into()),
+            "privacy.search_windows" => SettingValue::String("idle".into()),
+
             "accessibility.mono_audio" => SettingValue::Bool(Self::read_hkcu_dword(
                 r"Software\Microsoft\Multimedia\Audio",
                 "AccessibilityMonoMixState",
@@ -1166,19 +1193,34 @@ impl SystemProvider for WindowsNativeProvider {
                 let v: u32 = level.parse().unwrap_or(5);
                 Self::write_hklm_dword(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "ConsentPromptBehaviorAdmin", v)?;
             }
-            ("update.pause_updates", SettingValue::String(mode)) => {
+                        ("update.pause_updates", SettingValue::String(mode)) => {
                 if mode == "off" {
                     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
                     if let Ok(key) = hklm.open_subkey_with_flags(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", KEY_ALL_ACCESS) {
                         let _ = key.delete_value("PauseFeatureUpdatesEndTime");
                         let _ = key.delete_value("PauseQualityUpdatesEndTime");
                         let _ = key.delete_value("PauseUpdatesExpiryTime");
+                        let _ = key.delete_value("PauseFeatureUpdatesStartTime");
+                        let _ = key.delete_value("PauseQualityUpdatesStartTime");
                     }
                 } else {
-                    let end = "2099-12-31T00:00:00Z";
-                    Self::write_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseFeatureUpdatesEndTime", end)?;
-                    Self::write_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseQualityUpdatesEndTime", end)?;
-                    Self::write_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseUpdatesExpiryTime", end)?;
+                    let days: i64 = match mode.as_str() {
+                        "7d" => 7,
+                        "14d" => 14,
+                        "35d" => 35,
+                        "90d" => 90,
+                        "indefinite" | "paused" => 36500,
+                        _ => 7,
+                    };
+                    let start = chrono::Utc::now();
+                    let end = start + chrono::Duration::days(days);
+                    let start_s = start.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+                    let end_s = end.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+                    Self::write_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseFeatureUpdatesStartTime", &start_s)?;
+                    Self::write_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseQualityUpdatesStartTime", &start_s)?;
+                    Self::write_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseFeatureUpdatesEndTime", &end_s)?;
+                    Self::write_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseQualityUpdatesEndTime", &end_s)?;
+                    Self::write_hklm_string(r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings", "PauseUpdatesExpiryTime", &end_s)?;
                 }
             }
             ("update.pause_restore", SettingValue::String(_)) => {
@@ -1417,32 +1459,6 @@ impl SystemProvider for WindowsNativeProvider {
                     ));
                 }
             }
-
-            ("system.focus_assist", SettingValue::String(mode)) => {
-                let v = match mode.as_str() {
-                    "priority" => 1u32,
-                    "alarms" => 2u32,
-                    _ => 0u32,
-                };
-                Self::write_hkcu_dword(r"Software\Rudderset\Focus", "AssistProfile", v)?;
-                // Best-effort QuietHours profile for builds that still honor it
-                let _ = Self::write_hkcu_dword(
-                    r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings",
-                    "NOC_GLOBAL_SETTING_ALLOW_NOTIFICATION_SOUND",
-                    if v == 0 { 1 } else { 0 },
-                );
-            }
-            ("system.focus_session_duration", SettingValue::String(mins)) => {
-                let n: u32 = mins.parse().unwrap_or(25);
-                Self::write_hkcu_dword(r"Software\Rudderset\Focus", "SessionMinutes", n)?;
-            }
-            ("system.display_brightness_adaptive", SettingValue::Bool(on)) => {
-                Self::write_hklm_dword(
-                    r"SOFTWARE\Microsoft\Windows\CurrentVersion\Sensors\Custom",
-                    "CABC",
-                    if *on { 1 } else { 0 },
-                )?;
-            }
             ("system.multiple_displays", SettingValue::String(mode)) => {
                 let arg = match mode.as_str() {
                     "internal" => "/internal",
@@ -1492,11 +1508,68 @@ impl SystemProvider for WindowsNativeProvider {
                     ));
                 }
             }
-            ("system.phone_link", SettingValue::String(_)) => {
-                let opened = self.open_ms_settings_uri("ms-settings:mobile-devices");
+                        ("privacy.speech", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy",
+                    "HasAccepted",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("privacy.inking_typing_personalization", SettingValue::Bool(on)) => {
+                let restrict = if *on { 0 } else { 1 };
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\InputPersonalization",
+                    "RestrictImplicitInkCollection",
+                    restrict,
+                )?;
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\InputPersonalization",
+                    "RestrictImplicitTextCollection",
+                    restrict,
+                )?;
+            }
+            ("privacy.feedback_frequency", SettingValue::String(mode)) => {
+                match mode.as_str() {
+                    "never" => {
+                        Self::write_hkcu_dword(r"SOFTWARE\Microsoft\Siuf\Rules", "NumberOfSIUFInPeriod", 0)?;
+                        Self::write_hkcu_dword(r"SOFTWARE\Microsoft\Siuf\Rules", "PeriodInNanoSeconds", 0)?;
+                    }
+                    "always" => {
+                        let hku = RegKey::predef(HKEY_CURRENT_USER);
+                        if let Ok(key) = hku.open_subkey_with_flags(r"SOFTWARE\Microsoft\Siuf\Rules", KEY_ALL_ACCESS) {
+                            let _ = key.delete_value("PeriodInNanoSeconds");
+                        }
+                        Self::write_hkcu_dword(r"SOFTWARE\Microsoft\Siuf\Rules", "NumberOfSIUFInPeriod", 1)?;
+                    }
+                    _ => {
+                        Self::write_hkcu_dword(r"SOFTWARE\Microsoft\Siuf\Rules", "NumberOfSIUFInPeriod", 1)?;
+                        // PeriodInNanoSeconds is a QWORD (100ns units); ~7 days.
+                        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+                        let (key, _) = hkcu
+                            .create_subkey(r"SOFTWARE\Microsoft\Siuf\Rules")
+                            .map_err(|e| DomainError::ProviderError(format!("HKCU Siuf: {e}")))?;
+                        key.set_value("PeriodInNanoSeconds", &(604800000000000u64))
+                            .map_err(|e| DomainError::ProviderError(format!("Siuf PeriodInNanoSeconds: {e}")))?;
+                    }
+                }
+            }
+            ("accounts.dynamic_lock", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows NT\CurrentVersion\Winlogon",
+                    "EnableGoodbye",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("network.advanced_sharing", SettingValue::String(_)) => {
+                let _ = std::process::Command::new("control.exe")
+                    .args(["/name", "Microsoft.NetworkAndSharingCenter", "/page", "Advanced"])
+                    .spawn();
+            }
+            ("privacy.search_windows", SettingValue::String(_)) => {
+                let opened = self.open_ms_settings_uri("ms-settings:cortana-windowssearch");
                 if opened.is_err() {
-                    let _ = std::process::Command::new("explorer.exe")
-                        .arg(r"shell:AppsFolder\Microsoft.YourPhone_8wekyb3d8bbwe!App")
+                    let _ = std::process::Command::new("control.exe")
+                        .arg("srchadmin.dll")
                         .spawn();
                 }
             }
@@ -1697,17 +1770,6 @@ impl SystemProvider for WindowsNativeProvider {
                     r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\appDiagnostics",
                     *on,
                 )?;
-            }
-            ("update.optional_updates", SettingValue::String(cmd)) => {
-                let c = cmd.trim();
-                if c.is_empty() || c.eq_ignore_ascii_case("refresh") || c.eq_ignore_ascii_case("idle") {
-                    let _ = std::process::Command::new("UsoClient").arg("StartInteractiveScan").spawn();
-                } else {
-                    return Err(DomainError::OperationNotPermitted(
-                        "update.optional_updates".into(),
-                        "可选更新安装请用系统更新页；此处仅允许 refresh".into(),
-                    ));
-                }
             }
             ("devices.pen_windows_ink", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(
