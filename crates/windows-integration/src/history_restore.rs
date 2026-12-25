@@ -90,14 +90,14 @@ pub fn plan_history_restore(
         }
         "personalization.fonts_installed" => {
             if is_refresh(cmd.as_str()) || cmd.eq_ignore_ascii_case("open") {
-                HistoryRestore::Unavailable("刷新或打开字体文件夹没有可恢复的设置变更。".into())
+                HistoryRestore::Unavailable("刷新字体列表或打开 Fonts 文件夹后备没有可恢复的设置变更。".into())
             } else {
                 HistoryRestore::Unavailable(format!("无法识别的字体命令「{cmd}」，不能恢复。"))
             }
         }
         "system.user_profiles" => {
             if is_refresh(cmd.as_str()) || cmd.eq_ignore_ascii_case("open") {
-                HistoryRestore::Unavailable("刷新或打开用户配置文件对话框没有可恢复的设置变更。".into())
+                HistoryRestore::Unavailable("刷新用户配置文件列表或打开系统对话框后备没有可恢复的设置变更。".into())
             } else {
                 HistoryRestore::Unavailable(format!("无法识别的用户配置文件命令「{cmd}」，不能恢复。"))
             }

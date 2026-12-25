@@ -17,5 +17,6 @@ Rudderset portable Windows builds (cross-compiled on Linux)
 
 Run Rudderset.exe on Windows 11 x64. WebView2 runtime is required (usually preinstalled on Win11).
 
-Rebuilt 2026-12-25 evening Asia/Shanghai (local upgrade; not pushed).
-Catalog 207: keyboard SPI Managed page; CrashDumpEnabled; user profiles; fonts installed count.
+Rebuilt 2026-12-25 night Asia/Shanghai (local upgrade; not pushed).
+Catalog 210: fonts in-app name list; taskbar end-task/combine; Print Screen snipping;
+mobile hotspot honest URI; user profiles list (no in-app delete).

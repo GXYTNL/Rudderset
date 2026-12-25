@@ -1,5 +1,7 @@
 pub mod sandbox;
 pub mod history_restore;
+mod fonts_format;
+pub use fonts_format::format_fonts_installed_summary;
 #[cfg(windows)]
 pub mod windows_native;
 #[cfg(windows)]

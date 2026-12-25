@@ -337,6 +337,69 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .build(),
 
         ItemBuilder::new(
+            "personalization.taskbar_end_task",
+            "任务栏结束任务",
+            "Taskbar end task",
+            "在任务栏应用右键菜单中显示「结束任务」（Win11 开发者/任务栏选项）",
+            Personalization, "任务栏", "Taskbar",
+        )
+        .pinyin("renwulan jieshu renwu end task", "rwljs")
+        .aliases(&["结束任务", "taskbar end task", "强制结束"])
+        .tags(&["taskbar", "quick"])
+        .uri("ms-settings:taskbar")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarEndTask")
+        .note("Native：写入 TaskbarEndTask 并回读。资源管理器可能需刷新后菜单才更新。")
+        .source_hint("Explorer Advanced TaskbarEndTask")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.taskbar_combine",
+            "合并任务栏按钮",
+            "Combine taskbar buttons",
+            "始终合并、任务栏满时合并、或从不合并任务栏按钮",
+            Personalization, "任务栏", "Taskbar",
+        )
+        .pinyin("hebing renwulan anniu", "hbrwl")
+        .aliases(&["合并按钮", "从不合并", "taskbar combine", "grouped buttons"])
+        .tags(&["taskbar", "layout"])
+        .uri("ms-settings:taskbar")
+        .status(Native).risk(Low).perm(User)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("always", "始终合并", "Always"),
+                    opt("when_full", "任务栏满时合并", "When taskbar is full"),
+                    opt("never", "从不合并", "Never"),
+                ],
+            },
+            SettingValue::String("always".to_string()),
+        )
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarGlomLevel (0/1/2)")
+        .note("Native：TaskbarGlomLevel 回读验证。部分 Win11 版本还受 TaskbarSi 等影响。")
+        .source_hint("Explorer Advanced TaskbarGlomLevel")
+        .build(),
+
+        ItemBuilder::new(
+            "system.print_screen_snipping",
+            "Print Screen 打开截图工具",
+            "Print Screen opens Snipping Tool",
+            "按下 Print Screen 键时打开系统截图工具（剪裁/标注）",
+            System, "截图", "Screenshots",
+        )
+        .pinyin("print screen jietu gongju", "psjt")
+        .aliases(&["截图键", "PrintScreen", "剪裁工具", "Snipping Tool", "Win+Shift+S"])
+        .tags(&["system", "screenshot", "quick"])
+        .uri("ms-settings:easeofaccess-keyboard")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Control Panel\Keyboard\PrintScreenKeyForSnippingEnabled")
+        .note("Native：写入 PrintScreenKeyForSnippingEnabled 并回读。")
+        .source_hint("Control Panel Keyboard PrintScreenKeyForSnippingEnabled")
+        .build(),
+
+        ItemBuilder::new(
             "personalization.classic_context_menu",
             "使用经典右键菜单（展开完整菜单）",
             "Classic Full Context Menu",
@@ -1717,7 +1780,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "system.user_profiles",
             "用户配置文件",
             "User profiles",
-            "列举本机用户配置文件路径；打开系统「用户配置文件」对话框进行删除/复制（应用内不删除配置文件）",
+            "应用内列举 ProfileList 用户配置文件；系统对话框仅为删除/复制后备（应用内永不删除）",
             System, "关于 / 高级系统设置", "About / advanced system",
         )
         .pinyin("yonghu peizhi wenjian", "yhpz")
@@ -1726,8 +1789,8 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Managed).risk(High).perm(Admin).advanced()
         .control(SettingControl::Text { placeholder: "refresh 或 open".into() }, SettingValue::String("refresh".into()))
         .hint(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList + rundll32 sysdm.cpl,EditUserProfiles")
-        .note("Managed：真实列举 ProfileList；open 打开系统对话框。Rudderset 不会在应用内删除用户配置文件。")
-        .source_hint("ProfileList + sysdm User Profiles")
+        .note("Managed：应用内列举 ProfileList；open 为 sysdm 对话框后备。Rudderset 永不在应用内删除用户配置文件。")
+        .source_hint("ProfileList (open sysdm = fallback only)")
         .build(),
 
         ItemBuilder::new(
@@ -1901,17 +1964,17 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "network.mobile_hotspot_uri",
             "移动热点",
             "Mobile hotspot",
-            "将网络共享给其他设备",
+            "诚实 URI：移动热点依赖 ICS/WinRT，本地无对等可验证开关，故跳转系统页",
             NetworkAndInternet, "移动热点", "Mobile hotspot",
         )
         .pinyin("yidong redian", "ydrd")
         .aliases(&["热点", "mobile hotspot"])
         .uri("ms-settings:network-mobilehotspot")
-        .status(Native).risk(Medium).perm(User)
-        .control(SettingControl::Toggle, SettingValue::Bool(false))
-        .hint(r"HKLM\SYSTEM\CurrentControlSet\Services\icssvc\Settings\PeerlessTimeout / Mobile Hotspot API")
-        .note("移动热点真实开关依赖 ICS/WinRT，应用内拒绝用无关注册表伪装；请用系统移动热点页或后续 WinRT 实现")
-        .source_hint("not implemented in-app")
+        .status(Uri).risk(Medium).perm(User).recoverable(false)
+        .control(SettingControl::UriLink, SettingValue::None)
+        .hint(r"ShellExecuteW -> ms-settings:network-mobilehotspot")
+        .note("诚实 URI：拒绝用无关 icssvc 注册表伪装开关；WinRT/ICS 接入前保持跳转")
+        .source_hint("ms-settings:network-mobilehotspot")
         .build(),
 
         ItemBuilder::new(
@@ -2838,7 +2901,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "personalization.fonts_folder",
             "打开字体文件夹",
             "Open Fonts folder",
-            "打开系统 Fonts 目录以安装或预览字体",
+            "后备：打开系统 Fonts 目录以安装或卸载字体（应用内列表见「已安装字体」）",
             Personalization, "字体", "Fonts",
         )
         .pinyin("ziti wenjianjia", "zt")
@@ -2846,15 +2909,16 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .tags(&["fonts"])
         .uri("ms-settings:fonts")
         .status(Managed).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::Action { action_label: "打开 Fonts".to_string() }, SettingValue::String("idle".to_string()))
+        .control(SettingControl::Action { action_label: "打开 Fonts 文件夹（后备）".to_string() }, SettingValue::String("idle".to_string()))
         .hint(r"explorer shell:Fonts")
+        .note("Managed 后备动作：仅打开文件夹。字体名称列表见 personalization.fonts_installed。")
         .build(),
 
         ItemBuilder::new(
             "personalization.fonts_installed",
             "已安装字体",
             "Installed fonts",
-            "统计本机/当前用户已注册字体数量，并可打开 Fonts 文件夹安装或预览（批量删除仍走文件夹）",
+            "应用内列举注册表已安装字体名称；Fonts 文件夹仅作安装/卸载后备，不算字体管理本身",
             Personalization, "字体", "Fonts",
         )
         .pinyin("yianzhuang ziti", "yazt")
@@ -2862,10 +2926,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .tags(&["fonts", "personalization"])
         .uri("ms-settings:fonts")
         .status(Managed).risk(Low).perm(User)
-        .control(SettingControl::Text { placeholder: "refresh 或 open".into() }, SettingValue::String("refresh".into()))
-        .hint(r"HKLM/HKCU\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts + shell:Fonts")
-        .note("Managed：真实统计注册表字体项；open 打开 Fonts。ClearType 见 personalization.fonts_cleartype。")
-        .source_hint("Fonts registry + Fonts folder")
+        .control(SettingControl::Text { placeholder: "refresh 或 open（后备）".into() }, SettingValue::String("refresh".into()))
+        .hint(r"HKLM/HKCU\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts；open→shell:Fonts 仅后备")
+        .note("Managed：应用内列举字体名称；open 明确为 Fonts 文件夹后备。ClearType 见 personalization.fonts_cleartype。")
+        .source_hint("Fonts registry names (folder open = fallback only)")
         .build(),
 
         ItemBuilder::new(
@@ -4054,6 +4118,29 @@ mod tests {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Managed, "{} should be Managed", id);
         }
+        for id in [
+            "personalization.taskbar_end_task",
+            "personalization.taskbar_combine",
+            "system.print_screen_snipping",
+        ] {
+            let item = catalog.get(id).expect(id);
+            assert_eq!(item.status, Native, "{} should be Native", id);
+            assert!(!matches!(item.control, SettingControl::UriLink), "{} must not be UriLink", id);
+        }
+        let fonts_list = catalog.get("personalization.fonts_installed").unwrap();
+        assert_eq!(fonts_list.status, Managed);
+        assert!(
+            fonts_list.description_zh.contains("名称") || fonts_list.notes_zh.as_deref().unwrap_or("").contains("名称"),
+            "fonts_installed must describe in-app name listing, got desc={} notes={:?}",
+            fonts_list.description_zh,
+            fonts_list.notes_zh
+        );
+        assert!(
+            fonts_list.notes_zh.as_deref().unwrap_or("").contains("后备")
+                || fonts_list.registry_or_api_hint.contains("后备")
+                || fonts_list.value_source_hint_zh.as_deref().unwrap_or("").to_ascii_lowercase().contains("fallback"),
+            "fonts_installed must label folder open as fallback"
+        );
         let start_folders = catalog.get("personalization.start_folders").unwrap();
         assert_eq!(start_folders.status, Native);
         assert!(!matches!(start_folders.control, SettingControl::UriLink));
@@ -4065,6 +4152,7 @@ mod tests {
             "system.focus_assist",
             "system.focus_session_duration",
             "gaming.xbox_networking",
+            "network.mobile_hotspot_uri",
         ];
         for id in stay_uri {
             let item = catalog.get(id).expect(id);
@@ -4212,7 +4300,7 @@ mod tests {
                 acc.6 + s.app_preference_count,
             )
         });
-        assert_eq!(totals.2, 3, "expected exactly 3 honest URI remainders (focus assist + focus sessions + xbox networking), got {}", totals.2);
+        assert_eq!(totals.2, 4, "expected exactly 4 honest URI remainders (focus assist + focus sessions + xbox networking + mobile hotspot), got {}", totals.2);
         assert_eq!(totals.4, 0, "storage spaces should no longer be Planned");
         assert_eq!(totals.6, 1, "exactly one AppPreference (local account emphasis), got {}", totals.6);
         assert_eq!(

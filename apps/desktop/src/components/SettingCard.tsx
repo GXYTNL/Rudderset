@@ -157,6 +157,7 @@ const EndpointPanel: React.FC<{
   const [deviceFilter, setDeviceFilter] = useState("");
   const [btPin, setBtPin] = useState("");
   const [wifiImport, setWifiImport] = useState("");
+  const [fontFilter, setFontFilter] = useState("");
 
   const send = (command: string) =>
     onProposeChange(id, { type: "string", value: command });
@@ -984,34 +985,66 @@ const EndpointPanel: React.FC<{
     return (
       <div className="endpoint-panel">
         <div className="endpoint-toolbar">
+          <span className="meta-chip">配置文件 {rows.length}</span>
           <button className="btn" onClick={() => send("refresh")}>刷新列表</button>
-          <button className="btn btn-primary" onClick={() => send("open")}>打开系统用户配置文件</button>
+          <button className="btn" onClick={() => send("open")}>打开系统对话框（后备）</button>
         </div>
         {rows.length === 0 && <div className="endpoint-empty">未列举到用户配置文件</div>}
-        {rows.map((row) => (
-          <div className="endpoint-row" key={row}>
-            <span>{row.replace("|", " · ")}</span>
-          </div>
-        ))}
-        <div className="endpoint-hint">Rudderset 只列举并打开系统对话框，不会在应用内删除配置文件。</div>
+        {rows.map((row) => {
+          const [sid, path] = row.split("|");
+          return (
+            <div className="endpoint-row" key={row}>
+              <span>{path || row}</span>
+              <span className="meta-chip">{sid}</span>
+            </div>
+          );
+        })}
+        <div className="endpoint-hint">应用内只列举 ProfileList。删除/复制仍走系统对话框后备；Rudderset 永不在应用内删除配置文件。</div>
       </div>
     );
   }
 
   if (id === "personalization.fonts_installed") {
+    const meta = raw.includes("fonts_installed:") ? (raw.split(";")[0] ?? raw) : raw;
+    const namesMatch = raw.match(/;\s*names=([^;]*)/);
+    const namesRaw = namesMatch?.[1]?.trim() ?? "";
+    const allNames = namesRaw
+      ? namesRaw.split("||").map((s) => s.trim()).filter(Boolean)
+      : [];
+    const q = fontFilter.trim().toLowerCase();
+    const names = q
+      ? allNames.filter((n) => n.toLowerCase().includes(q))
+      : allNames;
     return (
       <div className="endpoint-panel">
         <div className="endpoint-toolbar">
-          <span className="meta-chip">{raw.includes("fonts_installed:") ? raw.split(";")[0] : raw}</span>
-          <button className="btn" onClick={() => send("refresh")}>刷新统计</button>
-          <button className="btn btn-primary" onClick={() => send("open")}>打开 Fonts 文件夹</button>
+          <span className="meta-chip">{meta.replace(/^fonts_installed:\s*/, "")}</span>
+          <button className="btn" onClick={() => send("refresh")}>刷新列表</button>
+          <button className="btn" onClick={() => send("open")}>打开 Fonts 文件夹（后备）</button>
           {detail.item.ms_settings_uri && (
             <button className="btn" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>
               系统字体页 <IconExternal size={14} />
             </button>
           )}
         </div>
-        <div className="endpoint-hint">安装/卸载字体请在 Fonts 文件夹中操作；ClearType 见同分类开关。</div>
+        <div className="endpoint-toolbar">
+          <input
+            className="fluent-input"
+            placeholder="筛选字体名称…"
+            value={fontFilter}
+            onChange={(e) => setFontFilter(e.target.value)}
+          />
+          <span className="meta-chip">显示 {names.length}/{allNames.length}</span>
+        </div>
+        {names.length === 0 && <div className="endpoint-empty">未列举到字体名称</div>}
+        <div className="endpoint-list" style={{ maxHeight: 280, overflow: "auto" }}>
+          {names.map((name) => (
+            <div className="endpoint-row" key={name}>
+              <span>{name}</span>
+            </div>
+          ))}
+        </div>
+        <div className="endpoint-hint">应用内列举注册表字体名称。安装/卸载请用 Fonts 文件夹后备；ClearType 见同分类开关。打开文件夹不算字体管理本身。</div>
       </div>
     );
   }

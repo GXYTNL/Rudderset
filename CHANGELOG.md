@@ -1,3 +1,15 @@
+## Unreleased — local upgrade (fonts list + taskbar + honesty)
+
+- Fonts: `personalization.fonts_installed` is now an **in-app list of registry font names** (machine+user, filterable UI). `open` / Fonts folder is explicitly labeled **fallback only** — not counted as font management itself. `personalization.fonts_folder` note matches.
+- User profiles: in-app ProfileList listing improved (more rows, clearer SID/path). System dialog remains **fallback only**; still **never deletes** profiles in-app.
+- Honesty: `network.mobile_hotspot_uri` demoted Native → **URI** (ICS/WinRT not implemented; no fake registry toggle).
+- New Native: `personalization.taskbar_end_task`, `personalization.taskbar_combine` (TaskbarGlomLevel), `system.print_screen_snipping`.
+- UI nav review: sidebar categories already match Win11 order (系统→蓝牙和设备→网络→个性化→应用→账户→时间语言→游戏→辅助功能→隐私→Windows Update).
+- Catalog **210**: Native 124 / Managed 61 / ReadOnly 19 / Uri 4 / AppPreference 1 / Unsupported 1.
+- Tests: `cargo test --workspace --offline` 39 passed; desktop vitest 10 passed.
+- Artifacts rebuilt: `portable-win/Rudderset.exe`, WebView2Loader.dll, rudderset-server.exe, NSIS `Rudderset-Setup-0.1.0.exe`.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (not pushed)
 
 - Accessibility keyboard page: Managed SPI toggles for Sticky/Filter/Toggle Keys (SystemParametersInfo set + get verify); UI panel with three live toggles; history restore reapplies previous flag. Individual Native toggles also use SPI.

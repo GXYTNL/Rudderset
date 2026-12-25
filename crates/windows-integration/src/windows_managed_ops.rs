@@ -3095,28 +3095,30 @@ pub fn user_profiles_summary() -> String {
         }
         let Ok(sub) = key.open_subkey(&sid) else { continue };
         let path: String = sub.get_value("ProfileImagePath").unwrap_or_else(|_| "(unknown)".into());
-        let short_sid = if sid.len() > 24 {
-            format!("{}…", &sid[..20])
+        // Keep enough SID to distinguish accounts; full SID available in system dialog fallback.
+        let short_sid = if sid.len() > 28 {
+            format!("{}…{}", &sid[..12], &sid[sid.len().saturating_sub(8)..])
         } else {
             sid.clone()
         };
         rows.push(format!("{short_sid}|{path}"));
-        if rows.len() >= 12 {
+        if rows.len() >= 48 {
             break;
         }
     }
     if rows.is_empty() {
-        "user_profiles: (none) ; note=open opens sysdm User Profiles; delete remains system".into()
+        "user_profiles: (none) ; note=open is sysdm User Profiles dialog fallback; Rudderset never deletes profiles in-app".into()
     } else {
         format!(
-            "user_profiles: {} ; note=open opens sysdm User Profiles; delete remains system",
+            "user_profiles: {} ; note=open is sysdm User Profiles dialog fallback; Rudderset never deletes profiles in-app",
             rows.join("||")
         )
     }
 }
 
 /// Commands: refresh | open
-/// open launches the legacy User Profiles dialog (sysdm). Never deletes profiles here.
+/// open launches the legacy User Profiles dialog (sysdm) as an explicitly labeled fallback.
+/// Never deletes profiles in-app (destructive and not safely restorable).
 pub fn user_profiles_apply(cmd: &str) -> Result<String, DomainError> {
     let c = cmd.trim().to_ascii_lowercase();
     if c.is_empty() || c == "refresh" || c == "idle" || c == "list" {
@@ -3130,31 +3132,36 @@ pub fn user_profiles_apply(cmd: &str) -> Result<String, DomainError> {
         return Ok(format!("opened_user_profiles; {}", user_profiles_summary()));
     }
     Err(DomainError::ValidationFailed(
-        "用户配置文件命令: refresh | open（删除配置文件仍走系统对话框，Rudderset 不在应用内删除）".into(),
+        "用户配置文件命令: refresh | open（open 仅为系统对话框后备；Rudderset 不在应用内删除配置文件）".into(),
     ))
 }
 
 pub fn fonts_installed_summary() -> String {
     use winreg::enums::*;
     use winreg::RegKey;
+
+    fn collect(root: &RegKey) -> Vec<String> {
+        root.open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts")
+            .ok()
+            .map(|k| {
+                k.enum_values()
+                    .filter_map(|v| v.ok())
+                    .map(|(name, _)| name)
+                    .filter(|n| !n.trim().is_empty())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    }
+
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-    let machine = hklm
-        .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts")
-        .ok()
-        .map(|k| k.enum_values().filter_map(|v| v.ok()).count())
-        .unwrap_or(0);
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let user = hkcu
-        .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts")
-        .ok()
-        .map(|k| k.enum_values().filter_map(|v| v.ok()).count())
-        .unwrap_or(0);
-    format!(
-        "fonts_installed: machine={machine} user={user} ; note=open opens Fonts folder; install/uninstall via folder or ClearType toggle"
-    )
+    let machine = collect(&hklm);
+    let user = collect(&hkcu);
+    crate::format_fonts_installed_summary(&machine, &user)
 }
 
 /// Commands: refresh | open
+/// open launches shell:Fonts as an explicitly labeled install/uninstall fallback only.
 pub fn fonts_installed_apply(cmd: &str) -> Result<String, DomainError> {
     let c = cmd.trim().to_ascii_lowercase();
     if c.is_empty() || c == "refresh" || c == "idle" || c == "list" {
@@ -3165,10 +3172,10 @@ pub fn fonts_installed_apply(cmd: &str) -> Result<String, DomainError> {
             .arg("shell:Fonts")
             .spawn()
             .map_err(|e| DomainError::ProviderError(format!("打开 Fonts 失败: {e}")))?;
-        return Ok(format!("opened_fonts; {}", fonts_installed_summary()));
+        return Ok(format!("opened_fonts_fallback; {}", fonts_installed_summary()));
     }
     Err(DomainError::ValidationFailed(
-        "已安装字体命令: refresh | open".into(),
+        "已安装字体命令: refresh | open（open 仅为 Fonts 文件夹后备，不是应用内字体管理本身）".into(),
     ))
 }
 

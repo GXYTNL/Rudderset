@@ -609,6 +609,20 @@ impl SystemProvider for WindowsNativeProvider {
             }
             "personalization.taskbar_widgets" => SettingValue::Bool(Self::read_hkcu_dword(EXPLORER_ADV, "TaskbarDa", 1) != 0),
             "personalization.taskbar_task_view" => SettingValue::Bool(Self::read_hkcu_dword(EXPLORER_ADV, "ShowTaskViewButton", 1) != 0),
+            "personalization.taskbar_end_task" => SettingValue::Bool(
+                Self::read_hkcu_dword(EXPLORER_ADV, "TaskbarEndTask", 0) != 0
+            ),
+            "personalization.taskbar_combine" => {
+                let v = Self::read_hkcu_dword(EXPLORER_ADV, "TaskbarGlomLevel", 0);
+                SettingValue::String(match v {
+                    1 => "when_full".into(),
+                    2 => "never".into(),
+                    _ => "always".into(),
+                })
+            }
+            "system.print_screen_snipping" => SettingValue::Bool(
+                Self::read_hkcu_dword(r"Control Panel\Keyboard", "PrintScreenKeyForSnippingEnabled", 0) != 0
+            ),
             "personalization.taskbar_search_mode" => {
                 let v = Self::read_hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\Search", "SearchboxTaskbarMode", 1);
                 SettingValue::String(match v { 0 => "hidden", 2 => "box", _ => "icon" }.to_string())
@@ -1300,6 +1314,24 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("personalization.taskbar_task_view", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(EXPLORER_ADV, "ShowTaskViewButton", if *on { 1 } else { 0 })?;
+            }
+            ("personalization.taskbar_end_task", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(EXPLORER_ADV, "TaskbarEndTask", if *on { 1 } else { 0 })?;
+            }
+            ("personalization.taskbar_combine", SettingValue::String(s)) => {
+                let code = match s.as_str() {
+                    "when_full" => 1,
+                    "never" => 2,
+                    _ => 0,
+                };
+                Self::write_hkcu_dword(EXPLORER_ADV, "TaskbarGlomLevel", code)?;
+            }
+            ("system.print_screen_snipping", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Control Panel\Keyboard",
+                    "PrintScreenKeyForSnippingEnabled",
+                    if *on { 1 } else { 0 },
+                )?;
             }
             ("personalization.taskbar_search_mode", SettingValue::String(s)) => {
                 let code = match s.as_str() { "hidden" => 0, "box" => 2, _ => 1 };
