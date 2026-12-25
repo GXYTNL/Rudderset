@@ -2,11 +2,11 @@
 
 ## Unreleased
 
-- Bluetooth: PnP adapter power on/off via SetupAPI/CfgMgr, list paired/connected devices; pairing still uses system page
-- VPN: connect with optional username/password; create basic PPTP/L2TP/SSTP/IKEv2 entries via RasSetEntryPropertiesW
-- Default apps: Managed read-only AssocQueryString summary; changes remain system-page only (UserChoice protected)
-- Honest URI remainders reduced to 4 (Windows Hello, Family, Windows Backup, Voice Access)
-
+- Pause updates: indefinite applies recoverable local AU NoAutoUpdate overlay; history/snapshot restore uses exact mode|until= end timestamps (suggestion #71)
+- Catalog honesty: family / email / content brightness become READ_ONLY probes; optional updates scan + reset wizard open become MANAGED; only focus assist + focus sessions remain URI
+- Bluetooth remove + pair:open; Wi-Fi import_profile for enterprise WLANProfile XML
+- Snapshot restore can derive bluetooth power commands from summary diffs
+- Frontend select matches pause mode prefix; action commands for optional updates / reset open
 
 ## Unreleased — Rudderset upgrade
 
