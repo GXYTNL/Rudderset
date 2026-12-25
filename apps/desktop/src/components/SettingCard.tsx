@@ -922,10 +922,107 @@ const EndpointPanel: React.FC<{
     );
   }
 
+
+  if (id === "accessibility.keyboard_page") {
+    const stickyOn = /sticky=1/.test(raw);
+    const filterOn = /filter=1/.test(raw);
+    const toggleOn = /toggle=1/.test(raw);
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <button className="btn" onClick={() => send("refresh")}>刷新状态</button>
+          {detail.item.ms_settings_uri && (
+            <button className="btn" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>
+              系统键盘辅助页 <IconExternal size={14} />
+            </button>
+          )}
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">键盘辅助开关（SPI 写入并回读）</div>
+          <div className="endpoint-row">
+            <span>粘滞键</span>
+            <div className="endpoint-actions">
+              <button
+                className={"fluent-toggle " + (stickyOn ? "checked" : "")}
+                aria-label="粘滞键"
+                onClick={() => send(stickyOn ? "sticky:off" : "sticky:on")}
+              />
+            </div>
+          </div>
+          <div className="endpoint-row">
+            <span>筛选键</span>
+            <div className="endpoint-actions">
+              <button
+                className={"fluent-toggle " + (filterOn ? "checked" : "")}
+                aria-label="筛选键"
+                onClick={() => send(filterOn ? "filter:off" : "filter:on")}
+              />
+            </div>
+          </div>
+          <div className="endpoint-row">
+            <span>切换键</span>
+            <div className="endpoint-actions">
+              <button
+                className={"fluent-toggle " + (toggleOn ? "checked" : "")}
+                aria-label="切换键"
+                onClick={() => send(toggleOn ? "toggle:off" : "toggle:on")}
+              />
+            </div>
+          </div>
+        </div>
+        <div className="endpoint-hint">同分项「粘滞键 / 筛选键 / 切换键」仍可单独改；此处与 SPI 回读保持一致。</div>
+      </div>
+    );
+  }
+
+  if (id === "system.user_profiles") {
+    const body = raw.includes("user_profiles:") ? raw.split("user_profiles:")[1] ?? raw : raw;
+    const listPart = (body.split(";")[0] ?? "").trim();
+    const rows = listPart && listPart !== "(none)" && listPart !== "(unavailable)"
+      ? listPart.split("||").map((s) => s.trim()).filter(Boolean)
+      : [];
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <button className="btn" onClick={() => send("refresh")}>刷新列表</button>
+          <button className="btn btn-primary" onClick={() => send("open")}>打开系统用户配置文件</button>
+        </div>
+        {rows.length === 0 && <div className="endpoint-empty">未列举到用户配置文件</div>}
+        {rows.map((row) => (
+          <div className="endpoint-row" key={row}>
+            <span>{row.replace("|", " · ")}</span>
+          </div>
+        ))}
+        <div className="endpoint-hint">Rudderset 只列举并打开系统对话框，不会在应用内删除配置文件。</div>
+      </div>
+    );
+  }
+
+  if (id === "personalization.fonts_installed") {
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <span className="meta-chip">{raw.includes("fonts_installed:") ? raw.split(";")[0] : raw}</span>
+          <button className="btn" onClick={() => send("refresh")}>刷新统计</button>
+          <button className="btn btn-primary" onClick={() => send("open")}>打开 Fonts 文件夹</button>
+          {detail.item.ms_settings_uri && (
+            <button className="btn" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>
+              系统字体页 <IconExternal size={14} />
+            </button>
+          )}
+        </div>
+        <div className="endpoint-hint">安装/卸载字体请在 Fonts 文件夹中操作；ClearType 见同分类开关。</div>
+      </div>
+    );
+  }
+
     return null;
 };
 
 const ENDPOINT_IDS = new Set([
+  "accessibility.keyboard_page",
+  "system.user_profiles",
+  "personalization.fonts_installed",
   "network.wifi_uri",
   "network.vpn_uri",
   "system.sound_endpoints",

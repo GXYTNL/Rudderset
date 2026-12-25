@@ -88,6 +88,21 @@ pub fn plan_history_restore(
         "personalization.fonts_folder" | "network.advanced_sharing" | "privacy.search_windows" => {
             HistoryRestore::Unavailable("该操作只打开界面，没有可恢复的设置变更。".into())
         }
+        "personalization.fonts_installed" => {
+            if is_refresh(cmd.as_str()) || cmd.eq_ignore_ascii_case("open") {
+                HistoryRestore::Unavailable("刷新或打开字体文件夹没有可恢复的设置变更。".into())
+            } else {
+                HistoryRestore::Unavailable(format!("无法识别的字体命令「{cmd}」，不能恢复。"))
+            }
+        }
+        "system.user_profiles" => {
+            if is_refresh(cmd.as_str()) || cmd.eq_ignore_ascii_case("open") {
+                HistoryRestore::Unavailable("刷新或打开用户配置文件对话框没有可恢复的设置变更。".into())
+            } else {
+                HistoryRestore::Unavailable(format!("无法识别的用户配置文件命令「{cmd}」，不能恢复。"))
+            }
+        }
+        "accessibility.keyboard_page" => restore_keyboard_page(prev, &cmd),
         "update.optional_updates" => HistoryRestore::Unavailable(
             "可选更新扫描/安装不能撤销。已安装的更新需用系统更新历史或卸载入口处理；Rudderset 不会假装可回滚更新包。".into(),
         ),
@@ -109,6 +124,32 @@ pub fn plan_history_restore(
         ),
         _ => HistoryRestore::Unavailable("该命令操作不能从历史记录自动恢复。".into()),
     }
+}
+
+
+fn restore_keyboard_page(prev: &str, cmd: &str) -> HistoryRestore {
+    let c = cmd.trim().to_ascii_lowercase();
+    if is_refresh(&c) {
+        return HistoryRestore::Unavailable("刷新键盘辅助汇总没有改变开关状态。".into());
+    }
+    let which = if c.starts_with("sticky:") {
+        "sticky"
+    } else if c.starts_with("filter:") {
+        "filter"
+    } else if c.starts_with("toggle:") {
+        "toggle"
+    } else {
+        return HistoryRestore::Unavailable(format!("无法识别的键盘辅助命令「{cmd}」，不能恢复。"));
+    };
+    let key = format!("{which}=");
+    let Some(rest) = prev.split(&key).nth(1) else {
+        return HistoryRestore::Unavailable(
+            "操作前汇总缺少对应开关状态，不能可靠恢复。".into(),
+        );
+    };
+    let was_on = rest.chars().next().unwrap_or('0') == '1';
+    let restore_cmd = format!("{which}:{}", if was_on { "on" } else { "off" });
+    HistoryRestore::Commands(vec![("accessibility.keyboard_page".into(), restore_cmd)])
 }
 
 pub fn restore_availability(
@@ -975,5 +1016,35 @@ mod tests {
                 "rename:OLDPC".into()
             )])
         );
+    }
+
+    #[test]
+    fn keyboard_page_restore_reapplies_previous_flag() {
+        let prev = s("keyboard_summary; sticky=0 filter=1 toggle=1; native_items=sticky_keys,filter_keys,toggle_keys");
+        let plan = plan_history_restore("accessibility.keyboard_page", &prev, &s("sticky:on"));
+        assert_eq!(
+            plan,
+            HistoryRestore::Commands(vec![("accessibility.keyboard_page".into(), "sticky:off".into())])
+        );
+        let plan2 = plan_history_restore("accessibility.keyboard_page", &prev, &s("filter:off"));
+        assert_eq!(
+            plan2,
+            HistoryRestore::Commands(vec![("accessibility.keyboard_page".into(), "filter:on".into())])
+        );
+        let refresh = plan_history_restore("accessibility.keyboard_page", &prev, &s("refresh"));
+        assert!(matches!(refresh, HistoryRestore::Unavailable(_)));
+    }
+
+    #[test]
+    fn user_profiles_and_fonts_open_are_not_restorable() {
+        let prev = s("user_profiles: (none)");
+        let plan = plan_history_restore("system.user_profiles", &prev, &s("open"));
+        assert!(matches!(plan, HistoryRestore::Unavailable(_)));
+        let plan2 = plan_history_restore(
+            "personalization.fonts_installed",
+            &s("fonts_installed: machine=1 user=0"),
+            &s("open"),
+        );
+        assert!(matches!(plan2, HistoryRestore::Unavailable(_)));
     }
 }

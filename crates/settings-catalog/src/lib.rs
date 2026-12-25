@@ -1685,6 +1685,49 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Native).risk(High).perm(Admin).advanced()
         .control(SettingControl::Toggle, SettingValue::Bool(true))
         .hint(r"HKLM\SYSTEM\CurrentControlSet\Control\CrashControl\AutoReboot")
+        .note("启动和故障恢复之一：失败后自动重启；调试转储类型见 system.startup_recovery_dump")
+        .build(),
+
+        ItemBuilder::new(
+            "system.startup_recovery_dump",
+            "写入调试信息（转储类型）",
+            "Write debugging information",
+            "应用内设置系统失败时写入的内存转储类型（需管理员；对应 sysdm 启动和故障恢复）",
+            System, "关于 / 高级系统设置", "About / advanced system",
+        )
+        .pinyin("xieru tiaoshi xinxi zhuan chu", "xrts")
+        .aliases(&["调试信息", "内存转储", "crash dump", "小内存转储", "完整内存转储", "自动内存转储"])
+        .tags(&["system", "advanced", "crash"])
+        .status(Native).risk(High).perm(Admin).advanced()
+        .control(SettingControl::Select {
+            options: vec![
+                opt("none", "无", "None"),
+                opt("small", "小内存转储 (256 KB)", "Small memory dump"),
+                opt("kernel", "内核内存转储", "Kernel memory dump"),
+                opt("complete", "完整内存转储", "Complete memory dump"),
+                opt("automatic", "自动内存转储", "Automatic memory dump"),
+            ],
+        }, SettingValue::String("automatic".into()))
+        .hint(r"HKLM\SYSTEM\CurrentControlSet\Control\CrashControl\CrashDumpEnabled")
+        .note("Native：写入 CrashDumpEnabled 并回读。转储文件路径等更细项仍可能需 sysdm。")
+        .source_hint("CrashControl CrashDumpEnabled")
+        .build(),
+
+        ItemBuilder::new(
+            "system.user_profiles",
+            "用户配置文件",
+            "User profiles",
+            "列举本机用户配置文件路径；打开系统「用户配置文件」对话框进行删除/复制（应用内不删除配置文件）",
+            System, "关于 / 高级系统设置", "About / advanced system",
+        )
+        .pinyin("yonghu peizhi wenjian", "yhpz")
+        .aliases(&["用户配置文件", "user profiles", "sysdm profiles", "配置文件删除"])
+        .tags(&["system", "advanced", "accounts"])
+        .status(Managed).risk(High).perm(Admin).advanced()
+        .control(SettingControl::Text { placeholder: "refresh 或 open".into() }, SettingValue::String("refresh".into()))
+        .hint(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList + rundll32 sysdm.cpl,EditUserProfiles")
+        .note("Managed：真实列举 ProfileList；open 打开系统对话框。Rudderset 不会在应用内删除用户配置文件。")
+        .source_hint("ProfileList + sysdm User Profiles")
         .build(),
 
         ItemBuilder::new(
@@ -2808,6 +2851,24 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .build(),
 
         ItemBuilder::new(
+            "personalization.fonts_installed",
+            "已安装字体",
+            "Installed fonts",
+            "统计本机/当前用户已注册字体数量，并可打开 Fonts 文件夹安装或预览（批量删除仍走文件夹）",
+            Personalization, "字体", "Fonts",
+        )
+        .pinyin("yianzhuang ziti", "yazt")
+        .aliases(&["已安装字体", "字体列表", "installed fonts", "字体数量"])
+        .tags(&["fonts", "personalization"])
+        .uri("ms-settings:fonts")
+        .status(Managed).risk(Low).perm(User)
+        .control(SettingControl::Text { placeholder: "refresh 或 open".into() }, SettingValue::String("refresh".into()))
+        .hint(r"HKLM/HKCU\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts + shell:Fonts")
+        .note("Managed：真实统计注册表字体项；open 打开 Fonts。ClearType 见 personalization.fonts_cleartype。")
+        .source_hint("Fonts registry + Fonts folder")
+        .build(),
+
+        ItemBuilder::new(
             "personalization.lockscreen_funfacts",
             "锁屏状态趣味事实、提示和技巧",
             "Lock screen fun facts",
@@ -2998,7 +3059,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:easeofaccess-keyboard")
         .status(Native).risk(Low).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
-        .hint(r"HKCU\Control Panel\Accessibility\StickyKeys Flags")
+        .hint(r"SPI_SETSTICKYKEYS + HKCU\Control Panel\Accessibility\StickyKeys Flags")
         .build(),
 
         ItemBuilder::new(
@@ -3014,7 +3075,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:easeofaccess-keyboard")
         .status(Native).risk(Low).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
-        .hint(r"HKCU\Control Panel\Accessibility\Keyboard Response Flags")
+        .hint(r"SPI_SETFILTERKEYS + HKCU\Control Panel\Accessibility\Keyboard Response Flags")
         .build(),
 
         ItemBuilder::new(
@@ -3030,7 +3091,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:easeofaccess-keyboard")
         .status(Native).risk(Low).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
-        .hint(r"HKCU\Control Panel\Accessibility\ToggleKeys Flags")
+        .hint(r"SPI_SETTOGGLEKEYS + HKCU\Control Panel\Accessibility\ToggleKeys Flags")
         .build(),
 
         ItemBuilder::new(
@@ -3828,20 +3889,20 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "accessibility.keyboard_page",
-            "辅助功能键盘汇总",
+            "辅助功能键盘",
             "Accessibility keyboard",
-            "汇总粘滞键/筛选键/切换键等已在目录中的键盘辅助项；完整页可回落系统",
+            "应用内切换粘滞键/筛选键/切换键（SystemParametersInfo 写入并回读）；同分项 Native 开关仍可用",
             Accessibility, "键盘", "Keyboard",
         )
         .pinyin("fuzhu gongneng jianpan", "fzgjp")
         .aliases(&["辅助功能键盘", "键盘辅助", "sticky keys page", "accessibility keyboard"])
         .tags(&["accessibility", "keyboard"])
         .uri("ms-settings:easeofaccess-keyboard")
-        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
-        .control(SettingControl::ReadOnly, SettingValue::String("keyboard_summary".into()))
-        .hint("Live HKCU Accessibility StickyKeys/FilterKeys/ToggleKeys Flags + cross-ref native toggles")
-        .note("ReadOnly 汇总：应用内读取粘滞键/筛选键/切换键当前 Flags；改开关请用同分类 Native 分项")
-        .source_hint("HKCU Accessibility + 目录交叉引用")
+        .status(Managed).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Text { placeholder: "sticky:on | filter:off | toggle:on | refresh".into() }, SettingValue::String("refresh".into()))
+        .hint("SPI_SETSTICKYKEYS / FILTERKEYS / TOGGLEKEYS + verify GET; commands sticky:/filter:/toggle:")
+        .note("Managed：真实 SPI 写入并回读；历史可按操作前汇总恢复对应开关。系统页仅作后备。")
+        .source_hint("SystemParametersInfo accessibility keyboard flags")
         .build(),
 
         ItemBuilder::new(
@@ -3918,6 +3979,7 @@ mod tests {
             "system.environment_variables",
             "system.performance_options",
             "system.startup_recovery",
+            "system.startup_recovery_dump",
             "devices.autoplay_uri",
             "privacy.for_developers_uri",
             "accessibility.high_contrast_uri",
@@ -3984,6 +4046,9 @@ mod tests {
             "time.language_features",
             "system.computer_name",
             "apps.app_execution_aliases",
+            "accessibility.keyboard_page",
+            "system.user_profiles",
+            "personalization.fonts_installed",
         ];
         for id in managed_ids {
             let item = catalog.get(id).expect(id);
@@ -4115,7 +4180,6 @@ mod tests {
             "accounts.passkeys",
             "system.display_brightness_content",
             "accounts.linked_devices",
-            "accessibility.keyboard_page",
         ];
         for id in readonly_now {
             let item = catalog.get(id).expect(id);

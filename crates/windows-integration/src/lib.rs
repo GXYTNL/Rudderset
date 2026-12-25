@@ -11,6 +11,8 @@ mod windows_night_light;
 mod windows_endpoints;
 #[cfg(windows)]
 mod windows_managed_ops;
+#[cfg(windows)]
+mod windows_accessibility;
 
 use new_settings_catalog::SettingsCatalog;
 use new_settings_domain::{
@@ -95,6 +97,9 @@ pub fn is_command_setting(setting_id: &str) -> bool {
             | "system.computer_name"
             | "apps.app_execution_aliases"
             | "apps.windows_features"
+            | "accessibility.keyboard_page"
+            | "system.user_profiles"
+            | "personalization.fonts_installed"
     )
 }
 

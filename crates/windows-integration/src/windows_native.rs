@@ -55,15 +55,7 @@ impl WindowsNativeProvider {
     }
 
     fn accessibility_keyboard_summary() -> String {
-        let sticky = Self::read_hkcu_dword(r"Control Panel\Accessibility\StickyKeys", "Flags", 0);
-        let filter = Self::read_hkcu_dword(r"Control Panel\Accessibility\Keyboard Response", "Flags", 0);
-        let toggle = Self::read_hkcu_dword(r"Control Panel\Accessibility\ToggleKeys", "Flags", 0);
-        format!(
-            "keyboard_summary; sticky={} filter={} toggle={}; native_items=sticky_keys,filter_keys,toggle_keys",
-            u8::from(sticky & 1 != 0),
-            u8::from(filter & 1 != 0),
-            u8::from(toggle & 1 != 0)
-        )
+        crate::windows_accessibility::keyboard_summary()
     }
 
     fn read_hkcu_dword(path: &str, name: &str, default: u32) -> u32 {
@@ -750,6 +742,19 @@ impl SystemProvider for WindowsNativeProvider {
             "system.startup_recovery" => {
                 SettingValue::Bool(Self::read_hklm_dword(r"SYSTEM\CurrentControlSet\Control\CrashControl", "AutoReboot", 1) != 0)
             }
+            "system.startup_recovery_dump" => {
+                let v = Self::read_hklm_dword(r"SYSTEM\CurrentControlSet\Control\CrashControl", "CrashDumpEnabled", 7);
+                SettingValue::String(match v {
+                    0 => "none",
+                    1 => "complete",
+                    2 => "kernel",
+                    3 => "small",
+                    7 => "automatic",
+                    _ => "automatic",
+                }.into())
+            }
+            "system.user_profiles" => SettingValue::String(crate::windows_managed_ops::user_profiles_summary()),
+            "personalization.fonts_installed" => SettingValue::String(crate::windows_managed_ops::fonts_installed_summary()),
             "advanced.flush_dns_cache" => SettingValue::String("ready".into()),
             "advanced.restart_explorer" => SettingValue::String("running".into()),
             "advanced.cleanmgr" => SettingValue::String("ready".into()),
@@ -1102,18 +1107,10 @@ impl SystemProvider for WindowsNativeProvider {
                 "CaptionsOn",
                 0,
             ) != 0),
-            "accessibility.sticky_keys" => SettingValue::Bool(
-                Self::read_hkcu_dword(r"Control Panel\Accessibility\StickyKeys", "Flags", 0) & 1 != 0,
-            ),
-            "accessibility.filter_keys" => SettingValue::Bool(
-                Self::read_hkcu_dword(r"Control Panel\Accessibility\Keyboard Response", "Flags", 0) & 1 != 0,
-            ),
-            "accessibility.toggle_keys" => SettingValue::Bool(
-                Self::read_hkcu_dword(r"Control Panel\Accessibility\ToggleKeys", "Flags", 0) & 1 != 0,
-            ),
-            "accessibility.mouse_keys" => SettingValue::Bool(
-                Self::read_hkcu_dword(r"Control Panel\Accessibility\MouseKeys", "Flags", 0) & 1 != 0,
-            ),
+            "accessibility.sticky_keys" => SettingValue::Bool(crate::windows_accessibility::sticky_keys_on()),
+            "accessibility.filter_keys" => SettingValue::Bool(crate::windows_accessibility::filter_keys_on()),
+            "accessibility.toggle_keys" => SettingValue::Bool(crate::windows_accessibility::toggle_keys_on()),
+            "accessibility.mouse_keys" => SettingValue::Bool(crate::windows_accessibility::mouse_keys_on()),
             "accessibility.text_cursor_indicator" => SettingValue::Bool(Self::read_hkcu_dword(
                 r"Software\Microsoft\Accessibility",
                 "CursorIndicator_Status",
@@ -1551,6 +1548,31 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("system.startup_recovery", SettingValue::Bool(on)) => {
                 Self::write_hklm_dword(r"SYSTEM\CurrentControlSet\Control\CrashControl", "AutoReboot", if *on { 1 } else { 0 })?;
+            }
+            ("system.startup_recovery_dump", SettingValue::String(mode)) => {
+                let v = match mode.as_str() {
+                    "none" => 0u32,
+                    "complete" => 1,
+                    "kernel" => 2,
+                    "small" => 3,
+                    "automatic" => 7,
+                    _ => return Err(DomainError::ValidationFailed(
+                        "调试信息类型须为 none/complete/kernel/small/automatic".into(),
+                    )),
+                };
+                Self::write_hklm_dword(r"SYSTEM\CurrentControlSet\Control\CrashControl", "CrashDumpEnabled", v)?;
+                let got = Self::read_hklm_dword(r"SYSTEM\CurrentControlSet\Control\CrashControl", "CrashDumpEnabled", 0);
+                if got != v {
+                    return Err(DomainError::ProviderError(format!(
+                        "CrashDumpEnabled 写入后回读不一致: wrote={v} got={got}"
+                    )));
+                }
+            }
+            ("system.user_profiles", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::user_profiles_apply(cmd)?;
+            }
+            ("personalization.fonts_installed", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::fonts_installed_apply(cmd)?;
             }
             ("advanced.flush_dns_cache", SettingValue::String(cmd)) => {
                 let _ = crate::windows_managed_ops::flush_dns_cache(cmd)?;
@@ -2132,24 +2154,19 @@ impl SystemProvider for WindowsNativeProvider {
                 )?;
             }
             ("accessibility.sticky_keys", SettingValue::Bool(on)) => {
-                let mut flags = Self::read_hkcu_dword(r"Control Panel\Accessibility\StickyKeys", "Flags", 510);
-                if *on { flags |= 1; } else { flags &= !1; }
-                Self::write_hkcu_dword(r"Control Panel\Accessibility\StickyKeys", "Flags", flags)?;
+                crate::windows_accessibility::set_sticky_keys(*on)?;
             }
             ("accessibility.filter_keys", SettingValue::Bool(on)) => {
-                let mut flags = Self::read_hkcu_dword(r"Control Panel\Accessibility\Keyboard Response", "Flags", 126);
-                if *on { flags |= 1; } else { flags &= !1; }
-                Self::write_hkcu_dword(r"Control Panel\Accessibility\Keyboard Response", "Flags", flags)?;
+                crate::windows_accessibility::set_filter_keys(*on)?;
             }
             ("accessibility.toggle_keys", SettingValue::Bool(on)) => {
-                let mut flags = Self::read_hkcu_dword(r"Control Panel\Accessibility\ToggleKeys", "Flags", 62);
-                if *on { flags |= 1; } else { flags &= !1; }
-                Self::write_hkcu_dword(r"Control Panel\Accessibility\ToggleKeys", "Flags", flags)?;
+                crate::windows_accessibility::set_toggle_keys(*on)?;
             }
             ("accessibility.mouse_keys", SettingValue::Bool(on)) => {
-                let mut flags = Self::read_hkcu_dword(r"Control Panel\Accessibility\MouseKeys", "Flags", 62);
-                if *on { flags |= 1; } else { flags &= !1; }
-                Self::write_hkcu_dword(r"Control Panel\Accessibility\MouseKeys", "Flags", flags)?;
+                crate::windows_accessibility::set_mouse_keys(*on)?;
+            }
+            ("accessibility.keyboard_page", SettingValue::String(cmd)) => {
+                let _ = crate::windows_accessibility::keyboard_page_apply(cmd)?;
             }
             ("accessibility.text_cursor_indicator", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(

@@ -3081,6 +3081,98 @@ pub fn local_account_preference_apply(mode: &str) -> Result<String, DomainError>
     Ok(format!("ok; {}", local_account_preference_summary()))
 }
 
+pub fn user_profiles_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let Ok(key) = hklm.open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList") else {
+        return "user_profiles: (unavailable)".into();
+    };
+    let mut rows = Vec::new();
+    for sid in key.enum_keys().filter_map(|k| k.ok()) {
+        if !sid.starts_with("S-1-5-21-") {
+            continue;
+        }
+        let Ok(sub) = key.open_subkey(&sid) else { continue };
+        let path: String = sub.get_value("ProfileImagePath").unwrap_or_else(|_| "(unknown)".into());
+        let short_sid = if sid.len() > 24 {
+            format!("{}…", &sid[..20])
+        } else {
+            sid.clone()
+        };
+        rows.push(format!("{short_sid}|{path}"));
+        if rows.len() >= 12 {
+            break;
+        }
+    }
+    if rows.is_empty() {
+        "user_profiles: (none) ; note=open opens sysdm User Profiles; delete remains system".into()
+    } else {
+        format!(
+            "user_profiles: {} ; note=open opens sysdm User Profiles; delete remains system",
+            rows.join("||")
+        )
+    }
+}
+
+/// Commands: refresh | open
+/// open launches the legacy User Profiles dialog (sysdm). Never deletes profiles here.
+pub fn user_profiles_apply(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim().to_ascii_lowercase();
+    if c.is_empty() || c == "refresh" || c == "idle" || c == "list" {
+        return Ok(user_profiles_summary());
+    }
+    if c == "open" {
+        let _ = std::process::Command::new("rundll32.exe")
+            .args(["sysdm.cpl,EditUserProfiles"])
+            .spawn()
+            .map_err(|e| DomainError::ProviderError(format!("打开用户配置文件失败: {e}")))?;
+        return Ok(format!("opened_user_profiles; {}", user_profiles_summary()));
+    }
+    Err(DomainError::ValidationFailed(
+        "用户配置文件命令: refresh | open（删除配置文件仍走系统对话框，Rudderset 不在应用内删除）".into(),
+    ))
+}
+
+pub fn fonts_installed_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let machine = hklm
+        .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts")
+        .ok()
+        .map(|k| k.enum_values().filter_map(|v| v.ok()).count())
+        .unwrap_or(0);
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let user = hkcu
+        .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts")
+        .ok()
+        .map(|k| k.enum_values().filter_map(|v| v.ok()).count())
+        .unwrap_or(0);
+    format!(
+        "fonts_installed: machine={machine} user={user} ; note=open opens Fonts folder; install/uninstall via folder or ClearType toggle"
+    )
+}
+
+/// Commands: refresh | open
+pub fn fonts_installed_apply(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim().to_ascii_lowercase();
+    if c.is_empty() || c == "refresh" || c == "idle" || c == "list" {
+        return Ok(fonts_installed_summary());
+    }
+    if c == "open" {
+        std::process::Command::new("explorer.exe")
+            .arg("shell:Fonts")
+            .spawn()
+            .map_err(|e| DomainError::ProviderError(format!("打开 Fonts 失败: {e}")))?;
+        return Ok(format!("opened_fonts; {}", fonts_installed_summary()));
+    }
+    Err(DomainError::ValidationFailed(
+        "已安装字体命令: refresh | open".into(),
+    ))
+}
+
+
 #[cfg(test)]
 mod power_helper_tests {
     use super::{lid_action_code, lid_action_name, power_scheme_alias, power_scheme_from_output, parse_powercfg_ac_minutes};

@@ -1,3 +1,13 @@
+## Unreleased — local upgrade (not pushed)
+
+- Accessibility keyboard page: Managed SPI toggles for Sticky/Filter/Toggle Keys (SystemParametersInfo set + get verify); UI panel with three live toggles; history restore reapplies previous flag. Individual Native toggles also use SPI.
+- Advanced system (suggestion #13): `system.startup_recovery_dump` (CrashDumpEnabled Native select), `system.user_profiles` (ProfileList + open sysdm dialog; never deletes profiles in-app).
+- Fonts: `personalization.fonts_installed` Managed count + open Fonts folder (alongside existing ClearType / folder open).
+- Catalog now **207**: Native 122 / Managed 61 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
+- Artifacts rebuilt: `portable-win/Rudderset.exe`, WebView2Loader.dll, rudderset-server.exe, NSIS `Rudderset-Setup-0.1.0.exe`.
+- Tests: `cargo test --workspace --offline` 38 passed.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC disks.
+
 ## Unreleased — local upgrade (2026-12-25 night, AppPreference + gaps)
 
 - Honesty: added `ImplementationStatus::AppPreference`. `accounts.local_account_path` is **APP_PREFERENCE** (writes `HKCU\\Software\\Rudderset\\LocalAccountEmphasis` only), not Native Windows. UI badge「APP 应用偏好」; Native Windows counts exclude it.
