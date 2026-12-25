@@ -1273,6 +1273,26 @@ mod tests {
             &SettingValue::Bool(false),
         );
         assert_eq!(plan, HistoryRestore::PreviousValue);
+
+        let plan = plan_history_restore(
+            "devices.keyboard_repeat_rate",
+            &SettingValue::String("medium".into()),
+            &SettingValue::String("fast".into()),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "system.storage_sense_recycle_days",
+            &SettingValue::String("30".into()),
+            &SettingValue::String("14".into()),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "system.storage_sense_downloads_days",
+            &SettingValue::String("never".into()),
+            &SettingValue::String("30".into()),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+
     }
 
     #[test]

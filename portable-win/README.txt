@@ -17,8 +17,8 @@ Rudderset portable Windows builds (cross-compiled on Linux)
 
 Run Rudderset.exe on Windows 11 x64. WebView2 runtime is required (usually preinstalled on Win11).
 
-Rebuilt 2026-12-25 21:30 Asia/Shanghai (local upgrade; not pushed).
-Catalog 232: Native 144 / Managed 64 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
-Added: Storage Sense schedule/temp/recycle/downloads, mouse primary button, keyboard repeat delay, Start most-used apps, Explorer compact view.
+Rebuilt 2026-12-25 21:25 Asia/Shanghai (local upgrade; not pushed).
+Catalog 235: Native 147 / Managed 64 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
+Added this round: Storage Sense schedule/cleanup/age days, mouse primary, keyboard delay/rate, Start most-used, Explorer compact.
 Focus assist / focus sessions / Xbox networking: still honest URI.
 Not run on real Windows. Never touches SystemSettings.exe / user PC.

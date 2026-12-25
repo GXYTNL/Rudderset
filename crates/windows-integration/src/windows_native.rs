@@ -1403,6 +1403,50 @@ impl SystemProvider for WindowsNativeProvider {
                 1,
             ) != 0),
 
+            "devices.keyboard_repeat_rate" => {
+                let v: u32 = Self::read_hkcu_string(r"Control Panel\Keyboard", "KeyboardSpeed", "20")
+                    .parse()
+                    .unwrap_or(20);
+                let mode = if v <= 14 {
+                    "slow"
+                } else if v <= 25 {
+                    "medium"
+                } else {
+                    "fast"
+                };
+                SettingValue::String(mode.into())
+            }
+            "system.storage_sense_recycle_days" => {
+                let v = Self::read_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy",
+                    "256",
+                    30,
+                );
+                let s = match v {
+                    1 => "1",
+                    14 => "14",
+                    60 => "60",
+                    _ => "30",
+                };
+                SettingValue::String(s.into())
+            }
+            "system.storage_sense_downloads_days" => {
+                let v = Self::read_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy",
+                    "512",
+                    0,
+                );
+                let s = match v {
+                    0 => "never",
+                    1 => "1",
+                    14 => "14",
+                    30 => "30",
+                    60 => "60",
+                    _ => "never",
+                };
+                SettingValue::String(s.into())
+            }
+
             "personalization.color_prevalence_start" => {
                 let v = Self::read_hkcu_dword(
                     r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
@@ -2069,6 +2113,46 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("personalization.start_show_most_used", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(EXPLORER_ADV, "Start_TrackProgs", if *on { 1 } else { 0 })?;
+            }
+
+            ("devices.keyboard_repeat_rate", SettingValue::String(mode)) => {
+                let n: u32 = match mode.as_str() {
+                    "slow" | "0" | "10" => 10,
+                    "fast" | "31" => 31,
+                    _ => 20,
+                };
+                Self::write_hkcu_string(r"Control Panel\Keyboard", "KeyboardSpeed", &n.to_string())?;
+                unsafe {
+                    SystemParametersInfoW(0x000B, n, std::ptr::null_mut(), 0x01 | 0x02);
+                }
+            }
+            ("system.storage_sense_recycle_days", SettingValue::String(days)) => {
+                let v: u32 = match days.as_str() {
+                    "1" => 1,
+                    "14" => 14,
+                    "60" => 60,
+                    _ => 30,
+                };
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy",
+                    "256",
+                    v,
+                )?;
+            }
+            ("system.storage_sense_downloads_days", SettingValue::String(days)) => {
+                let v: u32 = match days.as_str() {
+                    "never" | "0" => 0,
+                    "1" => 1,
+                    "14" => 14,
+                    "30" => 30,
+                    "60" => 60,
+                    _ => 0,
+                };
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy",
+                    "512",
+                    v,
+                )?;
             }
 
             ("personalization.color_prevalence_start", SettingValue::String(mode)) => {

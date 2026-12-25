@@ -1,3 +1,14 @@
+## Unreleased — local upgrade (keyboard rate + Storage Sense age days, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +3 Native** (total **235**): Native **147** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - devices.keyboard_repeat_rate — KeyboardSpeed + SPI_SETKEYBOARDSPEED (slow/medium/fast)
+  - system.storage_sense_recycle_days — StoragePolicy 256 (1/14/30/60)
+  - system.storage_sense_downloads_days — StoragePolicy 512 (never/1/14/30/60)
+- History PreviousValue restore covered.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline; desktop vitest; artifacts rebuilt under portable-win/.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (Storage Sense schedule/cleanup + mouse/keyboard/Start/Explorer natives, 2026-12-25 Asia/Shanghai)
 
 - **Catalog +8 Native** (total **232**): Native **144** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.

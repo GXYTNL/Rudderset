@@ -671,6 +671,31 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .note("Native：写入 StoragePolicy\\08 并回读。保留天数仍由系统存储感知页其他策略决定。")
         .source_hint("StoragePolicy\\08")
         .build(),
+        ItemBuilder::new(
+            "system.storage_sense_recycle_days",
+            "存储感知回收站保留天数",
+            "Storage Sense Recycle Bin age",
+            "回收站文件超过多少天后可被存储感知清理（需开启回收站清理）",
+            System, "存储", "Storage",
+        )
+        .pinyin("cunchu ganzhi huishouzhan tianshu", "hszts")
+        .aliases(&["回收站天数", "StoragePolicy 256", "recycle bin days"])
+        .tags(&["storage", "clean"])
+        .uri("ms-settings:storagesense")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("1", "1 天", "1 day"),
+                opt("14", "14 天", "14 days"),
+                opt("30", "30 天", "30 days"),
+                opt("60", "60 天", "60 days"),
+            ],
+        }, SettingValue::String("30".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy\256")
+        .note("Native：写入 StoragePolicy\\256 并回读。总开关见 system.storage_sense_recycle_bin。")
+        .source_hint("StoragePolicy\\256")
+        .build(),
+
 
         ItemBuilder::new(
             "system.storage_sense_downloads",
@@ -689,6 +714,32 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .note("Native：写入 StoragePolicy\\32 并回读。不会在应用内立即删除下载文件。")
         .source_hint("StoragePolicy\\32")
         .build(),
+        ItemBuilder::new(
+            "system.storage_sense_downloads_days",
+            "存储感知下载文件夹保留天数",
+            "Storage Sense Downloads age",
+            "下载文件夹文件超过多少天后可被存储感知清理（需开启下载清理）",
+            System, "存储", "Storage",
+        )
+        .pinyin("cunchu ganzhi xiazai tianshu", "xzts")
+        .aliases(&["下载天数", "StoragePolicy 512", "downloads days"])
+        .tags(&["storage", "clean"])
+        .uri("ms-settings:storagesense")
+        .status(Native).risk(Medium).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("never", "从不", "Never"),
+                opt("1", "1 天", "1 day"),
+                opt("14", "14 天", "14 days"),
+                opt("30", "30 天", "30 days"),
+                opt("60", "60 天", "60 days"),
+            ],
+        }, SettingValue::String("never".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy\512 (0=never)")
+        .note("Native：写入 StoragePolicy\\512 并回读（0=从不）。总开关见 system.storage_sense_downloads。")
+        .source_hint("StoragePolicy\\512")
+        .build(),
+
 
 
         ItemBuilder::new(
@@ -957,6 +1008,30 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .note("Native：写入 KeyboardDelay(0-3) 并用 SPI 立即生效，再回读。")
         .source_hint("KeyboardDelay")
         .build(),
+        ItemBuilder::new(
+            "devices.keyboard_repeat_rate",
+            "键盘重复速率",
+            "Keyboard repeat rate",
+            "按住按键后字符重复的速度",
+            BluetoothAndDevices, "键盘", "Keyboard",
+        )
+        .pinyin("jianpan chongfu sulv", "jpcs")
+        .aliases(&["按键重复速度", "KeyboardSpeed", "character repeat rate"])
+        .tags(&["input", "keyboard"])
+        .uri("ms-settings:typing")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("slow", "慢", "Slow"),
+                opt("medium", "中等", "Medium"),
+                opt("fast", "快", "Fast"),
+            ],
+        }, SettingValue::String("medium".into()))
+        .hint(r"HKCU\Control Panel\Keyboard\KeyboardSpeed + SystemParametersInfoW(SPI_SETKEYBOARDSPEED)")
+        .note("Native：写入 KeyboardSpeed（映射慢=10 / 中=20 / 快=31）并用 SPI 立即生效，再回读映射。")
+        .source_hint("KeyboardSpeed")
+        .build(),
+
 
 
         ItemBuilder::new(
@@ -4731,6 +4806,9 @@ mod tests {
             "system.storage_sense_downloads",
             "devices.mouse_primary_button",
             "devices.keyboard_repeat_delay",
+            "devices.keyboard_repeat_rate",
+            "system.storage_sense_recycle_days",
+            "system.storage_sense_downloads_days",
             "personalization.explorer_compact_mode",
             "personalization.start_show_most_used",
             "update.restart_notifications",
