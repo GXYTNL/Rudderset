@@ -3488,6 +3488,8 @@ pub fn power_timeout_summary_dc(kind: &str) -> String {
     let (subgroup, setting) = match kind {
         "monitor" | "screen" => ("SUB_VIDEO", "VIDEOIDLE"),
         "sleep" | "standby" => ("SUB_SLEEP", "STANDBYIDLE"),
+        "hibernate" => ("SUB_SLEEP", "HIBERNATEIDLE"),
+        "disk" | "harddisk" => ("SUB_DISK", "DISKIDLE"),
         _ => return format!("power_timeout_dc: unknown_kind={kind}"),
     };
     match std::process::Command::new("powercfg")
@@ -3514,6 +3516,8 @@ pub fn power_timeout_apply_dc(kind: &str, minutes: &str) -> Result<String, Domai
     let change_key = match kind {
         "monitor" | "screen" => "monitor-timeout-dc",
         "sleep" | "standby" => "standby-timeout-dc",
+        "hibernate" => "hibernate-timeout-dc",
+        "disk" | "harddisk" => "disk-timeout-dc",
         _ => {
             return Err(DomainError::ValidationFailed(format!(
                 "未知超时类型 '{kind}'"
@@ -3539,6 +3543,8 @@ pub fn power_timeout_summary(kind: &str) -> String {
     let (subgroup, setting) = match kind {
         "monitor" | "screen" => ("SUB_VIDEO", "VIDEOIDLE"),
         "sleep" | "standby" => ("SUB_SLEEP", "STANDBYIDLE"),
+        "hibernate" => ("SUB_SLEEP", "HIBERNATEIDLE"),
+        "disk" | "harddisk" => ("SUB_DISK", "DISKIDLE"),
         _ => return format!("power_timeout: unknown_kind={kind}"),
     };
     match std::process::Command::new("powercfg")
@@ -3562,19 +3568,16 @@ pub fn power_timeout_apply(kind: &str, minutes: &str) -> Result<String, DomainEr
     let mins: u32 = minutes.trim().parse().map_err(|_| {
         DomainError::ValidationFailed(format!("超时分钟数无效: '{minutes}'"))
     })?;
-    let flag = match kind {
-        "monitor" | "screen" => "/change monitor-timeout-ac",
-        "sleep" | "standby" => "/change standby-timeout-ac",
+    let (change_key, _) = match kind {
+        "monitor" | "screen" => ("monitor-timeout-ac", "monitor"),
+        "sleep" | "standby" => ("standby-timeout-ac", "sleep"),
+        "hibernate" => ("hibernate-timeout-ac", "hibernate"),
+        "disk" | "harddisk" => ("disk-timeout-ac", "disk"),
         _ => {
             return Err(DomainError::ValidationFailed(format!(
                 "未知超时类型 '{kind}'"
             )));
         }
-    };
-    // powercfg /change takes two args after /change
-    let (change_key, _) = match kind {
-        "monitor" | "screen" => ("monitor-timeout-ac", "monitor"),
-        _ => ("standby-timeout-ac", "sleep"),
     };
     let status = std::process::Command::new("powercfg")
         .args(["/change", change_key, &mins.to_string()])
@@ -3586,7 +3589,6 @@ pub fn power_timeout_apply(kind: &str, minutes: &str) -> Result<String, DomainEr
             "powercfg /change {change_key} 失败: {err}"
         )));
     }
-    let _ = flag; // silence
     Ok(format!(
         "ok; set {change_key}={mins}; {}",
         power_timeout_summary(kind)

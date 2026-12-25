@@ -373,6 +373,64 @@ impl WindowsNativeProvider {
         ) != 0
     }
 
+
+    fn mouse_scroll_inactive_windows() -> bool {
+        // Win10/11 Settings: 2 = scroll inactive windows, 1 = off
+        Self::read_hkcu_dword(r"Control Panel\Desktop", "MouseWheelRouting", 2) == 2
+    }
+
+    fn set_mouse_scroll_inactive_windows(on: bool) -> Result<(), DomainError> {
+        let path = r"Control Panel\Desktop";
+        let want = if on { 2u32 } else { 1u32 };
+        Self::write_hkcu_dword(path, "MouseWheelRouting", want)?;
+        let got = Self::mouse_scroll_inactive_windows();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "MouseWheelRouting 回读不匹配：want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn desktop_peek_enabled() -> bool {
+        // DisablePreviewDesktop: 0 = Peek on, 1 = Peek off
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+            "DisablePreviewDesktop",
+            0,
+        ) == 0
+    }
+
+    fn set_desktop_peek(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+        let want = if on { 0u32 } else { 1u32 };
+        Self::write_hkcu_dword(path, "DisablePreviewDesktop", want)?;
+        let got = Self::desktop_peek_enabled();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "DisablePreviewDesktop 回读不匹配：want_peek={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn numlock_on_startup() -> bool {
+        let v = Self::read_hkcu_string(r"Control Panel\Keyboard", "InitialKeyboardIndicators", "0");
+        v.trim() == "2"
+    }
+
+    fn set_numlock_on_startup(on: bool) -> Result<(), DomainError> {
+        let want = if on { "2" } else { "0" };
+        Self::write_hkcu_string(r"Control Panel\Keyboard", "InitialKeyboardIndicators", want)?;
+        let got = Self::numlock_on_startup();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "InitialKeyboardIndicators 回读不匹配：want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
     fn set_precision_touchpad_bool(name: &str, on: bool) -> Result<(), DomainError> {
         // Windows Settings REG exports commonly use 0xffffffff for "on" on these toggles.
         // Readback treats any non-zero as on (matches SPI BOOL semantics).
@@ -1799,6 +1857,42 @@ impl SystemProvider for WindowsNativeProvider {
                     .unwrap_or("15");
                 SettingValue::String(mins.to_string())
             }
+            "system.power_hibernate_timeout" => {
+                let s = crate::windows_managed_ops::power_timeout_summary("hibernate");
+                let mins = s
+                    .split("ac_minutes=")
+                    .nth(1)
+                    .and_then(|x| x.split_whitespace().next())
+                    .unwrap_or("0");
+                SettingValue::String(mins.to_string())
+            }
+            "system.power_hibernate_timeout_battery" => {
+                let s = crate::windows_managed_ops::power_timeout_summary_dc("hibernate");
+                let mins = s
+                    .split("dc_minutes=")
+                    .nth(1)
+                    .and_then(|x| x.split_whitespace().next())
+                    .unwrap_or("0");
+                SettingValue::String(mins.to_string())
+            }
+            "system.power_disk_timeout" => {
+                let s = crate::windows_managed_ops::power_timeout_summary("disk");
+                let mins = s
+                    .split("ac_minutes=")
+                    .nth(1)
+                    .and_then(|x| x.split_whitespace().next())
+                    .unwrap_or("0");
+                SettingValue::String(mins.to_string())
+            }
+            "system.power_disk_timeout_battery" => {
+                let s = crate::windows_managed_ops::power_timeout_summary_dc("disk");
+                let mins = s
+                    .split("dc_minutes=")
+                    .nth(1)
+                    .and_then(|x| x.split_whitespace().next())
+                    .unwrap_or("0");
+                SettingValue::String(mins.to_string())
+            }
             "system.power_lid_action" => {
                 let s = crate::windows_managed_ops::lid_action_summary();
                 let name = s
@@ -1961,6 +2055,31 @@ impl SystemProvider for WindowsNativeProvider {
             "personalization.explorer_show_info_tip" => SettingValue::Bool(Self::explorer_adv_bool("ShowInfoTip", 1)),
             "personalization.explorer_nav_show_all_folders" => SettingValue::Bool(Self::explorer_adv_bool("NavPaneShowAllFolders", 0)),
             "personalization.explorer_nav_show_libraries" => SettingValue::Bool(Self::explorer_adv_bool("NavPaneShowLibraries", 0)),
+            "personalization.explorer_full_path_title" => SettingValue::Bool(
+                Self::read_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\Explorer\CabinetState",
+                    "FullPath",
+                    0,
+                ) != 0
+            ),
+            "personalization.explorer_show_comp_color" => SettingValue::Bool(Self::explorer_adv_bool("ShowCompColor", 1)),
+            "personalization.taskbar_desktop_peek" => SettingValue::Bool(Self::desktop_peek_enabled()),
+            "devices.mouse_scroll_inactive_windows" => SettingValue::Bool(Self::mouse_scroll_inactive_windows()),
+            "devices.numlock_on_startup" => SettingValue::Bool(Self::numlock_on_startup()),
+            "system.windows_welcome_experience" => SettingValue::Bool(
+                Self::read_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager",
+                    "SoftLandingEnabled",
+                    1,
+                ) != 0
+            ),
+            "system.recycle_confirm_delete" => SettingValue::Bool(
+                Self::read_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer",
+                    "ConfirmFileDelete",
+                    0,
+                ) != 0
+            ),
             "personalization.start_show_most_used" => SettingValue::Bool(Self::read_hkcu_dword(
                 EXPLORER_ADV,
                 "Start_TrackProgs",
@@ -2994,6 +3113,48 @@ impl SystemProvider for WindowsNativeProvider {
             ("personalization.explorer_nav_show_libraries", SettingValue::Bool(on)) => {
                 Self::set_explorer_adv_bool("NavPaneShowLibraries", *on)?;
             }
+            ("personalization.explorer_full_path_title", SettingValue::Bool(on)) => {
+                let path = r"Software\Microsoft\Windows\CurrentVersion\Explorer\CabinetState";
+                Self::write_hkcu_dword(path, "FullPath", if *on { 1 } else { 0 })?;
+                let got = Self::read_hkcu_dword(path, "FullPath", if *on { 0 } else { 1 }) != 0;
+                if got != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "CabinetState FullPath 回读不匹配：want={on} got={got}"
+                    )));
+                }
+            }
+            ("personalization.explorer_show_comp_color", SettingValue::Bool(on)) => {
+                Self::set_explorer_adv_bool("ShowCompColor", *on)?;
+            }
+            ("personalization.taskbar_desktop_peek", SettingValue::Bool(on)) => {
+                Self::set_desktop_peek(*on)?;
+            }
+            ("devices.mouse_scroll_inactive_windows", SettingValue::Bool(on)) => {
+                Self::set_mouse_scroll_inactive_windows(*on)?;
+            }
+            ("devices.numlock_on_startup", SettingValue::Bool(on)) => {
+                Self::set_numlock_on_startup(*on)?;
+            }
+            ("system.windows_welcome_experience", SettingValue::Bool(on)) => {
+                let path = r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+                Self::write_hkcu_dword(path, "SoftLandingEnabled", if *on { 1 } else { 0 })?;
+                let got = Self::read_hkcu_dword(path, "SoftLandingEnabled", if *on { 0 } else { 1 }) != 0;
+                if got != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "SoftLandingEnabled 回读不匹配：want={on} got={got}"
+                    )));
+                }
+            }
+            ("system.recycle_confirm_delete", SettingValue::Bool(on)) => {
+                let path = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
+                Self::write_hkcu_dword(path, "ConfirmFileDelete", if *on { 1 } else { 0 })?;
+                let got = Self::read_hkcu_dword(path, "ConfirmFileDelete", if *on { 0 } else { 1 }) != 0;
+                if got != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "ConfirmFileDelete 回读不匹配：want={on} got={got}"
+                    )));
+                }
+            }
             ("personalization.start_show_most_used", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(EXPLORER_ADV, "Start_TrackProgs", if *on { 1 } else { 0 })?;
             }
@@ -3704,6 +3865,18 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("system.power_sleep_timeout_battery", SettingValue::String(mins)) => {
                 let _ = crate::windows_managed_ops::power_timeout_apply_dc("sleep", mins)?;
+            }
+            ("system.power_hibernate_timeout", SettingValue::String(mins)) => {
+                let _ = crate::windows_managed_ops::power_timeout_apply("hibernate", mins)?;
+            }
+            ("system.power_hibernate_timeout_battery", SettingValue::String(mins)) => {
+                let _ = crate::windows_managed_ops::power_timeout_apply_dc("hibernate", mins)?;
+            }
+            ("system.power_disk_timeout", SettingValue::String(mins)) => {
+                let _ = crate::windows_managed_ops::power_timeout_apply("disk", mins)?;
+            }
+            ("system.power_disk_timeout_battery", SettingValue::String(mins)) => {
+                let _ = crate::windows_managed_ops::power_timeout_apply_dc("disk", mins)?;
             }
             ("system.power_lid_action", SettingValue::String(action)) => {
                 let _ = crate::windows_managed_ops::lid_action_apply(action)?;

@@ -50,6 +50,7 @@ export const App: React.FC = () => {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [accent, setAccent] = useState("blue");
   const [activeView, setActiveView] = useState<string>("home");
+  const [focusSettingId, setFocusSettingId] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const [appState, setAppState] = useState<AppStateSnapshot | null>(null);
@@ -123,6 +124,29 @@ export const App: React.FC = () => {
       await refreshAll();
     }
   }, [refreshAll]);
+
+  const navigateToSetting = useCallback((cat: SettingCategory, settingId: string) => {
+    setActiveView(`cat:${cat}`);
+    setFocusSettingId(settingId);
+  }, []);
+
+  useEffect(() => {
+    if (!focusSettingId || !activeView.startsWith("cat:")) return;
+    const id = focusSettingId;
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById("setting-" + id);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }, 50);
+    const clear = window.setTimeout(() => {
+      setFocusSettingId((cur) => (cur === id ? null : cur));
+    }, 2600);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(clear);
+    };
+  }, [focusSettingId, activeView]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -495,6 +519,7 @@ export const App: React.FC = () => {
                         <SettingCard
                           key={detail.item.id}
                           detail={detail}
+                          highlighted={focusSettingId === detail.item.id}
                           onProposeChange={handleProposeChange}
                           onOpenUri={handleOpenUri}
                           onToggleFavorite={handleToggleFavorite}
@@ -510,7 +535,7 @@ export const App: React.FC = () => {
           {appState && activeView === "search" && (
             <GlobalSearchView
               searchHistory={appState.search_history}
-              onNavigateCategory={(cat) => setActiveView(`cat:${cat}`)}
+              onNavigateSetting={navigateToSetting}
             />
           )}
 
@@ -559,7 +584,7 @@ export const App: React.FC = () => {
         open={paletteOpen}
         searchHistory={appState?.search_history ?? []}
         onClose={() => setPaletteOpen(false)}
-        onSelectCategory={(cat) => setActiveView(`cat:${cat}`)}
+        onSelectSetting={navigateToSetting}
       />
 
       {toast && <div className="toast-banner">{toast}</div>}

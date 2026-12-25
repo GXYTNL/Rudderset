@@ -12,6 +12,7 @@ interface Props {
   onProposeChange: (settingId: string, value: SettingValue, simulateFailure?: boolean) => void;
   onOpenUri: (uri: string) => void;
   onToggleFavorite: (settingId: string) => void;
+  highlighted?: boolean;
 }
 
 const statusLabel: Record<string, { text: string; cls: string }> = {
@@ -1498,6 +1499,7 @@ export const SettingCard: React.FC<Props> = ({
   onProposeChange,
   onOpenUri,
   onToggleFavorite,
+  highlighted = false,
 }) => {
   const { item, current_value, is_favorite } = detail;
   // The IP-printer field reads back the printer list, not the typed address,
@@ -1512,7 +1514,14 @@ export const SettingCard: React.FC<Props> = ({
   const currentLabel = useMemo(() => friendlyCurrent(detail), [detail]);
 
   return (
-    <div className={"setting-card" + (isEndpoint ? " setting-card-endpoint" : "")}>
+    <div
+      id={"setting-" + item.id}
+      className={
+        "setting-card" +
+        (isEndpoint ? " setting-card-endpoint" : "") +
+        (highlighted ? " setting-card-focus" : "")
+      }
+    >
       <div className="setting-info">
         <div className="setting-title-row">
           <span className="setting-title">{item.title_zh}</span>

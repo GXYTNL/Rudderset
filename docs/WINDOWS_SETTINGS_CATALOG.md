@@ -12,7 +12,7 @@
 - **UNSUPPORTED**：当前 OS/版本不适用。
 - **PLANNED**：已纳入目录与正确分类位置，原生实现尚未完成。
 
-## 当前计数（以代码目录为准；本轮约 **293**）
+## 当前计数（以代码目录为准；本轮约 **304**）
 
 运行 `SettingsCatalog::category_summaries()` 或查看最新 CHANGELOG。本轮在既有目录上新增：
 

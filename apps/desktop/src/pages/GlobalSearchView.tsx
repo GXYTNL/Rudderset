@@ -7,10 +7,10 @@ import { formatSettingValue, type ImplementationStatus,
 
 interface Props {
   searchHistory: string[];
-  onNavigateCategory: (cat: SettingCategory) => void;
+  onNavigateSetting: (cat: SettingCategory, settingId: string) => void;
 }
 
-export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateCategory }) => {
+export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateSetting }) => {
   const [text, setText] = useState("");
   const [status, setStatus] = useState<ImplementationStatus | "">("");
   const [maxRisk, setMaxRisk] = useState<RiskLevel | "">("");
@@ -60,6 +60,7 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateCat
             <option value="MANAGED">仅 MANAGED 受控</option>
             <option value="URI">仅 URI 跳转</option>
             <option value="READ_ONLY">仅 READ_ONLY 只读</option>
+            <option value="UNSUPPORTED">仅 UNSUPPORTED</option>
           </select>
           <select
             className="fluent-select"
@@ -114,7 +115,7 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateCat
             </div>
             <button
               className="btn btn-primary"
-              onClick={() => onNavigateCategory(hit.item.category)}
+              onClick={() => onNavigateSetting(hit.item.category, hit.item.id)}
             >
               前往配置 →
             </button>

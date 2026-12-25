@@ -7,14 +7,14 @@ interface Props {
   open: boolean;
   searchHistory: string[];
   onClose: () => void;
-  onSelectCategory: (cat: SettingCategory) => void;
+  onSelectSetting: (cat: SettingCategory, settingId: string) => void;
 }
 
 export const CommandPalette: React.FC<Props> = ({
   open,
   searchHistory,
   onClose,
-  onSelectCategory,
+  onSelectSetting,
 }) => {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
@@ -73,7 +73,7 @@ export const CommandPalette: React.FC<Props> = ({
               className="setting-card"
               style={{ textAlign: "left", padding: "11px 14px", cursor: "pointer" }}
               onClick={() => {
-                onSelectCategory(hit.item.category);
+                onSelectSetting(hit.item.category, hit.item.id);
                 onClose();
               }}
             >

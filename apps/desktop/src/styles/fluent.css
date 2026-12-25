@@ -1040,3 +1040,13 @@ html, body, #root {
 .history-card {
   padding: 12px 14px;
 }
+
+
+/* Deep-link highlight from search / command palette */
+.setting-card-focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--accent-soft), var(--shadow-card);
+  background: var(--bg-card-hover);
+  transition: box-shadow var(--transition), outline-color var(--transition);
+}

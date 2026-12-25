@@ -497,7 +497,26 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .source_hint("Explorer\\Advanced\\TaskbarSd")
         .build(),
 
+        
         ItemBuilder::new(
+            "personalization.taskbar_desktop_peek",
+            "当我将鼠标移到任务栏角落时使用 Peek 预览桌面",
+            "Use Peek to preview the desktop when I move my mouse to the Show desktop button",
+            "鼠标悬停在任务栏最右侧「显示桌面」区域时预览桌面（Aero Peek）",
+            Personalization, "任务栏", "Taskbar",
+        )
+        .pinyin("peek yulan zhuomian", "peek")
+        .aliases(&["桌面预览", "Aero Peek", "DisablePreviewDesktop", "Peek desktop"])
+        .tags(&["taskbar", "desktop", "peek"])
+        .uri("ms-settings:taskbar")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\DisablePreviewDesktop (0=启用 Peek)")
+        .note("Native：写入 DisablePreviewDesktop（0=开 Peek / 1=关）并回读。点击角落显示桌面见 personalization.taskbar_show_desktop。")
+        .source_hint("Explorer\\Advanced\\DisablePreviewDesktop")
+        .build(),
+
+ItemBuilder::new(
             "personalization.taskbar_all_displays",
             "在所有显示器上显示任务栏",
             "Show my taskbar on all displays",
@@ -953,7 +972,42 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
 
 
+        
         ItemBuilder::new(
+            "personalization.explorer_full_path_title",
+            "在标题栏中显示完整路径",
+            "Display the full path in the title bar",
+            "资源管理器窗口标题显示完整文件夹路径（对应文件夹选项）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("biaoti lan xianshi wanquan lujing", "btlj")
+        .aliases(&["完整路径", "标题栏路径", "FullPath", "full path in title bar"])
+        .tags(&["explorer", "folder-options"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\CabinetState\FullPath")
+        .note("Native：写入 CabinetState\\FullPath 并回读。此项来自「文件夹选项」；资源管理器可能需重开窗口后完全生效。")
+        .source_hint("Explorer\\CabinetState\\FullPath")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_show_comp_color",
+            "用颜色显示加密或压缩的 NTFS 文件",
+            "Show encrypted or compressed NTFS files in color",
+            "加密或压缩的 NTFS 文件与文件夹用彩色显示名称（对应文件夹选项）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("yanse xianshi jiami yasuo wenjian", "ysjm")
+        .aliases(&["压缩文件颜色", "加密文件颜色", "ShowCompColor", "NTFS color"])
+        .tags(&["explorer", "folder-options"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\ShowCompColor")
+        .note("Native：写入 ShowCompColor 并回读。此项来自「文件夹选项」。")
+        .source_hint("Explorer\\Advanced\\ShowCompColor")
+        .build(),
+
+ItemBuilder::new(
             "personalization.window_animations",
             "窗口动画效果",
             "Window Animation Effects",
@@ -1020,7 +1074,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "锁屏壁纸路径",
             "Lock screen image path",
             "应用内设置锁屏图片路径（PersonalizationCSP；需管理员时会提示）",
-            Personalization, "锁屏界面", "Lock Screen",
+            Personalization, "锁屏界面", "Lock screen",
         )
         .pinyin("suoping jiemian", "spjm")
         .aliases(&["锁屏", "lock screen", "锁屏壁纸"])
@@ -1231,7 +1285,26 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .build(),
 
 
+        
         ItemBuilder::new(
+            "system.windows_welcome_experience",
+            "更新后显示 Windows 欢迎体验",
+            "Show the Windows welcome experience after updates",
+            "登录后显示新功能与建议内容的欢迎体验（可关闭以减少打扰）",
+            System, "通知", "Notifications",
+        )
+        .pinyin("windows huanying tiyan", "hyty")
+        .aliases(&["欢迎体验", "SoftLandingEnabled", "welcome experience", "更新后提示"])
+        .tags(&["notifications", "privacy", "no-ads", "quick"])
+        .uri("ms-settings:notifications")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager\SoftLandingEnabled")
+        .note("Native：写入 SoftLandingEnabled 并回读。对应系统「通知」中的欢迎体验开关。")
+        .source_hint("ContentDeliveryManager\\SoftLandingEnabled")
+        .build(),
+
+ItemBuilder::new(
             "system.snap_assist",
             "窗口贴靠布局（Snap Assist）",
             "Window Snap Assist",
@@ -1435,7 +1508,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "显示器分辨率、刷新率与 HDR",
             "Display Resolution, Refresh Rate & HDR",
             "应用内读取并切换主显示器已列出的分辨率/刷新率，并探测 HDR；多屏主显示器见 system.display_topology；缩放见 system.display_scale",
-            System, "屏幕", "Display",
+            System, "显示", "Display",
         )
         .pinyin("xianshiqi fenbianlv shuaxinlv hdr", "xsq")
         .aliases(&["屏幕", "分辨率", "刷新率", "165Hz", "缩放", "HDR", "display"])
@@ -1670,7 +1743,26 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
 
 
+        
         ItemBuilder::new(
+            "devices.mouse_scroll_inactive_windows",
+            "将鼠标悬停在非活动窗口上时滚动",
+            "Scroll inactive windows when I hover over them",
+            "鼠标悬停在未激活窗口上时，滚轮可滚动该窗口内容",
+            BluetoothAndDevices, "鼠标", "Mouse",
+        )
+        .pinyin("xuanting feihuodong chuangkou gundong", "xtgd")
+        .aliases(&["滚动非活动窗口", "MouseWheelRouting", "scroll inactive windows"])
+        .tags(&["mouse", "input", "quick"])
+        .uri("ms-settings:mousetouchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Control Panel\Desktop\MouseWheelRouting (2=开, 1=关)")
+        .note("Native：写入 MouseWheelRouting（2=开/1=关）并回读。")
+        .source_hint("Control Panel\\Desktop\\MouseWheelRouting")
+        .build(),
+
+ItemBuilder::new(
             "devices.keyboard_repeat_delay",
             "键盘重复延迟",
             "Keyboard repeat delay",
@@ -1720,7 +1812,27 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
 
 
+        
         ItemBuilder::new(
+            "devices.numlock_on_startup",
+            "启动时打开 Num Lock",
+            "Turn on Num Lock at startup",
+            "登录后默认开启数字锁定键（下次登录生效）",
+            BluetoothAndDevices, "键盘", "Keyboard",
+        )
+        .pinyin("qidong num lock", "numlock")
+        .aliases(&["NumLock", "数字锁定", "InitialKeyboardIndicators", "num lock at startup"])
+        .tags(&["keyboard", "input"])
+        .uri("ms-settings:typing")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Control Panel\Keyboard\InitialKeyboardIndicators (2=开 NumLock)")
+        .note("Native：写入 InitialKeyboardIndicators（2=开 / 0=关）并回读。通常下次登录后生效。")
+        .source_hint("Control Panel\\Keyboard\\InitialKeyboardIndicators")
+        .requires_restart()
+        .build(),
+
+ItemBuilder::new(
             "devices.bluetooth_uri",
             "蓝牙设备配对与管理",
             "Bluetooth Devices",
@@ -1742,7 +1854,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "打印机和扫描仪",
             "Printers & Scanners",
             "打开 Windows 原生打印机队列与扫描仪管理页面",
-            BluetoothAndDevices, "打印机", "Printers",
+            BluetoothAndDevices, "打印机和扫描仪", "Printers & scanners",
         )
         .pinyin("dayinji saomiaoyi", "dyj")
         .aliases(&["打印机", "printers"])
@@ -2554,7 +2666,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "关闭屏幕时间（接通电源）",
             "Screen timeout (plugged in)",
             "设置接通电源时关闭显示器前的分钟数",
-            System, "电源", "Power",
+            System, "电源和电池", "Power & Battery",
         )
         .pinyin("guanbi pingmu shijian", "gbpm")
         .aliases(&["息屏", "关闭屏幕", "screen timeout", "显示器超时"])
@@ -2581,7 +2693,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "睡眠时间（接通电源）",
             "Sleep timeout (plugged in)",
             "设置接通电源时进入睡眠前的分钟数",
-            System, "电源", "Power",
+            System, "电源和电池", "Power & Battery",
         )
         .pinyin("shuimian shijian", "smsj")
         .aliases(&["睡眠", "休眠", "sleep", "合盖"])
@@ -2607,7 +2719,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "关闭屏幕时间（使用电池）",
             "Screen timeout (on battery)",
             "设置使用电池时关闭显示器前的分钟数",
-            System, "电源", "Power",
+            System, "电源和电池", "Power & Battery",
         )
         .pinyin("guanbi pingmu shijian dianchi", "gbpmdc")
         .aliases(&["电池息屏", "关闭屏幕电池", "screen timeout battery", "monitor-timeout-dc"])
@@ -2635,7 +2747,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "睡眠时间（使用电池）",
             "Sleep timeout (on battery)",
             "设置使用电池时进入睡眠前的分钟数",
-            System, "电源", "Power",
+            System, "电源和电池", "Power & Battery",
         )
         .pinyin("shuimian shijian dianchi", "smsjdc")
         .aliases(&["电池睡眠", "sleep battery", "standby-timeout-dc"])
@@ -2664,7 +2776,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "合盖动作",
             "Lid close action",
             "笔记本合上盖子时：睡眠 / 休眠 / 关机 / 什么也不做",
-            System, "电源", "Power",
+            System, "电源和电池", "Power & Battery",
         )
         .pinyin("hegai budongzuo hegai bushuimian", "hgdz")
         .aliases(&["合盖不休眠", "合盖", "lid close", "合上盖子"])
@@ -2685,12 +2797,117 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .note("对应建议：口语「合盖不休眠」应能搜到并直达")
         .build(),
 
+        
         ItemBuilder::new(
+            "system.power_hibernate_timeout",
+            "休眠时间（接通电源）",
+            "Hibernate timeout (plugged in)",
+            "设置接通电源时进入休眠前的分钟数（0=从不）",
+            System, "电源和电池", "Power & Battery",
+        )
+        .pinyin("xiumian shijian jietong", "xmsj")
+        .aliases(&["休眠超时", "hibernate-timeout-ac", "hibernate after"])
+        .tags(&["power"])
+        .uri("ms-settings:powersleep")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("60", "1 小时", "1 hour"),
+                opt("120", "2 小时", "2 hours"),
+                opt("180", "3 小时", "3 hours"),
+                opt("0", "从不", "Never"),
+            ],
+        }, SettingValue::String("0".into()))
+        .hint(r"powercfg /change hibernate-timeout-ac")
+        .note("Native：powercfg 读写当前方案交流 HIBERNATEIDLE 分钟数并回读。休眠可用与否取决于系统是否启用休眠。")
+        .source_hint("powercfg hibernate-timeout-ac")
+        .policy_may_lock()
+        .build(),
+
+        ItemBuilder::new(
+            "system.power_hibernate_timeout_battery",
+            "休眠时间（使用电池）",
+            "Hibernate timeout (on battery)",
+            "设置使用电池时进入休眠前的分钟数（0=从不）",
+            System, "电源和电池", "Power & Battery",
+        )
+        .pinyin("xiumian shijian dianchi", "xmdc")
+        .aliases(&["电池休眠", "hibernate-timeout-dc"])
+        .tags(&["power", "battery"])
+        .uri("ms-settings:powersleep")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("30", "30 分钟", "30 minutes"),
+                opt("60", "1 小时", "1 hour"),
+                opt("120", "2 小时", "2 hours"),
+                opt("0", "从不", "Never"),
+            ],
+        }, SettingValue::String("0".into()))
+        .hint(r"powercfg /change hibernate-timeout-dc")
+        .note("Native：powercfg 读写当前方案直流 HIBERNATEIDLE 分钟数并回读。")
+        .source_hint("powercfg hibernate-timeout-dc")
+        .policy_may_lock()
+        .build(),
+
+        ItemBuilder::new(
+            "system.power_disk_timeout",
+            "关闭硬盘时间（接通电源）",
+            "Turn off hard disk after (plugged in)",
+            "设置接通电源时关闭硬盘前的分钟数（0=从不）",
+            System, "电源和电池", "Power & Battery",
+        )
+        .pinyin("guanbi yingpan shijian", "gbyp")
+        .aliases(&["硬盘关闭", "disk-timeout-ac", "turn off hard disk"])
+        .tags(&["power"])
+        .uri("ms-settings:powersleep")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("20", "20 分钟", "20 minutes"),
+                opt("30", "30 分钟", "30 minutes"),
+                opt("60", "1 小时", "1 hour"),
+                opt("0", "从不", "Never"),
+            ],
+        }, SettingValue::String("0".into()))
+        .hint(r"powercfg /change disk-timeout-ac")
+        .note("Native：powercfg 读写当前方案交流 DISKIDLE 分钟数并回读。笔记本 SSD 上可能影响有限。")
+        .source_hint("powercfg disk-timeout-ac")
+        .policy_may_lock()
+        .build(),
+
+        ItemBuilder::new(
+            "system.power_disk_timeout_battery",
+            "关闭硬盘时间（使用电池）",
+            "Turn off hard disk after (on battery)",
+            "设置使用电池时关闭硬盘前的分钟数（0=从不）",
+            System, "电源和电池", "Power & Battery",
+        )
+        .pinyin("guanbi yingpan dianchi", "gbypdc")
+        .aliases(&["电池硬盘关闭", "disk-timeout-dc"])
+        .tags(&["power", "battery"])
+        .uri("ms-settings:powersleep")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("10", "10 分钟", "10 minutes"),
+                opt("20", "20 分钟", "20 minutes"),
+                opt("30", "30 分钟", "30 minutes"),
+                opt("0", "从不", "Never"),
+            ],
+        }, SettingValue::String("0".into()))
+        .hint(r"powercfg /change disk-timeout-dc")
+        .note("Native：powercfg 读写当前方案直流 DISKIDLE 分钟数并回读。")
+        .source_hint("powercfg disk-timeout-dc")
+        .policy_may_lock()
+        .build(),
+
+ItemBuilder::new(
             "system.power_fast_startup",
             "快速启动",
             "Fast startup",
             "关机时使用混合关机以加快下次开机（可能影响双系统）",
-            System, "电源", "Power",
+            System, "电源和电池", "Power & Battery",
         )
         .pinyin("kuaisu qidong", "ksqd")
         .aliases(&["快速启动", "混合关机", "fast startup"])
@@ -2707,7 +2924,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "自定义电源计划与高级电源选项",
             "Custom power plans",
             "创建/编辑电源计划、USB 选择性暂停等高级项。完整电源方案编辑标记为 MANAGED",
-            System, "电源", "Power",
+            System, "电源和电池", "Power & Battery",
         )
         .pinyin("zidingyi dianyuan jihua", "zddy")
         .aliases(&["电源计划", "USB 选择性暂停", "高性能", "平衡", "power plan"])
@@ -2723,7 +2940,26 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .source_hint("当前活动电源方案")
         .build(),
 
+        
         ItemBuilder::new(
+            "system.recycle_confirm_delete",
+            "删除时显示确认对话框",
+            "Display delete confirmation dialog",
+            "将文件移到回收站前弹出确认提示（回收站属性）",
+            System, "存储", "Storage",
+        )
+        .pinyin("shanchu queren duihuakuang", "scqr")
+        .aliases(&["删除确认", "ConfirmFileDelete", "recycle bin confirm", "删除提示"])
+        .tags(&["storage", "explorer", "safety"])
+        .uri("ms-settings:storagesense")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\ConfirmFileDelete")
+        .note("Native：写入 Policies\\Explorer\\ConfirmFileDelete 并回读。对应回收站「显示删除确认对话框」。")
+        .source_hint("Policies\\Explorer\\ConfirmFileDelete")
+        .build(),
+
+ItemBuilder::new(
             "system.disk_management",
             "磁盘管理（预览 / 门禁）",
             "Disk management (preview gated)",
@@ -3493,7 +3729,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             Personalization, "开始", "Start",
         )
         .pinyin("kaishi caidan", "kscd")
-        .aliases(&["开始菜单", "start menu"])
+        .aliases(&["开始菜单", "start menu", "最近打开的项目", "最近使用的文件", "Jump Lists", "Start_TrackDocs"])
         .uri("ms-settings:personalization-start")
         .status(Native).risk(Low).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(true))
@@ -5989,6 +6225,17 @@ mod tests {
             "personalization.explorer_nav_show_libraries",
             "gaming.capture_audio",
             "accessibility.audio_description",
+            "personalization.explorer_full_path_title",
+            "personalization.explorer_show_comp_color",
+            "personalization.taskbar_desktop_peek",
+            "devices.mouse_scroll_inactive_windows",
+            "devices.numlock_on_startup",
+            "system.windows_welcome_experience",
+            "system.recycle_confirm_delete",
+            "system.power_hibernate_timeout",
+            "system.power_hibernate_timeout_battery",
+            "system.power_disk_timeout",
+            "system.power_disk_timeout_battery",
         ] {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Native, "{} should be Native", id);

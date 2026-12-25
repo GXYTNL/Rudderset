@@ -1,3 +1,25 @@
+## Unreleased — local upgrade (Explorer/Peek/mouse/NumLock/welcome/recycle + hibernate/disk + UI deep-link, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +11 Native** (total **304**): Native **216** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `personalization.explorer_full_path_title` — CabinetState FullPath, readback（文件夹选项）
+  - `personalization.explorer_show_comp_color` — ShowCompColor, readback
+  - `personalization.taskbar_desktop_peek` — DisablePreviewDesktop inverted, readback
+  - `devices.mouse_scroll_inactive_windows` — MouseWheelRouting 2/1, readback
+  - `devices.numlock_on_startup` — InitialKeyboardIndicators 2/0, readback（下次登录）
+  - `system.windows_welcome_experience` — SoftLandingEnabled, readback（通知）
+  - `system.recycle_confirm_delete` — ConfirmFileDelete, readback（回收站）
+  - `system.power_hibernate_timeout` / `_battery` — powercfg hibernate-timeout-ac/dc, readback
+  - `system.power_disk_timeout` / `_battery` — powercfg disk-timeout-ac/dc, readback
+- **UI (code-verified)**:
+  - Search + Ctrl+K palette deep-link to the exact setting (scroll + `.setting-card-focus`), not only its category.
+  - Merged split System subcategories 「电源」→「电源和电池」; 「屏幕」→「显示」; Lock screen EN case; 「打印机」→「打印机和扫描仪」.
+  - Search status filter adds UNSUPPORTED; Start_TrackDocs aliases improved for 「最近打开的项目」.
+- History: PreviousValue restore for all new Native items.
+- Skipped this round (honesty): night light strength/schedule (CloudStore); desktop background type; Start recently added apps; touchpad sensitivity/cursor speed/on-off; three/four-finger gestures; mouse pointer color/style.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe (22:05 Asia/Shanghai).
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (Explorer info tip/nav + precision touchpad gestures + capture audio + audio description, 2026-12-25 Asia/Shanghai)
 
 - **Catalog +10 Native** (total **293**): Native **205** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.

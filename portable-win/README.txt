@@ -17,9 +17,10 @@ Rudderset portable Windows builds (cross-compiled on Linux)
 
 Run Rudderset.exe on Windows 11 x64. WebView2 runtime is required (usually preinstalled on Win11).
 
-Rebuilt 2026-12-25 21:57 Asia/Shanghai (local upgrade; not pushed).
-Catalog 293: Native 205 / Managed 64 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
-Added this round: Explorer ShowInfoTip + NavPaneShowAllFolders + NavPaneShowLibraries; PrecisionTouchPad two-finger tap / tap-and-drag / two-finger scroll / pinch zoom / right-click zone; GameDVR AudioCaptureEnabled; SPI audio description.
+Rebuilt 2026-12-25 22:04 Asia/Shanghai (local upgrade; not pushed).
+Catalog 304: Native 216 / Managed 64 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
+Added this round: Explorer FullPath + ShowCompColor; taskbar desktop Peek; mouse scroll inactive windows; NumLock at startup; Windows welcome experience; recycle confirm delete; hibernate/disk timeouts AC+DC.
+UI: search/palette deep-link to setting; merged Power/Display/Printers/Lock screen subcategory labels.
 Skipped (honesty): night light strength/schedule; background type; Start recently added; touchpad sensitivity/cursor speed/on-off; three/four-finger gestures; pointer color.
 Focus assist / focus sessions / Xbox networking: still honest URI.
 Not run on real Windows. Never touches SystemSettings.exe / user PC.
