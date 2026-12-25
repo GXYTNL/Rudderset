@@ -87,6 +87,12 @@ pub fn plan_history_restore(
         "update.optional_updates" => HistoryRestore::Unavailable(
             "可选更新扫描/安装不能撤销。已安装的更新需用系统更新历史或卸载入口处理；Rudderset 不会假装可回滚更新包。".into(),
         ),
+        "accessibility.voice_uri" => HistoryRestore::Unavailable(
+            "语音访问启动为即时命令，历史不回放".into(),
+        ),
+        "accessibility.eye_control" => HistoryRestore::Unavailable(
+            "眼球控制启动为即时命令，历史不回放".into(),
+        ),
         "system.recovery_reset" => HistoryRestore::Unavailable(
             "打开系统重置向导不能从历史撤销；Rudderset 也不会在应用内执行重置。".into(),
         ),

@@ -2285,17 +2285,17 @@ fn build_catalog_items() -> Vec<SettingItem> {
         ItemBuilder::new(
             "accessibility.voice_uri",
             "语音访问 / 语音输入",
-            "Speech",
-            "语音辅助功能",
+            "Speech / Voice access",
+            "探测语音访问组件；确认后可启动 VoiceAccess（安装与首次设置仍走系统语音页）",
             Accessibility, "交互", "Interaction",
         )
         .pinyin("yuyin fangwen", "yy")
-        .aliases(&["语音访问", "语音输入"])
+        .aliases(&["语音访问", "语音输入", "Voice Access", "speech"])
         .uri("ms-settings:speech")
-        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
-        .control(SettingControl::ReadOnly, SettingValue::String("voice".into()))
-        .hint("Appx package presence hint; install/first-run via ms-settings:speech")
-        .note("ReadOnly：只读探测；安装与向导保留系统页")
+        .status(Managed).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::Action { action_label: "启动语音访问".to_string() }, SettingValue::String("refresh".into()))
+        .hint("VoiceAccess.exe / Appx VoiceAccess presence; start launches local binary when found")
+        .note("Managed：refresh 只读探测；start 仅在本机找到 VoiceAccess 时启动。不假装完成系统语音安装向导。")
         .build(),
 
         // --- Privacy & Security ---
@@ -2592,20 +2592,38 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "system.display_brightness_adaptive",
-            "根据内容更改亮度",
-            "Change brightness based on content",
-            "只读探测 OEM/驱动是否暴露内容自适应亮度（CABC）相关注册表；开关依赖硬件，不假装可全局写入",
+            "根据照明更改亮度",
+            "Change brightness when lighting changes",
+            "传感器自适应亮度：根据环境光自动调整屏幕亮度",
             System, "显示", "Display",
         )
-        .pinyin("zishiying liangdu", "zsyd")
-        .aliases(&["自适应亮度", "自动亮度", "adaptive brightness", "CABC", "根据内容更改亮度"])
+        .pinyin("zishiying liangdu zhaoming", "zsyd")
+        .aliases(&["自适应亮度", "自动亮度", "根据照明更改亮度", "adaptive brightness", "sensor brightness"])
         .tags(&["display", "battery"])
         .uri("ms-settings:display")
         .status(Native).risk(Low).perm(Admin).recoverable(true)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
         .hint(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AdaptiveBrightness\Enabled")
-        .note(r"Native：写入 HKLM AdaptiveBrightness\Enabled 并读回。内容自适应亮度（CABC）仍属 OEM，不在此伪造。")
-        .source_hint("显示驱动注册表探测")
+        .note(r"Native：传感器/环境光自适应亮度（AdaptiveBrightness\Enabled）。不是「根据内容更改亮度」(CABC)。")
+        .source_hint("HKLM AdaptiveBrightness")
+        .build(),
+
+        ItemBuilder::new(
+            "system.display_brightness_content",
+            "根据内容更改亮度",
+            "Change brightness based on content",
+            "内容自适应亮度（CABC）依赖 OEM/显示驱动；应用内只读探测，不把传感器自适应开关冒充此项",
+            System, "显示", "Display",
+        )
+        .pinyin("genju neirong genggai liangdu cabc", "gjnr")
+        .aliases(&["根据内容更改亮度", "内容自适应亮度", "CABC", "content adaptive brightness"])
+        .tags(&["display", "battery", "oem"])
+        .uri("ms-settings:display")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("cabc_probe".into()))
+        .hint(r"Display adapter FeatureTestControl probe; OEM content CABC (separate from sensor AdaptiveBrightness)")
+        .note("ReadOnly：内容 CABC 无通用可验证写入路径。传感器自适应亮度见 system.display_brightness_adaptive。")
+        .source_hint("显示驱动探测")
         .build(),
 
         ItemBuilder::new(
@@ -3054,17 +3072,17 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "accessibility.eye_control",
             "眼球控制",
             "Eye control",
-            "使用眼球追踪设备操作 Windows（需兼容硬件）",
+            "探测眼球控制组件；确认后可启动 EyeControl（硬件校准仍走系统页）",
             Accessibility, "眼球控制", "Eye control",
         )
         .pinyin("yanqiu kongzhi", "yqkz")
         .aliases(&["眼球控制", "眼动", "eye control", "gaze"])
         .tags(&["accessibility"])
         .uri("ms-settings:easeofaccess-eyecontrol")
-        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
-        .control(SettingControl::ReadOnly, SettingValue::String("eye".into()))
-        .hint("Appx EyeControl package hint; hardware setup via system page")
-        .note("ReadOnly：只读探测；硬件向导保留系统页")
+        .status(Managed).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::Action { action_label: "启动眼球控制".to_string() }, SettingValue::String("refresh".into()))
+        .hint("EyeControl.exe / Appx EyeControl presence; start launches local binary when found")
+        .note("Managed：refresh 只读探测；start 仅在本机找到 EyeControl 时启动。硬件向导不在应用内伪造。")
         .build(),
 
         // Privacy: more app permission master switches
@@ -3735,7 +3753,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "gaming.xbox_networking",
             "Xbox 网络",
             "Xbox networking",
-            "诚实 URI：NAT/多播等检测仍由系统 Xbox 网络页完成",
+            "诚实 URI：NAT/多播/服务器连通性检测仍由系统 Xbox 网络页完成；本地无对等可验证 API",
             Gaming, "Xbox 网络", "Xbox networking",
         )
         .pinyin("xbox wangluo", "xbox")
@@ -3745,7 +3763,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Uri).risk(Low).perm(User).recoverable(false)
         .control(SettingControl::UriLink, SettingValue::None)
         .hint(r"ShellExecuteW -> ms-settings:gaming-xboxnetworking")
-        .note("诚实 URI：不把本地探测冒充 Xbox 网络诊断结果")
+        .note("诚实 URI：本地仅能探测 Xbox/GamingServices 是否安装，不能替代系统 NAT 诊断，故保持跳转")
         .build(),
 
 
@@ -3900,8 +3918,52 @@ mod tests {
             assert!(!matches!(item.control, SettingControl::UriLink), "{} must not be UriLink", id);
         }
         let adaptive = catalog.get("system.display_brightness_adaptive").unwrap();
-        assert_eq!(adaptive.status, Native, "adaptive brightness should be Native");
+        assert_eq!(adaptive.status, Native, "sensor adaptive brightness should be Native");
         assert!(!matches!(adaptive.control, SettingControl::UriLink));
+        assert!(
+            adaptive.title_zh.contains("照明") || adaptive.title_en.to_lowercase().contains("lighting"),
+            "sensor item must be labeled as lighting/sensor adaptive, got zh={} en={}",
+            adaptive.title_zh,
+            adaptive.title_en
+        );
+        assert!(
+            !adaptive.title_zh.contains("内容") && !adaptive.title_en.to_lowercase().contains("content"),
+            "sensor AdaptiveBrightness item must not use content-CABC title"
+        );
+        assert!(
+            adaptive.registry_or_api_hint.contains("AdaptiveBrightness"),
+            "sensor item must point at AdaptiveBrightness"
+        );
+        let content_cabc = catalog.get("system.display_brightness_content").unwrap();
+        assert_eq!(
+            content_cabc.status, ReadOnly,
+            "content CABC must stay ReadOnly; writing AdaptiveBrightness must not make it Native"
+        );
+        assert!(
+            content_cabc.title_zh.contains("内容")
+                || content_cabc.title_en.to_lowercase().contains("content"),
+            "content CABC item must keep content title"
+        );
+        assert!(
+            matches!(content_cabc.control, SettingControl::ReadOnly),
+            "content CABC must be ReadOnly control, not a Native toggle"
+        );
+        assert!(
+            !matches!(content_cabc.control, SettingControl::Toggle),
+            "content CABC must not be a Toggle merely because sensor adaptive brightness exists"
+        );
+        assert!(
+            content_cabc
+                .notes_zh
+                .as_deref()
+                .unwrap_or("")
+                .contains("CABC")
+                || content_cabc
+                    .registry_or_api_hint
+                    .to_lowercase()
+                    .contains("featuretestcontrol"),
+            "content item must document CABC/OEM probe, not claim sensor Native write"
+        );
         for id in [
             "network.ethernet_uri",
             "network.dialup_uri",
@@ -3921,11 +3983,14 @@ mod tests {
             assert!(!matches!(item.control, SettingControl::UriLink), "{} must not be UriLink", id);
         }
         
+        for id in ["accessibility.voice_uri", "accessibility.eye_control"] {
+            let item = catalog.get(id).expect(id);
+            assert_eq!(item.status, Managed, "{} should be Managed launch/probe", id);
+            assert!(!matches!(item.control, SettingControl::UriLink), "{} must not be UriLink", id);
+        }
         let readonly_now = [
             "accounts.signin_options_uri",
             "accounts.windows_backup_uri",
-            "accessibility.voice_uri",
-            "accessibility.eye_control",
             "system.phone_link",
             "network.data_usage",
             "accounts.family_uri",
@@ -3935,6 +4000,7 @@ mod tests {
             "privacy.device_encryption_uri",
             "system.computer_name",
             "accounts.passkeys",
+            "system.display_brightness_content",
         ];
         for id in readonly_now {
             let item = catalog.get(id).expect(id);

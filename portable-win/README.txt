@@ -1,12 +1,13 @@
-Rudderset portable Windows backend (cross-built)
+Rudderset portable Windows builds (cross-compiled on Linux)
 
-File: rudderset-server.exe
-Target: x86_64-pc-windows-gnu
-Built on Linux with mingw; this is the HTTP/API backend (new-settings-server),
-NOT the full Tauri GUI installer.
+- Rudderset.exe
+  Tauri 2 desktop GUI (webview). This is the real settings app UI.
+  Target: x86_64-pc-windows-gnu
+  Built with rustc 1.101 / tauri 2.13.1
 
-Usage on Windows (for development smoke checks):
-  rudderset-server.exe
+- rudderset-server.exe
+  Console HTTP backend only. Not the GUI.
 
-This is not a substitute for the Tauri desktop package. Old installers under
-/workspace/installers remain the pre-upgrade 0.1.0 build and are not this upgrade.
+Installer (NSIS/MSI): not produced here — makensis is not installed on this build host.
+
+Run Rudderset.exe on Windows 11 x64. WebView2 runtime is required (usually preinstalled on Win11).

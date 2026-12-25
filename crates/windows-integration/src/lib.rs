@@ -87,6 +87,8 @@ pub fn is_command_setting(setting_id: &str) -> bool {
             | "network.dialup_uri"
             | "devices.connected_devices"
             | "time.language_features"
+            | "accessibility.voice_uri"
+            | "accessibility.eye_control"
     )
 }
 

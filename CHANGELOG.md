@@ -1,9 +1,14 @@
 # Changelog
 
 ## Unreleased
+- Brightness honesty: `system.display_brightness_adaptive` is sensor/lighting adaptive (Native, AdaptiveBrightness\Enabled). New `system.display_brightness_content` is ReadOnly CABC/OEM probe; tests prevent labeling content-CABC as Native just because sensor adaptive was written.
+- Voice access + eye control became Managed (refresh/start local binaries when present).
+- Xbox networking stays honest URI (no local verifiable NAT API).
+- Desktop GUI artifact: `portable-win/Rudderset.exe` (Tauri 2 / rustc 1.101, windows-gnu). `rudderset-server.exe` is console-only. No NSIS (makensis missing).
+
 
 - Pause updates: indefinite applies recoverable local AU NoAutoUpdate overlay; history/snapshot restore uses exact mode|until= end timestamps (suggestion #71)
-- Catalog honesty: family / email / content brightness become READ_ONLY probes; optional updates scan + reset wizard open become MANAGED; only focus assist + focus sessions remain URI
+- Catalog honesty: family / email become READ_ONLY probes; content CABC is separate ReadOnly item; sensor adaptive brightness is Native; optional updates scan + reset wizard open are MANAGED; URI remainders: focus assist, focus sessions, Xbox networking
 - Bluetooth remove + pair:open; Wi-Fi import_profile for enterprise WLANProfile XML
 - Snapshot restore can derive bluetooth power commands from summary diffs
 - Frontend select matches pause mode prefix; action commands for optional updates / reset open

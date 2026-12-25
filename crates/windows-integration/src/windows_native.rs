@@ -966,7 +966,7 @@ impl SystemProvider for WindowsNativeProvider {
             ) == 0),
             "update.history_uri" => SettingValue::String(crate::windows_managed_ops::update_history_summary()),
             "system.storage_spaces" => SettingValue::String("list".into()),
-            // focus_assist / focus_session_duration / display_brightness_adaptive: honest URI in catalog
+            // focus_assist / focus_session_duration / xbox_networking: honest URI in catalog
             "system.multiple_displays" => SettingValue::String(
                 Self::read_hkcu_string(r"Software\Rudderset\Display", "ProjectionMode", "extend"),
             ),
@@ -1145,6 +1145,9 @@ impl SystemProvider for WindowsNativeProvider {
                 let s = crate::windows_managed_ops::adaptive_brightness_summary();
                 let on = s.contains("Enabled=1");
                 SettingValue::Bool(on)
+            }
+            "system.display_brightness_content" => {
+                SettingValue::String(crate::windows_managed_ops::cabc_brightness_summary())
             }
             "system.recovery_reset" => SettingValue::String("idle".into()),
             "update.windows_insider" => {
@@ -2144,6 +2147,12 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("system.display_brightness_adaptive", SettingValue::Bool(on)) => {
                 let _ = crate::windows_managed_ops::adaptive_brightness_apply(*on)?;
+            }
+            ("accessibility.voice_uri", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::voice_access_apply(cmd)?;
+            }
+            ("accessibility.eye_control", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::eye_control_apply(cmd)?;
             }
             ("time.additional_clocks", SettingValue::String(spec)) => {
                 let _ = crate::windows_managed_ops::additional_clocks_apply(spec)?;

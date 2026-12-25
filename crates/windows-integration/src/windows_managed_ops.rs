@@ -602,6 +602,136 @@ pub fn eye_control_summary() -> String {
     format!("eye_control: package_hint={hit}; hardware setup remains system eye-control page")
 }
 
+pub fn voice_access_apply(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim().to_ascii_lowercase();
+    if c.is_empty() || c == "refresh" || c == "list" || c == "idle" {
+        return Ok(voice_access_summary());
+    }
+    if c == "start" || c == "launch" || c == "open" {
+        return launch_accessibility_tool(
+            "voice_access",
+            &[
+                r"C:\Windows\System32\VoiceAccess.exe",
+                r"C:\Windows\VoiceAccess.exe",
+            ],
+            &["voiceaccess"],
+        );
+    }
+    Err(DomainError::ValidationFailed(format!(
+        "未知语音访问命令 '{cmd}'（支持 refresh / start）"
+    )))
+}
+
+pub fn eye_control_apply(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim().to_ascii_lowercase();
+    if c.is_empty() || c == "refresh" || c == "list" || c == "idle" {
+        return Ok(eye_control_summary());
+    }
+    if c == "start" || c == "launch" || c == "open" {
+        return launch_accessibility_tool(
+            "eye_control",
+            &[
+                r"C:\Windows\System32\EyeControl.exe",
+                r"C:\Windows\System32\EyeGaze.exe",
+            ],
+            &["eyecontrol"],
+        );
+    }
+    Err(DomainError::ValidationFailed(format!(
+        "未知眼球控制命令 '{cmd}'（支持 refresh / start）"
+    )))
+}
+
+fn launch_accessibility_tool(
+    label: &str,
+    candidates: &[&str],
+    appx_needles: &[&str],
+) -> Result<String, DomainError> {
+    for path in candidates {
+        if std::path::Path::new(path).is_file() {
+            std::process::Command::new(path)
+                .spawn()
+                .map_err(|e| DomainError::ProviderError(format!("启动 {label} 失败: {e}")))?;
+            return Ok(format!("started {label} via {path}"));
+        }
+    }
+    // Search Appx install folders for a matching exe name.
+    let roots = [
+        r"C:\Program Files\WindowsApps",
+        r"C:\Windows\SystemApps",
+    ];
+    for root in roots {
+        let root_path = std::path::Path::new(root);
+        if !root_path.is_dir() {
+            continue;
+        }
+        if let Ok(entries) = std::fs::read_dir(root_path) {
+            for entry in entries.flatten().take(400) {
+                let name = entry.file_name().to_string_lossy().to_lowercase();
+                if !appx_needles.iter().any(|n| name.contains(n)) {
+                    continue;
+                }
+                if let Ok(files) = std::fs::read_dir(entry.path()) {
+                    for f in files.flatten().take(80) {
+                        let fname = f.file_name().to_string_lossy().to_lowercase();
+                        if fname.ends_with(".exe")
+                            && appx_needles.iter().any(|n| fname.contains(n))
+                        {
+                            let p = f.path();
+                            std::process::Command::new(&p).spawn().map_err(|e| {
+                                DomainError::ProviderError(format!(
+                                    "启动 {label} 失败: {e}"
+                                ))
+                            })?;
+                            return Ok(format!("started {label} via {}", p.display()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Err(DomainError::ProviderError(format!(
+        "{label} 可执行文件未找到；请先在系统辅助功能页安装/启用对应功能。summary={}",
+        if label == "voice_access" {
+            voice_access_summary()
+        } else {
+            eye_control_summary()
+        }
+    )))
+}
+
+#[cfg(test)]
+mod brightness_honesty_tests {
+    #[test]
+    fn cabc_summary_mentions_oem_not_native_write() {
+        let s = super::cabc_brightness_summary();
+        assert!(
+            s.contains("cabc") || s.contains("OEM") || s.contains("oem") || s.contains("content"),
+            "cabc summary should identify content/OEM probe: {s}"
+        );
+        assert!(
+            s.contains("content_cabc") || s.contains("oem_specific") || s.contains("feature_test"),
+            "cabc summary must not pretend to be a verified Native write API: {s}"
+        );
+    }
+
+    #[test]
+    fn adaptive_summary_labels_sensor_not_content() {
+        let s = super::adaptive_brightness_summary();
+        assert!(
+            s.contains("adaptive_brightness") || s.contains("Enabled") || s.contains("key_missing"),
+            "adaptive summary should talk about AdaptiveBrightness: {s}"
+        );
+        assert!(
+            s.contains("sensor_adaptive_not_content_cabc")
+                || s.contains("cabc=oem_specific")
+                || s.contains("note=sensor"),
+            "adaptive summary must distinguish sensor vs content CABC: {s}"
+        );
+    }
+}
+
+
 
 #[link(name = "dnsapi")]
 extern "system" {
