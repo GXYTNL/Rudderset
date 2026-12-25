@@ -1353,6 +1353,56 @@ impl SystemProvider for WindowsNativeProvider {
                 "RestartNotificationsAllowed2",
                 1,
             ) != 0),
+
+            "system.storage_sense_schedule" => {
+                let v = Self::read_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy",
+                    "204",
+                    0,
+                );
+                let mode = match v {
+                    1 => "daily",
+                    7 => "weekly",
+                    30 => "monthly",
+                    _ => "during_low_disk",
+                };
+                SettingValue::String(mode.into())
+            }
+            "system.storage_sense_temp_files" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy",
+                "04",
+                1,
+            ) != 0),
+            "system.storage_sense_recycle_bin" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy",
+                "08",
+                0,
+            ) != 0),
+            "system.storage_sense_downloads" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy",
+                "32",
+                0,
+            ) != 0),
+            "devices.mouse_primary_button" => {
+                let v = Self::read_hkcu_string(r"Control Panel\Mouse", "SwapMouseButtons", "0");
+                SettingValue::String(if v == "1" { "right" } else { "left" }.into())
+            }
+            "devices.keyboard_repeat_delay" => {
+                let v = Self::read_hkcu_string(r"Control Panel\Keyboard", "KeyboardDelay", "1");
+                let n: u32 = v.parse().unwrap_or(1).min(3);
+                SettingValue::String(n.to_string())
+            }
+            "personalization.explorer_compact_mode" => SettingValue::Bool(Self::read_hkcu_dword(
+                EXPLORER_ADV,
+                "UseCompactMode",
+                0,
+            ) != 0),
+            "personalization.start_show_most_used" => SettingValue::Bool(Self::read_hkcu_dword(
+                EXPLORER_ADV,
+                "Start_TrackProgs",
+                1,
+            ) != 0),
+
             "personalization.color_prevalence_start" => {
                 let v = Self::read_hkcu_dword(
                     r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
@@ -1956,6 +2006,71 @@ impl SystemProvider for WindowsNativeProvider {
                     if *on { 1 } else { 0 },
                 )?;
             }
+
+            ("system.storage_sense_schedule", SettingValue::String(mode)) => {
+                let v = match mode.as_str() {
+                    "daily" | "every_day" | "1" => 1u32,
+                    "weekly" | "every_week" | "7" => 7u32,
+                    "monthly" | "every_month" | "30" => 30u32,
+                    _ => 0u32,
+                };
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy",
+                    "204",
+                    v,
+                )?;
+            }
+            ("system.storage_sense_temp_files", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy",
+                    "04",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("system.storage_sense_recycle_bin", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy",
+                    "08",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("system.storage_sense_downloads", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy",
+                    "32",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("devices.mouse_primary_button", SettingValue::String(mode)) => {
+                let swap = matches!(mode.as_str(), "right" | "left_handed" | "1" | "swap");
+                Self::write_hkcu_string(
+                    r"Control Panel\Mouse",
+                    "SwapMouseButtons",
+                    if swap { "1" } else { "0" },
+                )?;
+                unsafe {
+                    SystemParametersInfoW(0x0021, if swap { 1 } else { 0 }, std::ptr::null_mut(), 0x01 | 0x02);
+                }
+            }
+            ("devices.keyboard_repeat_delay", SettingValue::String(mode)) => {
+                let n: u32 = match mode.as_str() {
+                    "0" | "short" => 0,
+                    "2" | "long" => 2,
+                    "3" | "longer" => 3,
+                    _ => 1,
+                };
+                Self::write_hkcu_string(r"Control Panel\Keyboard", "KeyboardDelay", &n.to_string())?;
+                unsafe {
+                    SystemParametersInfoW(0x0017, n, std::ptr::null_mut(), 0x01 | 0x02);
+                }
+            }
+            ("personalization.explorer_compact_mode", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(EXPLORER_ADV, "UseCompactMode", if *on { 1 } else { 0 })?;
+            }
+            ("personalization.start_show_most_used", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(EXPLORER_ADV, "Start_TrackProgs", if *on { 1 } else { 0 })?;
+            }
+
             ("personalization.color_prevalence_start", SettingValue::String(mode)) => {
                 let v = match mode.as_str() {
                     "start_taskbar" | "start_and_taskbar" | "on" => 1u32,

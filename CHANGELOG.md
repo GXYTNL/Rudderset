@@ -1,3 +1,20 @@
+## Unreleased — local upgrade (Storage Sense schedule/cleanup + mouse/keyboard/Start/Explorer natives, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +8 Native** (total **232**): Native **144** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `system.storage_sense_schedule` — Storage Sense run frequency (`StoragePolicy\204`: during low disk / daily / weekly / monthly)
+  - `system.storage_sense_temp_files` — delete unused temp files (`04`)
+  - `system.storage_sense_recycle_bin` — empty old Recycle Bin files (`08`)
+  - `system.storage_sense_downloads` — clean old Downloads files (`32`)
+  - `devices.mouse_primary_button` — SwapMouseButtons + SPI_SETMOUSEBUTTONSWAP
+  - `devices.keyboard_repeat_delay` — KeyboardDelay + SPI_SETKEYBOARDDELAY
+  - `personalization.start_show_most_used` — Start_TrackProgs
+  - `personalization.explorer_compact_mode` — UseCompactMode
+- History: PreviousValue restore covered for the new Native toggles/selects.
+- Honesty: Storage Sense items write policy only (no in-app immediate deletes). Existing transparency/taskbar/clipboard/nearby/camera/mic items were not duplicated.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: `portable-win/Rudderset.exe`, WebView2Loader.dll, rudderset-server.exe, NSIS `Rudderset-Setup-0.1.0.exe`.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (Win11 colors/multitasking/ARSO + changelog fix, 2026-12-25 Asia/Shanghai)
 
 - **CHANGELOG fix**: restored newline after `## Unreleased` before Brightness honesty (was glued as `## Unreleased- Brightness…` at `43ae6d9`).

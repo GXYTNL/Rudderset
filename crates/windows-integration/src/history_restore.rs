@@ -1234,6 +1234,47 @@ mod tests {
         assert_eq!(plan, HistoryRestore::PreviousValue);
     }
 
+
+    #[test]
+    fn storage_sense_and_input_natives_keep_previous_value() {
+        let plan = plan_history_restore(
+            "system.storage_sense_schedule",
+            &SettingValue::String("weekly".into()),
+            &SettingValue::String("daily".into()),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "system.storage_sense_temp_files",
+            &SettingValue::Bool(true),
+            &SettingValue::Bool(false),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "devices.mouse_primary_button",
+            &SettingValue::String("left".into()),
+            &SettingValue::String("right".into()),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "devices.keyboard_repeat_delay",
+            &SettingValue::String("1".into()),
+            &SettingValue::String("0".into()),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "personalization.explorer_compact_mode",
+            &SettingValue::Bool(false),
+            &SettingValue::Bool(true),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "personalization.start_show_most_used",
+            &SettingValue::Bool(true),
+            &SettingValue::Bool(false),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+    }
+
     #[test]
     fn tray_promote_restores_overflow() {
         let plan = plan_history_restore(

@@ -512,6 +512,24 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .build(),
 
         ItemBuilder::new(
+            "personalization.explorer_compact_mode",
+            "文件资源管理器紧凑视图",
+            "File Explorer compact view",
+            "减小文件资源管理器项目间距（紧凑模式）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("wenjian ziyuan guanliqi jincou shitu", "jcs")
+        .aliases(&["紧凑模式", "项目间距", "UseCompactMode", "compact view"])
+        .tags(&["explorer"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\UseCompactMode")
+        .note("Native：写入 UseCompactMode 并回读；已打开的资源管理器窗口可能需重新打开才完全生效。")
+        .source_hint("UseCompactMode")
+        .build(),
+
+
+        ItemBuilder::new(
             "personalization.window_animations",
             "窗口动画效果",
             "Window Animation Effects",
@@ -592,6 +610,86 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .control(SettingControl::Toggle, SettingValue::Bool(true))
         .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy\01")
         .build(),
+
+        ItemBuilder::new(
+            "system.storage_sense_schedule",
+            "存储感知运行频率",
+            "Storage Sense run frequency",
+            "设置存储感知每天、每周、每月运行，或仅在磁盘空间不足时运行",
+            System, "存储", "Storage",
+        )
+        .pinyin("cunchu ganzhi yunxing pinlu", "ccgzpl")
+        .aliases(&["存储感知频率", "自动清理频率", "Storage Sense schedule", "StoragePolicy 204"])
+        .tags(&["storage", "clean"])
+        .uri("ms-settings:storagesense")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("during_low_disk", "磁盘空间不足时", "During low free disk space"),
+                opt("daily", "每天", "Every day"),
+                opt("weekly", "每周", "Every week"),
+                opt("monthly", "每月", "Every month"),
+            ],
+        }, SettingValue::String("during_low_disk".into()))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy\204 (0/1/7/30)")
+        .note("Native：写入 StoragePolicy\\204 并回读。总开关见 system.storage_sense。")
+        .source_hint("StoragePolicy\\204")
+        .build(),
+
+        ItemBuilder::new(
+            "system.storage_sense_temp_files",
+            "存储感知删除临时文件",
+            "Storage Sense delete temporary files",
+            "允许存储感知删除应用不再使用的临时文件",
+            System, "存储", "Storage",
+        )
+        .pinyin("cunchu ganzhi shanchu linshi wenjian", "ccgzls")
+        .aliases(&["清理临时文件", "删临时文件", "Storage Sense temp", "StoragePolicy 04"])
+        .tags(&["storage", "clean"])
+        .uri("ms-settings:storagesense")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy\04")
+        .note("Native：写入 StoragePolicy\\04 并回读。不会在应用内立即删除文件。")
+        .source_hint("StoragePolicy\\04")
+        .build(),
+
+        ItemBuilder::new(
+            "system.storage_sense_recycle_bin",
+            "存储感知清空回收站旧文件",
+            "Storage Sense empty Recycle Bin",
+            "允许存储感知删除回收站中超过保留期限的文件",
+            System, "存储", "Storage",
+        )
+        .pinyin("cunchu ganzhi huishouzhan", "ccgzhsz")
+        .aliases(&["回收站清理", "清空回收站", "Storage Sense recycle", "StoragePolicy 08"])
+        .tags(&["storage", "clean"])
+        .uri("ms-settings:storagesense")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy\08")
+        .note("Native：写入 StoragePolicy\\08 并回读。保留天数仍由系统存储感知页其他策略决定。")
+        .source_hint("StoragePolicy\\08")
+        .build(),
+
+        ItemBuilder::new(
+            "system.storage_sense_downloads",
+            "存储感知清理下载文件夹旧文件",
+            "Storage Sense clean Downloads",
+            "允许存储感知删除下载文件夹中超过保留期限的文件",
+            System, "存储", "Storage",
+        )
+        .pinyin("cunchu ganzhi xiazai wenjianjia", "ccgzxz")
+        .aliases(&["下载文件夹清理", "清理下载", "Storage Sense downloads", "StoragePolicy 32"])
+        .tags(&["storage", "clean"])
+        .uri("ms-settings:storagesense")
+        .status(Native).risk(Medium).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy\32")
+        .note("Native：写入 StoragePolicy\\32 并回读。不会在应用内立即删除下载文件。")
+        .source_hint("StoragePolicy\\32")
+        .build(),
+
 
         ItemBuilder::new(
             "system.notifications_toast",
@@ -811,6 +909,55 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .control(SettingControl::Toggle, SettingValue::Bool(false))
         .hint(r"HKCU\Control Panel\Mouse\MouseSpeed / MouseThreshold1 / MouseThreshold2")
         .build(),
+
+        ItemBuilder::new(
+            "devices.mouse_primary_button",
+            "鼠标主要按钮",
+            "Mouse primary button",
+            "选择鼠标左键或右键作为主要按钮（惯用左手时通常选右键）",
+            BluetoothAndDevices, "鼠标", "Mouse",
+        )
+        .pinyin("shubiao zhuyao anniu", "sbzy")
+        .aliases(&["左手鼠标", "交换鼠标按钮", "SwapMouseButtons", "primary button", "right handed"])
+        .tags(&["input", "mouse"])
+        .uri("ms-settings:mousetouchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("left", "左键（惯用右手）", "Left (right-handed)"),
+                opt("right", "右键（惯用左手）", "Right (left-handed)"),
+            ],
+        }, SettingValue::String("left".into()))
+        .hint(r"HKCU\Control Panel\Mouse\SwapMouseButtons + SystemParametersInfoW(SPI_SETMOUSEBUTTONSWAP)")
+        .note("Native：写入 SwapMouseButtons 并用 SPI 立即生效，再回读注册表。")
+        .source_hint("SwapMouseButtons")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.keyboard_repeat_delay",
+            "键盘重复延迟",
+            "Keyboard repeat delay",
+            "按住按键后开始重复输入前的等待时间",
+            BluetoothAndDevices, "键盘", "Keyboard",
+        )
+        .pinyin("jianpan chongfu yanchi", "jpcf")
+        .aliases(&["按键重复延迟", "KeyboardDelay", "character repeat delay"])
+        .tags(&["input", "keyboard"])
+        .uri("ms-settings:typing")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("0", "短", "Short"),
+                opt("1", "中等", "Medium"),
+                opt("2", "长", "Long"),
+                opt("3", "更长", "Longer"),
+            ],
+        }, SettingValue::String("1".into()))
+        .hint(r"HKCU\Control Panel\Keyboard\KeyboardDelay + SystemParametersInfoW(SPI_SETKEYBOARDDELAY)")
+        .note("Native：写入 KeyboardDelay(0-3) 并用 SPI 立即生效，再回读。")
+        .source_hint("KeyboardDelay")
+        .build(),
+
 
         ItemBuilder::new(
             "devices.bluetooth_uri",
@@ -2280,6 +2427,25 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .source_hint("用户设置")
         .note("设置内不推销：默认偏向关闭推荐")
         .build(),
+
+        ItemBuilder::new(
+            "personalization.start_show_most_used",
+            "开始菜单显示最常用的应用",
+            "Show most used apps in Start",
+            "在开始菜单中显示最常用应用列表",
+            Personalization, "开始", "Start",
+        )
+        .pinyin("kaishi caidan zui changyong yingyong", "kscd")
+        .aliases(&["最常用应用", "常用应用", "Start_TrackProgs", "most used apps"])
+        .tags(&["start", "privacy"])
+        .uri("ms-settings:personalization-start")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\Start_TrackProgs")
+        .note("Native：写入 Start_TrackProgs 并回读。最近打开的项目见 personalization.start_uri。")
+        .source_hint("Start_TrackProgs")
+        .build(),
+
 
         ItemBuilder::new(
             "personalization.dynamic_lighting_uri",
@@ -4559,6 +4725,14 @@ mod tests {
             "system.snap_layouts_flyout",
             "system.rotation_lock",
             "accounts.signin_info_restart",
+            "system.storage_sense_schedule",
+            "system.storage_sense_temp_files",
+            "system.storage_sense_recycle_bin",
+            "system.storage_sense_downloads",
+            "devices.mouse_primary_button",
+            "devices.keyboard_repeat_delay",
+            "personalization.explorer_compact_mode",
+            "personalization.start_show_most_used",
             "update.restart_notifications",
             "update.advanced_options_uri",
         ] {
