@@ -4108,6 +4108,60 @@ ItemBuilder::new(
         .build(),
 
         ItemBuilder::new(
+            "accessibility.narrator_speech_speed",
+            "讲述人语速",
+            "Narrator voice speed",
+            "调整讲述人朗读速度（0–20，默认 10）",
+            Accessibility, "讲述人", "Narrator",
+        )
+        .pinyin("jiangshuren yusu", "jsrys")
+        .aliases(&["讲述人速度", "SpeechSpeed", "narrator speed"])
+        .tags(&["accessibility", "narrator"])
+        .uri("ms-settings:easeofaccess-narrator")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Range { min: 0, max: 20, step: 1, unit: "".into() }, SettingValue::Int(10))
+        .hint(r"HKCU\Software\Microsoft\Narrator\SpeechSpeed")
+        .note("Native：写入 SpeechSpeed 并回读。正在运行的讲述人可能需重启后完全应用。")
+        .source_hint("Narrator SpeechSpeed")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.narrator_speech_pitch",
+            "讲述人音调",
+            "Narrator voice pitch",
+            "调整讲述人音调（0–20，默认 10）",
+            Accessibility, "讲述人", "Narrator",
+        )
+        .pinyin("jiangshuren yindiao", "jsryd")
+        .aliases(&["讲述人音高", "SpeechPitch", "narrator pitch"])
+        .tags(&["accessibility", "narrator"])
+        .uri("ms-settings:easeofaccess-narrator")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Range { min: 0, max: 20, step: 1, unit: "".into() }, SettingValue::Int(10))
+        .hint(r"HKCU\Software\Microsoft\Narrator\SpeechPitch")
+        .note("Native：写入 SpeechPitch 并回读。")
+        .source_hint("Narrator SpeechPitch")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.narrator_speech_volume",
+            "讲述人音量",
+            "Narrator voice volume",
+            "调整讲述人音量（0–100，默认 100）",
+            Accessibility, "讲述人", "Narrator",
+        )
+        .pinyin("jiangshuren yinliang", "jsryl")
+        .aliases(&["讲述人音量", "SpeechVolume", "narrator volume"])
+        .tags(&["accessibility", "narrator"])
+        .uri("ms-settings:easeofaccess-narrator")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Range { min: 0, max: 100, step: 5, unit: "%".into() }, SettingValue::Int(100))
+        .hint(r"HKCU\Software\Microsoft\Narrator\NoRoam\SpeechVolume")
+        .note("Native：写入 NoRoam\\SpeechVolume 并回读。")
+        .source_hint("Narrator NoRoam SpeechVolume")
+        .build(),
+
+        ItemBuilder::new(
             "accessibility.magnifier_uri",
             "放大镜",
             "Magnifier",
@@ -4124,6 +4178,96 @@ ItemBuilder::new(
         .build(),
 
         ItemBuilder::new(
+            "accessibility.magnifier_zoom",
+            "放大镜缩放级别",
+            "Magnifier zoom level",
+            "设置放大镜默认缩放百分比（100–1600）",
+            Accessibility, "视觉", "Vision",
+        )
+        .pinyin("fangdajing suofang", "fdjsf")
+        .aliases(&["放大镜缩放", "Magnification", "magnifier zoom"])
+        .tags(&["accessibility", "vision", "magnifier"])
+        .uri("ms-settings:easeofaccess-magnifier")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Range { min: 100, max: 1600, step: 50, unit: "%".into() }, SettingValue::Int(200))
+        .hint(r"HKCU\Software\Microsoft\ScreenMagnifier\Magnification")
+        .note("Native：写入 Magnification 并回读。每监视器缩放（PerMonitorZoom）本轮不做。")
+        .source_hint("ScreenMagnifier Magnification")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.magnifier_follow_mouse",
+            "放大镜跟随鼠标指针",
+            "Magnifier follows mouse pointer",
+            "全屏/停靠视图下放大镜是否跟随鼠标",
+            Accessibility, "视觉", "Vision",
+        )
+        .pinyin("fangdajing gensui shubiao", "fdjgs")
+        .aliases(&["跟随鼠标", "FollowMouse", "magnifier follow mouse"])
+        .tags(&["accessibility", "magnifier"])
+        .uri("ms-settings:easeofaccess-magnifier")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\ScreenMagnifier\FollowMouse")
+        .note("Native：写入 FollowMouse 并回读。")
+        .source_hint("ScreenMagnifier FollowMouse")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.magnifier_follow_focus",
+            "放大镜跟随键盘焦点",
+            "Magnifier follows keyboard focus",
+            "放大镜是否跟随键盘焦点",
+            Accessibility, "视觉", "Vision",
+        )
+        .pinyin("fangdajing gensui jianpan", "fdjgjp")
+        .aliases(&["跟随焦点", "FollowFocus", "magnifier follow focus"])
+        .tags(&["accessibility", "magnifier"])
+        .uri("ms-settings:easeofaccess-magnifier")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\ScreenMagnifier\FollowFocus")
+        .note("Native：写入 FollowFocus 并回读。")
+        .source_hint("ScreenMagnifier FollowFocus")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.magnifier_follow_caret",
+            "放大镜跟随文本插入点",
+            "Magnifier follows text cursor",
+            "放大镜是否跟随文本插入点（Caret）",
+            Accessibility, "视觉", "Vision",
+        )
+        .pinyin("fangdajing gensui charu", "fdjgcr")
+        .aliases(&["跟随插入点", "FollowCaret", "magnifier follow caret"])
+        .tags(&["accessibility", "magnifier"])
+        .uri("ms-settings:easeofaccess-magnifier")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\ScreenMagnifier\FollowCaret")
+        .note("Native：写入 FollowCaret 并回读。")
+        .source_hint("ScreenMagnifier FollowCaret")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.magnifier_follow_narrator",
+            "放大镜跟随讲述人光标",
+            "Magnifier follows Narrator cursor",
+            "放大镜是否跟随讲述人光标",
+            Accessibility, "视觉", "Vision",
+        )
+        .pinyin("fangdajing gensui jiangshuren", "fdjgjsr")
+        .aliases(&["跟随讲述人", "FollowNarrator", "magnifier follow narrator"])
+        .tags(&["accessibility", "magnifier", "narrator"])
+        .uri("ms-settings:easeofaccess-magnifier")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\ScreenMagnifier\FollowNarrator")
+        .note("Native：写入 FollowNarrator 并回读。")
+        .source_hint("ScreenMagnifier FollowNarrator")
+        .build(),
+
+        ItemBuilder::new(
             "accessibility.color_filters",
             "颜色滤镜",
             "Color filters",
@@ -4136,6 +4280,51 @@ ItemBuilder::new(
         .status(Native).risk(Low).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
         .hint(r"HKCU\Software\Microsoft\ColorFiltering\Active")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.color_filter_type",
+            "颜色滤镜类型",
+            "Color filter type",
+            "选择灰度、反色或色盲模拟滤镜类型（FilterType）",
+            Accessibility, "视觉", "Vision",
+        )
+        .pinyin("yanse lvjing leixing", "ysljlx")
+        .aliases(&["滤镜类型", "FilterType", "色盲类型", "deuteranopia", "protanopia", "tritanopia"])
+        .tags(&["accessibility", "vision"])
+        .uri("ms-settings:easeofaccess-colorfilter")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("greyscale", "灰度", "Greyscale"),
+                opt("invert", "反色", "Invert"),
+                opt("greyscale_inverted", "灰度反色", "Greyscale inverted"),
+                opt("deuteranopia", "红色盲（Deuteranopia）", "Deuteranopia"),
+                opt("protanopia", "绿色盲（Protanopia）", "Protanopia"),
+                opt("tritanopia", "蓝色盲（Tritanopia）", "Tritanopia"),
+            ],
+        }, SettingValue::String("greyscale".into()))
+        .hint(r"HKCU\Software\Microsoft\ColorFiltering\FilterType")
+        .note("Native：写入 FilterType 并回读。是否立即作用于屏幕取决于滤镜是否已开启。")
+        .source_hint("ColorFiltering FilterType")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.color_filter_hotkey",
+            "颜色滤镜快捷键",
+            "Color filters shortcut",
+            "允许使用 Win+Ctrl+C 开关颜色滤镜",
+            Accessibility, "视觉", "Vision",
+        )
+        .pinyin("yanse lvjing kuaijiejian", "ysljkjj")
+        .aliases(&["颜色滤镜热键", "HotkeyEnabled", "Win+Ctrl+C"])
+        .tags(&["accessibility", "vision", "keyboard"])
+        .uri("ms-settings:easeofaccess-colorfilter")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\ColorFiltering\HotkeyEnabled")
+        .note("Native：写入 HotkeyEnabled 并回读。")
+        .source_hint("ColorFiltering HotkeyEnabled")
         .build(),
 
         ItemBuilder::new(
@@ -4906,6 +5095,31 @@ ItemBuilder::new(
         .build(),
 
         ItemBuilder::new(
+            "accessibility.live_captions_audio",
+            "实时字幕音频源",
+            "Live captions audio source",
+            "选择实时字幕捕获系统音频、麦克风、两者或关闭",
+            Accessibility, "字幕", "Captions",
+        )
+        .pinyin("shishi zimu yinpin yuan", "sszm")
+        .aliases(&["实时字幕音频", "AudioCaptureMode", "live captions audio", "包含系统音频"])
+        .tags(&["accessibility", "captions"])
+        .uri("ms-settings:easeofaccess-livecaptions")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("none", "无", "None"),
+                opt("system", "仅系统音频", "System audio only"),
+                opt("microphone", "仅麦克风", "Microphone only"),
+                opt("both", "系统音频和麦克风", "System and microphone"),
+            ],
+        }, SettingValue::String("system".into()))
+        .hint(r"HKCU\Software\Microsoft\LiveCaptions\UI\AudioCaptureMode")
+        .note("Native：写入 AudioCaptureMode（0/1/2/3）并回读。实时字幕总开关仍见 accessibility.captions。")
+        .source_hint("LiveCaptions UI AudioCaptureMode")
+        .build(),
+
+        ItemBuilder::new(
             "accessibility.sticky_keys",
             "粘滞键",
             "Sticky keys",
@@ -5521,6 +5735,24 @@ ItemBuilder::new(
         .build(),
 
         ItemBuilder::new(
+            "devices.pen_app_suggestions",
+            "笔菜单中的应用建议",
+            "Suggested apps in pen menu",
+            "在笔菜单中显示推荐应用建议",
+            BluetoothAndDevices, "手写笔和 Windows Ink", "Pen & Windows Ink",
+        )
+        .pinyin("bi caidan yingyong jianyi", "bcdjy")
+        .aliases(&["笔菜单建议", "PenWorkspaceAppSuggestionsEnabled", "ink workspace suggestions"])
+        .tags(&["devices", "pen"])
+        .uri("ms-settings:pen")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Pen Workspace\PenWorkspaceAppSuggestionsEnabled")
+        .note("Native：写入 PenWorkspaceAppSuggestionsEnabled 并回读。笔菜单按钮见 devices.pen_windows_ink。")
+        .source_hint("Pen Workspace PenWorkspaceAppSuggestionsEnabled")
+        .build(),
+
+        ItemBuilder::new(
             "devices.touch_visual_feedback",
             "触摸视觉反馈",
             "Touch visual feedback",
@@ -5592,6 +5824,60 @@ ItemBuilder::new(
         }, SettingValue::String("hw_scheduling_off".into()))
         .hint(r"HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers\HwSchMode")
         .note("Native：HwSchMode；每应用 GPU 偏好仍用系统图形设置页")
+        .build(),
+
+        ItemBuilder::new(
+            "system.graphics_auto_hdr",
+            "自动 HDR",
+            "Auto HDR",
+            "为兼容的 DirectX 11/12 游戏自动增强为 HDR（写入 DirectXUserGlobalSettings）",
+            System, "显示", "Display",
+        )
+        .pinyin("zidong hdr auto", "zdhdr")
+        .aliases(&["Auto HDR", "自动HDR", "AutoHDREnable"])
+        .tags(&["display", "gpu", "hdr", "gaming"])
+        .uri("ms-settings:display-advancedgraphics")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\DirectX\UserGpuPreferences\DirectXUserGlobalSettings AutoHDREnable")
+        .note("Native：改 DirectXUserGlobalSettings 中 AutoHDREnable 并回读。需 HDR 显示器才有系统页开关；注册表仍可读写。")
+        .source_hint("DirectXUserGlobalSettings AutoHDREnable")
+        .build(),
+
+        ItemBuilder::new(
+            "system.graphics_windowed_optimizations",
+            "窗口化游戏优化",
+            "Optimizations for windowed games",
+            "为窗口化/无边框游戏启用交换链优化（SwapEffectUpgradeEnable）",
+            System, "显示", "Display",
+        )
+        .pinyin("chuangkouhua youxi youhua", "ckhyx")
+        .aliases(&["窗口化优化", "SwapEffectUpgradeEnable", "optimizations for windowed games"])
+        .tags(&["display", "gpu", "gaming"])
+        .uri("ms-settings:display-advancedgraphics")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\DirectX\UserGpuPreferences\DirectXUserGlobalSettings SwapEffectUpgradeEnable")
+        .note("Native：改 DirectXUserGlobalSettings 中 SwapEffectUpgradeEnable 并回读。游戏需重启后生效。")
+        .source_hint("DirectXUserGlobalSettings SwapEffectUpgradeEnable")
+        .build(),
+
+        ItemBuilder::new(
+            "system.graphics_vrr",
+            "可变刷新率",
+            "Variable refresh rate",
+            "为不原生支持 VRR 的全屏 DirectX 11 游戏启用可变刷新率优化",
+            System, "显示", "Display",
+        )
+        .pinyin("kebian shuaxinlv vrr", "kbshl")
+        .aliases(&["VRR", "可变刷新", "VRROptimizeEnable", "FreeSync", "G-SYNC"])
+        .tags(&["display", "gpu", "gaming"])
+        .uri("ms-settings:display-advancedgraphics")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\DirectX\UserGpuPreferences\DirectXUserGlobalSettings VRROptimizeEnable")
+        .note("Native：改 DirectXUserGlobalSettings 中 VRROptimizeEnable 并回读。需 VRR 显示器与驱动；系统页可能仅在硬件支持时显示。")
+        .source_hint("DirectXUserGlobalSettings VRROptimizeEnable")
         .build(),
 
         ItemBuilder::new(
@@ -6506,6 +6792,35 @@ mod tests {
             "system.power_hibernate_timeout_battery",
             "system.power_disk_timeout",
             "system.power_disk_timeout_battery",
+            "system.tips_and_suggestions",
+            "system.setup_suggestions",
+            "privacy.silent_app_install",
+            "personalization.taskbar_chat",
+            "accessibility.filter_keys_hotkey",
+            "accessibility.filter_keys_sound",
+            "accessibility.filter_keys_mode",
+            "accessibility.filter_keys_time_ms",
+            "accessibility.sticky_keys_hotkey",
+            "accessibility.sticky_keys_sound",
+            "accessibility.toggle_keys_hotkey",
+            "accessibility.mouse_keys_max_speed",
+            "accessibility.mouse_keys_accel",
+            "devices.mouse_pointer_scheme",
+            "system.graphics_auto_hdr",
+            "system.graphics_windowed_optimizations",
+            "system.graphics_vrr",
+            "accessibility.color_filter_type",
+            "accessibility.color_filter_hotkey",
+            "accessibility.magnifier_zoom",
+            "accessibility.magnifier_follow_mouse",
+            "accessibility.magnifier_follow_focus",
+            "accessibility.magnifier_follow_caret",
+            "accessibility.magnifier_follow_narrator",
+            "accessibility.narrator_speech_speed",
+            "accessibility.narrator_speech_pitch",
+            "accessibility.narrator_speech_volume",
+            "accessibility.live_captions_audio",
+            "devices.pen_app_suggestions",
         ] {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Native, "{} should be Native", id);

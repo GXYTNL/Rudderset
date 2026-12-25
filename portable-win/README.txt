@@ -17,10 +17,9 @@ Rudderset portable Windows builds (cross-compiled on Linux)
 
 Run Rudderset.exe on Windows 11 x64. WebView2 runtime is required (usually preinstalled on Win11).
 
-Rebuilt 2026-12-25 22:13 Asia/Shanghai (local upgrade; not pushed).
-Catalog 318: Native 230 / Managed 64 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
-Added this round: tips/setup suggestions; silent suggested apps; taskbar chat; filter/sticky/toggle key extras; mouse keys speed/accel; mouse pointer scheme.
-Honesty: time.typing_uri retitled as physical-keyboard text suggestions (still Native toggle).
-Skipped (honesty): night light strength/schedule; background type/slideshow; Start recently added; touchpad sensitivity/cursor speed/on-off; three/four-finger gestures; pointer color; lock-screen status apps.
+Rebuilt 2026-12-25 22:19 Asia/Shanghai (local upgrade; not pushed).
+Catalog 333: Native 245 / Managed 64 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
+Added this round: Auto HDR; windowed-game optimizations; VRR; color filter type/hotkey; magnifier zoom + follow mouse/focus/caret/narrator; narrator speech speed/pitch/volume; live captions audio source; pen menu app suggestions.
+Skipped (honesty): night light strength/schedule; background type/slideshow; Start recently added; touchpad sensitivity/cursor speed/on-off; three/four-finger gestures; pointer color; lock-screen status apps; Shell Handwriting.
 Focus assist / focus sessions / Xbox networking: still honest URI.
 Not run on real Windows. Never touches SystemSettings.exe / user PC.

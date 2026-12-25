@@ -1,3 +1,23 @@
+## Unreleased — local upgrade (graphics Auto HDR/VRR/windowed + a11y magnifier/narrator/color-filter/live-captions + pen suggestions, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +15 Native** (total **333**): Native **245** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `system.graphics_auto_hdr` — DirectXUserGlobalSettings AutoHDREnable, readback
+  - `system.graphics_windowed_optimizations` — SwapEffectUpgradeEnable, readback
+  - `system.graphics_vrr` — VRROptimizeEnable, readback
+  - `accessibility.color_filter_type` — ColorFiltering FilterType select, readback
+  - `accessibility.color_filter_hotkey` — HotkeyEnabled (Win+Ctrl+C), readback
+  - `accessibility.magnifier_zoom` — ScreenMagnifier Magnification 100–1600, readback
+  - `accessibility.magnifier_follow_mouse` / `follow_focus` / `follow_caret` / `follow_narrator` — Follow*, readback
+  - `accessibility.narrator_speech_speed` / `speech_pitch` / `speech_volume` — Narrator Speech*, readback
+  - `accessibility.live_captions_audio` — LiveCaptions UI AudioCaptureMode, readback
+  - `devices.pen_app_suggestions` — PenWorkspaceAppSuggestionsEnabled, readback
+- HAGS (`system.graphics_settings` / `gaming.graphics_uri`) already present — not duplicated.
+- History: PreviousValue restore for all new Native items.
+- Skipped this round (honesty): night light strength/schedule; background type/slideshow; Start recently added apps; touchpad sensitivity/cursor speed/on-off; three/four-finger gestures; pointer color; lock-screen status apps; Shell Handwriting (path not confirmed this round).
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **69 passed** (incl. 4 DirectXUserGlobalSettings parser tests); desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe (22:19 Asia/Shanghai).
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (tips/chat/silent-apps + filter/sticky/toggle/mouse-keys extras + pointer scheme, 2026-12-25 Asia/Shanghai)
 
 - **Catalog +14 Native** (total **318**): Native **230** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.

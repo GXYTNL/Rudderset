@@ -511,6 +511,245 @@ impl WindowsNativeProvider {
         Ok(())
     }
 
+    const DXGI_USER_GPU_PREFS: &'static str = r"Software\Microsoft\DirectX\UserGpuPreferences";
+    const DXGI_GLOBAL_SETTINGS: &'static str = "DirectXUserGlobalSettings";
+
+    fn dxgi_global_settings() -> String {
+        Self::read_hkcu_string(Self::DXGI_USER_GPU_PREFS, Self::DXGI_GLOBAL_SETTINGS, "")
+    }
+
+    fn dxgi_flag(key: &str) -> bool {
+        crate::directx_user_global_settings::get_flag(&Self::dxgi_global_settings(), key)
+    }
+
+    fn set_dxgi_flag(key: &str, on: bool) -> Result<(), DomainError> {
+        let cur = Self::dxgi_global_settings();
+        let next = crate::directx_user_global_settings::set_flag(&cur, key, on);
+        Self::write_hkcu_string(Self::DXGI_USER_GPU_PREFS, Self::DXGI_GLOBAL_SETTINGS, &next)?;
+        let got = crate::directx_user_global_settings::get_flag(&Self::dxgi_global_settings(), key);
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "DirectXUserGlobalSettings {key} 回读不匹配：want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn color_filter_type() -> String {
+        match Self::read_hkcu_dword(r"Software\Microsoft\ColorFiltering", "FilterType", 0) {
+            1 => "invert".into(),
+            2 => "greyscale_inverted".into(),
+            3 => "deuteranopia".into(),
+            4 => "protanopia".into(),
+            5 => "tritanopia".into(),
+            _ => "greyscale".into(),
+        }
+    }
+
+    fn color_filter_type_from_code(code: u32) -> String {
+        match code {
+            1 => "invert".into(),
+            2 => "greyscale_inverted".into(),
+            3 => "deuteranopia".into(),
+            4 => "protanopia".into(),
+            5 => "tritanopia".into(),
+            _ => "greyscale".into(),
+        }
+    }
+
+    fn set_color_filter_type(mode: &str) -> Result<(), DomainError> {
+        let code = match mode {
+            "invert" => 1u32,
+            "greyscale_inverted" => 2,
+            "deuteranopia" => 3,
+            "protanopia" => 4,
+            "tritanopia" => 5,
+            "greyscale" => 0,
+            _ => {
+                return Err(DomainError::ProviderError(format!(
+                    "未知颜色滤镜类型: {mode}"
+                )))
+            }
+        };
+        Self::write_hkcu_dword(r"Software\Microsoft\ColorFiltering", "FilterType", code)?;
+        let expect = Self::color_filter_type_from_code(code);
+        let got = Self::color_filter_type();
+        if got != expect {
+            return Err(DomainError::ProviderError(format!(
+                "FilterType 回读不匹配：want={expect} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn color_filter_hotkey_on() -> bool {
+        Self::read_hkcu_dword(r"Software\Microsoft\ColorFiltering", "HotkeyEnabled", 1) != 0
+    }
+
+    fn set_color_filter_hotkey(on: bool) -> Result<(), DomainError> {
+        Self::write_hkcu_dword(
+            r"Software\Microsoft\ColorFiltering",
+            "HotkeyEnabled",
+            if on { 1 } else { 0 },
+        )?;
+        let got = Self::color_filter_hotkey_on();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "HotkeyEnabled 回读不匹配：want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn magnifier_zoom() -> i64 {
+        Self::read_hkcu_dword(r"Software\Microsoft\ScreenMagnifier", "Magnification", 200)
+            .clamp(100, 1600) as i64
+    }
+
+    fn set_magnifier_zoom(v: i64) -> Result<(), DomainError> {
+        let v = v.clamp(100, 1600) as u32;
+        Self::write_hkcu_dword(r"Software\Microsoft\ScreenMagnifier", "Magnification", v)?;
+        let got = Self::magnifier_zoom() as u32;
+        if got != v {
+            return Err(DomainError::ProviderError(format!(
+                "Magnification 回读不匹配：want={v} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn magnifier_follow(name: &str, default: u32) -> bool {
+        Self::read_hkcu_dword(r"Software\Microsoft\ScreenMagnifier", name, default) != 0
+    }
+
+    fn set_magnifier_follow(name: &str, on: bool) -> Result<(), DomainError> {
+        Self::write_hkcu_dword(
+            r"Software\Microsoft\ScreenMagnifier",
+            name,
+            if on { 1 } else { 0 },
+        )?;
+        let got = Self::magnifier_follow(name, 0);
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "ScreenMagnifier {name} 回读不匹配：want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn narrator_speech_speed() -> i64 {
+        Self::read_hkcu_dword(r"Software\Microsoft\Narrator", "SpeechSpeed", 10).clamp(0, 20) as i64
+    }
+
+    fn set_narrator_speech_speed(v: i64) -> Result<(), DomainError> {
+        let v = v.clamp(0, 20) as u32;
+        Self::write_hkcu_dword(r"Software\Microsoft\Narrator", "SpeechSpeed", v)?;
+        let got = Self::narrator_speech_speed() as u32;
+        if got != v {
+            return Err(DomainError::ProviderError(format!(
+                "SpeechSpeed 回读不匹配：want={v} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn narrator_speech_pitch() -> i64 {
+        Self::read_hkcu_dword(r"Software\Microsoft\Narrator", "SpeechPitch", 10).clamp(0, 20) as i64
+    }
+
+    fn set_narrator_speech_pitch(v: i64) -> Result<(), DomainError> {
+        let v = v.clamp(0, 20) as u32;
+        Self::write_hkcu_dword(r"Software\Microsoft\Narrator", "SpeechPitch", v)?;
+        let got = Self::narrator_speech_pitch() as u32;
+        if got != v {
+            return Err(DomainError::ProviderError(format!(
+                "SpeechPitch 回读不匹配：want={v} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn narrator_speech_volume() -> i64 {
+        Self::read_hkcu_dword(r"Software\Microsoft\Narrator\NoRoam", "SpeechVolume", 100)
+            .clamp(0, 100) as i64
+    }
+
+    fn set_narrator_speech_volume(v: i64) -> Result<(), DomainError> {
+        let v = v.clamp(0, 100) as u32;
+        Self::write_hkcu_dword(r"Software\Microsoft\Narrator\NoRoam", "SpeechVolume", v)?;
+        let got = Self::narrator_speech_volume() as u32;
+        if got != v {
+            return Err(DomainError::ProviderError(format!(
+                "SpeechVolume 回读不匹配：want={v} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn live_captions_audio() -> String {
+        match Self::read_hkcu_dword(r"Software\Microsoft\LiveCaptions\UI", "AudioCaptureMode", 1) {
+            0 => "none".into(),
+            2 => "microphone".into(),
+            3 => "both".into(),
+            _ => "system".into(),
+        }
+    }
+
+    fn set_live_captions_audio(mode: &str) -> Result<(), DomainError> {
+        let code = match mode {
+            "none" => 0u32,
+            "system" => 1,
+            "microphone" => 2,
+            "both" => 3,
+            _ => {
+                return Err(DomainError::ProviderError(format!(
+                    "未知实时字幕音频源: {mode}"
+                )))
+            }
+        };
+        Self::write_hkcu_dword(
+            r"Software\Microsoft\LiveCaptions\UI",
+            "AudioCaptureMode",
+            code,
+        )?;
+        let expect = match code {
+            0 => "none",
+            2 => "microphone",
+            3 => "both",
+            _ => "system",
+        };
+        let got = Self::live_captions_audio();
+        if got != expect {
+            return Err(DomainError::ProviderError(format!(
+                "AudioCaptureMode 回读不匹配：want={expect} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn pen_app_suggestions_on() -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Pen Workspace",
+            "PenWorkspaceAppSuggestionsEnabled",
+            1,
+        ) != 0
+    }
+
+    fn set_pen_app_suggestions(on: bool) -> Result<(), DomainError> {
+        Self::write_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Pen Workspace",
+            "PenWorkspaceAppSuggestionsEnabled",
+            if on { 1 } else { 0 },
+        )?;
+        let got = Self::pen_app_suggestions_on();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "PenWorkspaceAppSuggestionsEnabled 回读不匹配：want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
     fn mouse_pointer_scheme() -> String {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let name = hkcu
@@ -1927,6 +2166,31 @@ impl SystemProvider for WindowsNativeProvider {
             "accessibility.mouse_keys_max_speed" => SettingValue::Int(crate::windows_accessibility::mouse_keys_max_speed()),
             "accessibility.mouse_keys_accel" => SettingValue::Int(crate::windows_accessibility::mouse_keys_accel_ms()),
             "devices.mouse_pointer_scheme" => SettingValue::String(Self::mouse_pointer_scheme()),
+            "system.graphics_auto_hdr" => SettingValue::Bool(Self::dxgi_flag("AutoHDREnable")),
+            "system.graphics_windowed_optimizations" => {
+                SettingValue::Bool(Self::dxgi_flag("SwapEffectUpgradeEnable"))
+            }
+            "system.graphics_vrr" => SettingValue::Bool(Self::dxgi_flag("VRROptimizeEnable")),
+            "accessibility.color_filter_type" => SettingValue::String(Self::color_filter_type()),
+            "accessibility.color_filter_hotkey" => SettingValue::Bool(Self::color_filter_hotkey_on()),
+            "accessibility.magnifier_zoom" => SettingValue::Int(Self::magnifier_zoom()),
+            "accessibility.magnifier_follow_mouse" => {
+                SettingValue::Bool(Self::magnifier_follow("FollowMouse", 1))
+            }
+            "accessibility.magnifier_follow_focus" => {
+                SettingValue::Bool(Self::magnifier_follow("FollowFocus", 1))
+            }
+            "accessibility.magnifier_follow_caret" => {
+                SettingValue::Bool(Self::magnifier_follow("FollowCaret", 1))
+            }
+            "accessibility.magnifier_follow_narrator" => {
+                SettingValue::Bool(Self::magnifier_follow("FollowNarrator", 1))
+            }
+            "accessibility.narrator_speech_speed" => SettingValue::Int(Self::narrator_speech_speed()),
+            "accessibility.narrator_speech_pitch" => SettingValue::Int(Self::narrator_speech_pitch()),
+            "accessibility.narrator_speech_volume" => SettingValue::Int(Self::narrator_speech_volume()),
+            "accessibility.live_captions_audio" => SettingValue::String(Self::live_captions_audio()),
+            "devices.pen_app_suggestions" => SettingValue::Bool(Self::pen_app_suggestions_on()),
 
             "accessibility.toggle_keys" => SettingValue::Bool(crate::windows_accessibility::toggle_keys_on()),
             "accessibility.underline_shortcuts" => SettingValue::Bool(Self::spi_get_bool(0x100A)),
@@ -3927,6 +4191,51 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("devices.mouse_pointer_scheme", SettingValue::String(scheme)) => {
                 Self::set_mouse_pointer_scheme(scheme)?;
+            }
+            ("system.graphics_auto_hdr", SettingValue::Bool(on)) => {
+                Self::set_dxgi_flag("AutoHDREnable", *on)?;
+            }
+            ("system.graphics_windowed_optimizations", SettingValue::Bool(on)) => {
+                Self::set_dxgi_flag("SwapEffectUpgradeEnable", *on)?;
+            }
+            ("system.graphics_vrr", SettingValue::Bool(on)) => {
+                Self::set_dxgi_flag("VRROptimizeEnable", *on)?;
+            }
+            ("accessibility.color_filter_type", SettingValue::String(mode)) => {
+                Self::set_color_filter_type(mode)?;
+            }
+            ("accessibility.color_filter_hotkey", SettingValue::Bool(on)) => {
+                Self::set_color_filter_hotkey(*on)?;
+            }
+            ("accessibility.magnifier_zoom", SettingValue::Int(v)) => {
+                Self::set_magnifier_zoom(*v)?;
+            }
+            ("accessibility.magnifier_follow_mouse", SettingValue::Bool(on)) => {
+                Self::set_magnifier_follow("FollowMouse", *on)?;
+            }
+            ("accessibility.magnifier_follow_focus", SettingValue::Bool(on)) => {
+                Self::set_magnifier_follow("FollowFocus", *on)?;
+            }
+            ("accessibility.magnifier_follow_caret", SettingValue::Bool(on)) => {
+                Self::set_magnifier_follow("FollowCaret", *on)?;
+            }
+            ("accessibility.magnifier_follow_narrator", SettingValue::Bool(on)) => {
+                Self::set_magnifier_follow("FollowNarrator", *on)?;
+            }
+            ("accessibility.narrator_speech_speed", SettingValue::Int(v)) => {
+                Self::set_narrator_speech_speed(*v)?;
+            }
+            ("accessibility.narrator_speech_pitch", SettingValue::Int(v)) => {
+                Self::set_narrator_speech_pitch(*v)?;
+            }
+            ("accessibility.narrator_speech_volume", SettingValue::Int(v)) => {
+                Self::set_narrator_speech_volume(*v)?;
+            }
+            ("accessibility.live_captions_audio", SettingValue::String(mode)) => {
+                Self::set_live_captions_audio(mode)?;
+            }
+            ("devices.pen_app_suggestions", SettingValue::Bool(on)) => {
+                Self::set_pen_app_suggestions(*on)?;
             }
 
             ("accessibility.toggle_keys", SettingValue::Bool(on)) => {

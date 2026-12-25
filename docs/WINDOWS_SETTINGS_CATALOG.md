@@ -12,7 +12,7 @@
 - **UNSUPPORTED**：当前 OS/版本不适用。
 - **PLANNED**：已纳入目录与正确分类位置，原生实现尚未完成。
 
-## 当前计数（以代码目录为准；本轮约 **304**）
+## 当前计数（以代码目录为准；本轮约 **333**）
 
 运行 `SettingsCatalog::category_summaries()` 或查看最新 CHANGELOG。本轮在既有目录上新增：
 
@@ -29,6 +29,7 @@
 - `accounts.signin_info_restart`（Native，Admin）：更新/重启后登录信息自动完成（机器策略）
 - `system.about_info` 只读探测改为真实规格摘要
 
+本轮新增 Native：Auto HDR / 窗口化游戏优化 / VRR、颜色滤镜类型与快捷键、放大镜缩放与跟随、讲述人语速音高音量、实时字幕音频源、笔菜单应用建议。
 本轮新增 Native：tips/setup suggestions、静默建议应用、任务栏聊天、筛选键/粘滞键/切换键细项、鼠标键速度、鼠标指针方案；修正 time.typing_uri 为文本建议语义。
 本轮新增 Native：电池屏熄/睡眠超时、Explorer 驱动器号/文件夹大小提示/导航展开/隐藏受保护 OS 文件、触摸板轻击与反向滚动；时区改为下拉；auto_dst 去掉 HKLM 回退。
 
