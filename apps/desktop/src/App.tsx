@@ -15,13 +15,13 @@ import type {
   SnapshotSummary,
   SystemOverview,
 } from "./types";
+import appIcon from "./assets/app-icon.png";
 import {
   CategoryIcon,
   IconFileText,
   IconHistory,
   IconList,
   IconHome,
-  IconLogo,
   IconMoon,
   IconSearch,
   IconSun,
@@ -44,16 +44,19 @@ import {
   isFirstRun,
   loadAccent,
   loadDensityMode,
+  loadMaterialStyle,
   loadThemePreference,
   markSetupCompleted,
   pickDefaultSplitCategory,
   resolveTheme,
   saveAccent,
   saveDensityMode,
+  saveMaterialStyle,
   saveThemePreference,
   systemPrefersDark,
   type AccentId,
   type DensityMode,
+  type MaterialStyle,
   type ThemePreference,
 } from "./uiPrefs";
 
@@ -73,6 +76,7 @@ export const App: React.FC = () => {
   const [setupOpen, setSetupOpen] = useState<boolean>(() => isFirstRun());
   const [setupFirstRun, setSetupFirstRun] = useState<boolean>(() => isFirstRun());
   const [density, setDensity] = useState<DensityMode>(() => loadDensityMode());
+  const [material, setMaterial] = useState<MaterialStyle>(() => loadMaterialStyle());
   const [activeView, setActiveView] = useState<string>("home");
   const [splitView, setSplitView] = useState(false);
   const [secondaryCategory, setSecondaryCategory] = useState<SettingCategory | null>(null);
@@ -83,7 +87,7 @@ export const App: React.FC = () => {
   const [secondaryFlat, setSecondaryFlat] = useState(false);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const keepSubcategoryRef = useRef(false);
-  const setupSnapshotRef = useRef<{ theme: ThemePreference; accent: AccentId; density: DensityMode } | null>(null);
+  const setupSnapshotRef = useRef<{ theme: ThemePreference; accent: AccentId; density: DensityMode; material: MaterialStyle } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const [appState, setAppState] = useState<AppStateSnapshot | null>(null);
@@ -265,6 +269,11 @@ export const App: React.FC = () => {
     document.documentElement.setAttribute("data-density", density);
     saveDensityMode(density);
   }, [density]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-material", material);
+    saveMaterialStyle(material);
+  }, [material]);
 
   useEffect(() => {
     refreshAll();
@@ -494,7 +503,7 @@ export const App: React.FC = () => {
       {/* Left Navigation Sidebar */}
       <aside className="sidebar">
         <div className="brand-header">
-          <div className="brand-logo"><IconLogo size={20} /></div>
+          <div className="brand-logo"><img className="brand-logo-img" src={appIcon} alt="" width={36} height={36} draggable={false} /></div>
           <div>
             <div className="brand-title">Rudderset</div>
             <div className="brand-sub">Your Windows, Your Control.</div>
@@ -654,7 +663,7 @@ export const App: React.FC = () => {
             <button
               className="btn"
               onClick={() => {
-                setupSnapshotRef.current = { theme: themePref, accent, density };
+                setupSnapshotRef.current = { theme: themePref, accent, density, material };
                 setSetupFirstRun(false);
                 setSetupOpen(true);
               }}
@@ -854,11 +863,12 @@ export const App: React.FC = () => {
         <SetupDialog
           firstRun={setupFirstRun}
           accents={ACCENTS}
-          initial={{ theme: themePref, accent, density, mode: appState?.mode ?? "STANDARD" }}
+          initial={{ theme: themePref, accent, density, material, mode: appState?.mode ?? "STANDARD" }}
           onPreview={(c: SetupChoices) => {
             setThemePref(c.theme);
             setAccent(c.accent);
             setDensity(c.density);
+            setMaterial(c.material);
           }}
           onCancel={() => {
             // Revert the live preview to what was active before reopening.
@@ -867,6 +877,7 @@ export const App: React.FC = () => {
               setThemePref(snap.theme);
               setAccent(snap.accent);
               setDensity(snap.density);
+              setMaterial(snap.material);
             }
             setSetupOpen(false);
           }}
@@ -874,9 +885,11 @@ export const App: React.FC = () => {
             setThemePref(c.theme);
             setAccent(c.accent);
             setDensity(c.density);
+            setMaterial(c.material);
             saveThemePreference(c.theme);
             saveAccent(c.accent);
             saveDensityMode(c.density);
+            saveMaterialStyle(c.material);
             markSetupCompleted();
             setSetupOpen(false);
             try {

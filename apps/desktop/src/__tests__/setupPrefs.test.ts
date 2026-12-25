@@ -99,3 +99,19 @@ describe("appearance persistence", () => {
     expect(() => saveThemePreference("light", broken)).not.toThrow();
   });
 });
+
+describe("material style preference", () => {
+  it("defaults to 柔光玻璃 when nothing is stored", async () => {
+    const { loadMaterialStyle } = await import("../uiPrefs");
+    expect(loadMaterialStyle(makeMemoryStorage())).toBe("soft-glass");
+  });
+
+  it("persists 轻透磨砂 and falls back on unknown values", async () => {
+    const { loadMaterialStyle, saveMaterialStyle, MATERIAL_STORAGE_KEY } = await import("../uiPrefs");
+    const s = makeMemoryStorage();
+    saveMaterialStyle("frosted", s);
+    expect(s.dump()[MATERIAL_STORAGE_KEY]).toBe("frosted");
+    expect(loadMaterialStyle(s)).toBe("frosted");
+    expect(loadMaterialStyle(makeMemoryStorage({ [MATERIAL_STORAGE_KEY]: "bogus" }))).toBe("soft-glass");
+  });
+});

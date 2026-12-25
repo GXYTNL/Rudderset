@@ -1,11 +1,13 @@
 import React, { useState } from "react";
+import appIcon from "../assets/app-icon.png";
 import type { AppMode } from "../types";
-import type { AccentId, DensityMode, ThemePreference } from "../uiPrefs";
+import type { AccentId, DensityMode, MaterialStyle, ThemePreference } from "../uiPrefs";
 
 export interface SetupChoices {
   theme: ThemePreference;
   accent: AccentId;
   density: DensityMode;
+  material: MaterialStyle;
   mode: AppMode;
 }
 
@@ -40,6 +42,7 @@ export const SetupDialog: React.FC<Props> = ({
     <div className="modal-backdrop setup-backdrop">
       <div className="modal-panel setup-dialog" role="dialog" aria-modal="true" aria-labelledby="setup-title">
         <div className="setup-header">
+          <img className="setup-logo" src={appIcon} alt="" width={56} height={56} draggable={false} />
           <h2 id="setup-title">{firstRun ? "欢迎使用 Rudderset" : "初始化设置"}</h2>
           <p>
             {firstRun
@@ -138,6 +141,33 @@ export const SetupDialog: React.FC<Props> = ({
                 className={"setup-option" + (choices.density === id ? " selected" : "")}
                 onClick={() => update({ density: id })}
               >
+                <span className="setup-option-title">{label}</span>
+                <span className="setup-option-hint">{hint}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="setup-section">
+          <div className="setup-label">材质风格</div>
+          <div className="setup-options two material-options" role="radiogroup" aria-label="材质风格">
+            {(
+              [
+                ["soft-glass", "柔光玻璃", "通透的液态玻璃，边缘有细腻的折射高光"],
+                ["frosted", "轻透磨砂", "更柔和的磨砂质感，背景更朦胧安静"],
+              ] as [MaterialStyle, string, string][]
+            ).map(([id, label, hint]) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={choices.material === id}
+                className={"setup-option material-option" + (choices.material === id ? " selected" : "")}
+                onClick={() => update({ material: id })}
+              >
+                <span className={"material-preview material-preview-" + id} aria-hidden="true">
+                  <span className="material-preview-pill" />
+                </span>
                 <span className="setup-option-title">{label}</span>
                 <span className="setup-option-hint">{hint}</span>
               </button>

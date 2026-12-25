@@ -308,13 +308,13 @@ describe("首次启动初始化设置", () => {
             { id: "blue", color: "#4cc2ff", label: "Windows 蓝" },
             { id: "amber", color: "#f7c948", label: "琥珀金" },
           ]}
-          initial={{ theme: "dark", accent: "blue", density: "standard", mode: "STANDARD" }}
+          initial={{ theme: "dark", accent: "blue", density: "standard", material: "soft-glass", mode: "STANDARD" }}
           onPreview={noop}
           onFinish={noop}
         />
       )
     );
-    for (const label of ["欢迎使用 Rudderset", "浅色", "深色", "跟随系统", "Windows 蓝", "标准模式", "高级模式", "紧凑", "完成设置并开始使用"]) {
+    for (const label of ["欢迎使用 Rudderset", "浅色", "深色", "跟随系统", "Windows 蓝", "标准模式", "高级模式", "紧凑", "材质风格", "柔光玻璃", "轻透磨砂", "完成设置并开始使用"]) {
       expect(t).toContain(label);
     }
     expect(t).toContain("不会自动提升管理员权限");

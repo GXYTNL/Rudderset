@@ -209,3 +209,17 @@ export function resolveTheme(pref: ThemePreference, prefersDark: boolean): Resol
   if (pref === "system") return prefersDark ? "dark" : "light";
   return pref;
 }
+
+// ---- Material style (HyperOS 材质风格): 柔光玻璃 / 轻透磨砂 ----
+
+export type MaterialStyle = "soft-glass" | "frosted";
+export const MATERIAL_STORAGE_KEY = "rudderset.material";
+export const MATERIAL_STYLES = ["soft-glass", "frosted"] as const;
+
+export function loadMaterialStyle(storage?: StorageLike | null): MaterialStyle {
+  return readKey(MATERIAL_STORAGE_KEY, storage) === "frosted" ? "frosted" : "soft-glass";
+}
+
+export function saveMaterialStyle(style: MaterialStyle, storage?: StorageLike | null): void {
+  writeKey(MATERIAL_STORAGE_KEY, style === "frosted" ? "frosted" : "soft-glass", storage);
+}
