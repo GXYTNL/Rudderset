@@ -1462,6 +1462,16 @@ mod tests {
             "time.auto_dst",
             "devices.touchpad_tap",
             "devices.touchpad_reverse_scrolling",
+            "devices.touchpad_two_finger_tap",
+            "devices.touchpad_tap_and_drag",
+            "devices.touchpad_two_finger_scroll",
+            "devices.touchpad_pinch_zoom",
+            "devices.touchpad_right_click_zone",
+            "personalization.explorer_show_info_tip",
+            "personalization.explorer_nav_show_all_folders",
+            "personalization.explorer_nav_show_libraries",
+            "gaming.capture_audio",
+            "accessibility.audio_description",
         ] {
             let plan = plan_history_restore(
                 id,

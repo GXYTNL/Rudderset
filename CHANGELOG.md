@@ -1,3 +1,24 @@
+## Unreleased — local upgrade (Explorer info tip/nav + precision touchpad gestures + capture audio + audio description, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +10 Native** (total **293**): Native **205** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `personalization.explorer_show_info_tip` — ShowInfoTip, readback（文件夹选项）
+  - `personalization.explorer_nav_show_all_folders` — NavPaneShowAllFolders, readback
+  - `personalization.explorer_nav_show_libraries` — NavPaneShowLibraries, readback
+  - `devices.touchpad_two_finger_tap` — TwoFingerTapEnabled, readback
+  - `devices.touchpad_tap_and_drag` — TapAndDrag, readback
+  - `devices.touchpad_two_finger_scroll` — PanEnabled, readback
+  - `devices.touchpad_pinch_zoom` — ZoomEnabled, readback
+  - `devices.touchpad_right_click_zone` — RightClickZoneEnabled, readback
+  - `gaming.capture_audio` — GameDVR AudioCaptureEnabled, readback（与 HistoricalCapture 分开）
+  - `accessibility.audio_description` — SPI_GET/SETAUDIODESCRIPTION.Enabled, readback
+- **Touchpad write honesty**: PrecisionTouchPad bool helper now writes `0xffffffff` for on (Settings REG convention); readback still non-zero=on.
+- History: PreviousValue restore for all new Native items.
+- Placement: File Explorer folder options; Touchpad; Gaming Captures; Accessibility Hearing.
+- Skipped this round (honesty): night light strength/schedule (CloudStore); desktop background type picture/solid/slideshow; Start recently added apps; touchpad sensitivity (AAPThreshold / SPI sensitivityLevel version-gated); touchpad cursor speed (range not locked); touchpad on/off (SPI status field); three/four-finger gestures (undocumented settings cache COM); mouse pointer color/style (no stable simple path taken).
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe (21:57 Asia/Shanghai).
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (DST honesty + time zone picker + battery timeouts + Explorer/touchpad natives, 2026-12-25 Asia/Shanghai)
 
 - **Honesty fix**: `time.auto_dst` — removed HKLM `DynamicDaylightTimeDisabled` write fallback after `tzutil /s`. Success now requires the post-tzutil readback of that flag to match; no registry-only Native success path.

@@ -28,6 +28,13 @@ use winreg::RegKey;
 /// Real Windows 11 native implementation using Win32 Registry & Shell APIs.
 /// Strictly follows read-before-write, verify-after-write, and never uses deprecated
 /// IAutomaticUpdates::Pause or modifies protected SystemSettings.exe.
+#[repr(C)]
+struct AudioDescriptionSpi {
+    cb_size: u32,
+    enabled: i32,
+    locale: u32,
+}
+
 pub struct WindowsNativeProvider;
 
 impl WindowsNativeProvider {
@@ -367,12 +374,80 @@ impl WindowsNativeProvider {
     }
 
     fn set_precision_touchpad_bool(name: &str, on: bool) -> Result<(), DomainError> {
+        // Windows Settings REG exports commonly use 0xffffffff for "on" on these toggles.
+        // Readback treats any non-zero as on (matches SPI BOOL semantics).
         let path = r"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad";
-        Self::write_hkcu_dword(path, name, if on { 1 } else { 0 })?;
+        Self::write_hkcu_dword(path, name, if on { u32::MAX } else { 0 })?;
         let got = Self::read_hkcu_dword(path, name, if on { 0 } else { 1 });
         if (got != 0) != on {
             return Err(DomainError::ProviderError(format!(
                 "PrecisionTouchPad {name} 回读不匹配：want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn audio_description_enabled() -> bool {
+        let mut ad = AudioDescriptionSpi {
+            cb_size: std::mem::size_of::<AudioDescriptionSpi>() as u32,
+            enabled: 0,
+            locale: 0,
+        };
+        unsafe {
+            SystemParametersInfoW(
+                0x0074, // SPI_GETAUDIODESCRIPTION
+                ad.cb_size,
+                &mut ad as *mut _ as *mut _,
+                0,
+            );
+        }
+        ad.enabled != 0
+    }
+
+    fn set_audio_description(on: bool) -> Result<(), DomainError> {
+        let mut ad = AudioDescriptionSpi {
+            cb_size: std::mem::size_of::<AudioDescriptionSpi>() as u32,
+            enabled: 0,
+            locale: 0,
+        };
+        unsafe {
+            SystemParametersInfoW(
+                0x0074, // SPI_GETAUDIODESCRIPTION — preserve locale
+                ad.cb_size,
+                &mut ad as *mut _ as *mut _,
+                0,
+            );
+        }
+        ad.enabled = if on { 1 } else { 0 };
+        let ok = unsafe {
+            SystemParametersInfoW(
+                0x0075, // SPI_SETAUDIODESCRIPTION
+                ad.cb_size,
+                &mut ad as *mut _ as *mut _,
+                0x01 | 0x02,
+            )
+        };
+        if ok == 0 {
+            return Err(DomainError::ProviderError(
+                "SystemParametersInfoW(SPI_SETAUDIODESCRIPTION) 失败".into(),
+            ));
+        }
+        let got = Self::audio_description_enabled();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "AudioDescription 回读不匹配：want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn set_gamedvr_bool(name: &str, on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\GameDVR";
+        Self::write_hkcu_dword(path, name, if on { 1 } else { 0 })?;
+        let got = Self::read_hkcu_dword(path, name, if on { 0 } else { 1 });
+        if (got != 0) != on {
+            return Err(DomainError::ProviderError(format!(
+                "GameDVR {name} 回读不匹配：want={on} got={got}"
             )));
         }
         Ok(())
@@ -1384,6 +1459,11 @@ impl SystemProvider for WindowsNativeProvider {
             ) != 0),
             "devices.touchpad_tap" => SettingValue::Bool(Self::precision_touchpad_bool("TapsEnabled", 1)),
             "devices.touchpad_reverse_scrolling" => SettingValue::Bool(Self::precision_touchpad_bool("ReverseScrollingDirection", 0)),
+            "devices.touchpad_two_finger_tap" => SettingValue::Bool(Self::precision_touchpad_bool("TwoFingerTapEnabled", 1)),
+            "devices.touchpad_tap_and_drag" => SettingValue::Bool(Self::precision_touchpad_bool("TapAndDrag", 1)),
+            "devices.touchpad_two_finger_scroll" => SettingValue::Bool(Self::precision_touchpad_bool("PanEnabled", 1)),
+            "devices.touchpad_pinch_zoom" => SettingValue::Bool(Self::precision_touchpad_bool("ZoomEnabled", 1)),
+            "devices.touchpad_right_click_zone" => SettingValue::Bool(Self::precision_touchpad_bool("RightClickZoneEnabled", 1)),
             "devices.usb_uri" => SettingValue::Bool(Self::read_hklm_dword(
                 r"SYSTEM\CurrentControlSet\Services\USB",
                 "DisableSelectiveSuspend",
@@ -1445,6 +1525,11 @@ impl SystemProvider for WindowsNativeProvider {
                 r"Software\Microsoft\Windows\CurrentVersion\GameDVR",
                 "HistoricalCaptureEnabled",
                 0,
+            ) != 0),
+            "gaming.capture_audio" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\GameDVR",
+                "AudioCaptureEnabled",
+                1,
             ) != 0),
             "accessibility.narrator_uri" => SettingValue::Bool(Self::read_hkcu_dword(r"Software\Microsoft\Narrator", "Running", 0) != 0),
             "accessibility.magnifier_uri" => SettingValue::Bool(Self::read_hkcu_dword(
@@ -1560,6 +1645,7 @@ impl SystemProvider for WindowsNativeProvider {
             "network.advanced_sharing" => SettingValue::String(crate::windows_managed_ops::advanced_sharing_summary()),
             "privacy.search_windows" => SettingValue::String(crate::windows_managed_ops::search_indexing_summary()),
 
+            "accessibility.audio_description" => SettingValue::Bool(Self::audio_description_enabled()),
             "accessibility.mono_audio" => SettingValue::Bool(Self::read_hkcu_dword(
                 r"Software\Microsoft\Multimedia\Audio",
                 "AccessibilityMonoMixState",
@@ -1872,6 +1958,9 @@ impl SystemProvider for WindowsNativeProvider {
             "personalization.explorer_folder_size_tip" => SettingValue::Bool(Self::explorer_adv_bool("FolderContentsInfoTip", 1)),
             "personalization.explorer_nav_expand_to_current" => SettingValue::Bool(Self::explorer_adv_bool("NavPaneExpandToCurrentFolder", 0)),
             "personalization.explorer_hide_protected_os" => SettingValue::Bool(Self::hide_protected_os_files()),
+            "personalization.explorer_show_info_tip" => SettingValue::Bool(Self::explorer_adv_bool("ShowInfoTip", 1)),
+            "personalization.explorer_nav_show_all_folders" => SettingValue::Bool(Self::explorer_adv_bool("NavPaneShowAllFolders", 0)),
+            "personalization.explorer_nav_show_libraries" => SettingValue::Bool(Self::explorer_adv_bool("NavPaneShowLibraries", 0)),
             "personalization.start_show_most_used" => SettingValue::Bool(Self::read_hkcu_dword(
                 EXPLORER_ADV,
                 "Start_TrackProgs",
@@ -2896,6 +2985,15 @@ impl SystemProvider for WindowsNativeProvider {
             ("personalization.explorer_hide_protected_os", SettingValue::Bool(on)) => {
                 Self::set_hide_protected_os_files(*on)?;
             }
+            ("personalization.explorer_show_info_tip", SettingValue::Bool(on)) => {
+                Self::set_explorer_adv_bool("ShowInfoTip", *on)?;
+            }
+            ("personalization.explorer_nav_show_all_folders", SettingValue::Bool(on)) => {
+                Self::set_explorer_adv_bool("NavPaneShowAllFolders", *on)?;
+            }
+            ("personalization.explorer_nav_show_libraries", SettingValue::Bool(on)) => {
+                Self::set_explorer_adv_bool("NavPaneShowLibraries", *on)?;
+            }
             ("personalization.start_show_most_used", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(EXPLORER_ADV, "Start_TrackProgs", if *on { 1 } else { 0 })?;
             }
@@ -3063,6 +3161,21 @@ impl SystemProvider for WindowsNativeProvider {
             ("devices.touchpad_reverse_scrolling", SettingValue::Bool(on)) => {
                 Self::set_precision_touchpad_bool("ReverseScrollingDirection", *on)?;
             }
+            ("devices.touchpad_two_finger_tap", SettingValue::Bool(on)) => {
+                Self::set_precision_touchpad_bool("TwoFingerTapEnabled", *on)?;
+            }
+            ("devices.touchpad_tap_and_drag", SettingValue::Bool(on)) => {
+                Self::set_precision_touchpad_bool("TapAndDrag", *on)?;
+            }
+            ("devices.touchpad_two_finger_scroll", SettingValue::Bool(on)) => {
+                Self::set_precision_touchpad_bool("PanEnabled", *on)?;
+            }
+            ("devices.touchpad_pinch_zoom", SettingValue::Bool(on)) => {
+                Self::set_precision_touchpad_bool("ZoomEnabled", *on)?;
+            }
+            ("devices.touchpad_right_click_zone", SettingValue::Bool(on)) => {
+                Self::set_precision_touchpad_bool("RightClickZoneEnabled", *on)?;
+            }
             ("devices.usb_uri", SettingValue::Bool(on)) => {
                 Self::write_hklm_dword(
                     r"SYSTEM\CurrentControlSet\Services\USB",
@@ -3136,6 +3249,9 @@ impl SystemProvider for WindowsNativeProvider {
                     "HistoricalCaptureEnabled",
                     if *on { 1 } else { 0 },
                 )?;
+            }
+            ("gaming.capture_audio", SettingValue::Bool(on)) => {
+                Self::set_gamedvr_bool("AudioCaptureEnabled", *on)?;
             }
             ("accessibility.narrator_uri", SettingValue::Bool(on)) => {
                 if *on {
@@ -3410,6 +3526,9 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("accessibility.toggle_keys", SettingValue::Bool(on)) => {
                 crate::windows_accessibility::set_toggle_keys(*on)?;
+            }
+            ("accessibility.audio_description", SettingValue::Bool(on)) => {
+                Self::set_audio_description(*on)?;
             }
             ("accessibility.underline_shortcuts", SettingValue::Bool(on)) => {
                 Self::spi_set_keyboard_cues(*on)?;

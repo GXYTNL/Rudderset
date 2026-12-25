@@ -898,6 +898,57 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .source_hint("Explorer\\Advanced\\ShowSuperHidden")
         .build(),
 
+        ItemBuilder::new(
+            "personalization.explorer_show_info_tip",
+            "显示文件夹和桌面项的弹出说明",
+            "Show pop-up description for folder and desktop items",
+            "悬停时显示文件夹与桌面项的弹出说明（对应文件夹选项 ShowInfoTip）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("xianshi tanchu shuoming", "xstc")
+        .aliases(&["弹出说明", "ShowInfoTip", "info tip", "tooltips"])
+        .tags(&["explorer", "folder-options"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\ShowInfoTip")
+        .note("Native：写入 ShowInfoTip 并回读。此项来自「文件夹选项」。")
+        .source_hint("Explorer\\Advanced\\ShowInfoTip")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_nav_show_all_folders",
+            "在导航窗格中显示所有文件夹",
+            "Show all folders in navigation pane",
+            "导航窗格显示完整文件夹树（对应文件夹选项 NavPaneShowAllFolders）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("daohang chuangge xianshi suoyou wenjianjia", "dhcg")
+        .aliases(&["显示所有文件夹", "NavPaneShowAllFolders", "show all folders"])
+        .tags(&["explorer", "folder-options", "navigation"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\NavPaneShowAllFolders")
+        .note("Native：写入 NavPaneShowAllFolders 并回读。此项来自「文件夹选项」。")
+        .source_hint("Explorer\\Advanced\\NavPaneShowAllFolders")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_nav_show_libraries",
+            "在导航窗格中显示库",
+            "Show libraries in navigation pane",
+            "在导航窗格中显示「库」（对应文件夹选项 NavPaneShowLibraries）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("daohang chuangge xianshi ku", "dhku")
+        .aliases(&["显示库", "NavPaneShowLibraries", "libraries"])
+        .tags(&["explorer", "folder-options", "navigation"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\NavPaneShowLibraries")
+        .note("Native：写入 NavPaneShowLibraries 并回读。此项来自「文件夹选项」。")
+        .source_hint("Explorer\\Advanced\\NavPaneShowLibraries")
+        .build(),
+
 
 
 
@@ -2991,6 +3042,96 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .source_hint("PrecisionTouchPad\\ReverseScrollingDirection")
         .build(),
 
+        ItemBuilder::new(
+            "devices.touchpad_two_finger_tap",
+            "触摸板双指轻击以右键单击",
+            "Touchpad two-finger tap",
+            "用双指轻击触摸板执行右键单击（Precision Touchpad TwoFingerTapEnabled）",
+            BluetoothAndDevices, "触摸板", "Touchpad",
+        )
+        .pinyin("chumo ban shuangzhi qingji", "cmbsz")
+        .aliases(&["双指轻击", "TwoFingerTapEnabled", "two-finger tap"])
+        .tags(&["touchpad", "devices"])
+        .uri("ms-settings:devices-touchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad\TwoFingerTapEnabled")
+        .note("Native：写入 TwoFingerTapEnabled 并回读（非零=开）。")
+        .source_hint("PrecisionTouchPad\\TwoFingerTapEnabled")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.touchpad_tap_and_drag",
+            "触摸板点按并拖动",
+            "Touchpad tap and drag",
+            "轻击两次并按住以拖动项目（Precision Touchpad TapAndDrag）",
+            BluetoothAndDevices, "触摸板", "Touchpad",
+        )
+        .pinyin("chumo ban dianji tuodong", "cmbjtd")
+        .aliases(&["点按拖动", "TapAndDrag", "tap and drag"])
+        .tags(&["touchpad", "devices"])
+        .uri("ms-settings:devices-touchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad\TapAndDrag")
+        .note("Native：写入 TapAndDrag 并回读（非零=开）。")
+        .source_hint("PrecisionTouchPad\\TapAndDrag")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.touchpad_two_finger_scroll",
+            "触摸板拖动两指进行滚动",
+            "Touchpad two-finger scrolling",
+            "用两指在触摸板上拖动进行滚动（Precision Touchpad PanEnabled）",
+            BluetoothAndDevices, "触摸板", "Touchpad",
+        )
+        .pinyin("chumo ban liangzhi gundong", "cmblz")
+        .aliases(&["双指滚动", "PanEnabled", "two-finger scroll"])
+        .tags(&["touchpad", "devices"])
+        .uri("ms-settings:devices-touchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad\PanEnabled")
+        .note("Native：写入 PanEnabled 并回读（非零=开）。")
+        .source_hint("PrecisionTouchPad\\PanEnabled")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.touchpad_pinch_zoom",
+            "触摸板捏合缩放",
+            "Touchpad pinch to zoom",
+            "用双指捏合在触摸板上缩放（Precision Touchpad ZoomEnabled）",
+            BluetoothAndDevices, "触摸板", "Touchpad",
+        )
+        .pinyin("chumo ban niehe suofang", "cmbnh")
+        .aliases(&["捏合缩放", "ZoomEnabled", "pinch zoom"])
+        .tags(&["touchpad", "devices"])
+        .uri("ms-settings:devices-touchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad\ZoomEnabled")
+        .note("Native：写入 ZoomEnabled 并回读（非零=开）。")
+        .source_hint("PrecisionTouchPad\\ZoomEnabled")
+        .build(),
+
+        ItemBuilder::new(
+            "devices.touchpad_right_click_zone",
+            "按触摸板右下角以右键单击",
+            "Touchpad right-click zone",
+            "按下触摸板右下角执行右键单击（Precision Touchpad RightClickZoneEnabled）",
+            BluetoothAndDevices, "触摸板", "Touchpad",
+        )
+        .pinyin("chumo ban youxiajiao youjian", "cmbyxj")
+        .aliases(&["右下角右键", "RightClickZoneEnabled", "right-click zone"])
+        .tags(&["touchpad", "devices"])
+        .uri("ms-settings:devices-touchpad")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad\RightClickZoneEnabled")
+        .note("Native：写入 RightClickZoneEnabled 并回读（非零=开）。")
+        .source_hint("PrecisionTouchPad\\RightClickZoneEnabled")
+        .build(),
+
 
         ItemBuilder::new(
             "devices.usb_uri",
@@ -3618,6 +3759,24 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .control(SettingControl::Toggle, SettingValue::Bool(false))
         .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR\HistoricalCaptureEnabled")
         .source_hint("GameDVR HistoricalCaptureEnabled")
+        .build(),
+
+        ItemBuilder::new(
+            "gaming.capture_audio",
+            "游戏录制时录制音频",
+            "Record audio when capturing",
+            "使用游戏栏/截图录制时是否录制音频（GameDVR AudioCaptureEnabled）",
+            Gaming, "截图", "Captures",
+        )
+        .pinyin("youxi luzhi yinpin", "yxlz")
+        .aliases(&["录制音频", "AudioCaptureEnabled", "game capture audio"])
+        .tags(&["gaming", "captures"])
+        .uri("ms-settings:gaming-gamedvr")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR\AudioCaptureEnabled")
+        .note("Native：写入 AudioCaptureEnabled 并回读。与后台录制 HistoricalCaptureEnabled 分开。")
+        .source_hint("GameDVR\\AudioCaptureEnabled")
         .build(),
 
         // --- Accessibility ---
@@ -4372,6 +4531,24 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Native).risk(Low).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
         .hint(r"HKCU\Software\Microsoft\Multimedia\Audio AccessibilityMonoMixState")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.audio_description",
+            "音频描述",
+            "Audio description",
+            "为视频开启音频描述（SPI_GET/SETAUDIODESCRIPTION）",
+            Accessibility, "听力", "Hearing",
+        )
+        .pinyin("yinpin miaoshu", "ypms")
+        .aliases(&["音频描述", "AudioDescription", "audio description"])
+        .tags(&["accessibility", "audio"])
+        .uri("ms-settings:easeofaccess-audio")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"SPI_GETAUDIODESCRIPTION / SPI_SETAUDIODESCRIPTION (AUDIODESCRIPTION.Enabled)")
+        .note("Native：SystemParametersInfoW 读写 AUDIODESCRIPTION.Enabled 并回读；保留原 Locale。")
+        .source_hint("SPI AUDIODESCRIPTION")
         .build(),
 
         ItemBuilder::new(
@@ -5802,6 +5979,16 @@ mod tests {
             "system.power_sleep_timeout_battery",
             "devices.touchpad_tap",
             "devices.touchpad_reverse_scrolling",
+            "devices.touchpad_two_finger_tap",
+            "devices.touchpad_tap_and_drag",
+            "devices.touchpad_two_finger_scroll",
+            "devices.touchpad_pinch_zoom",
+            "devices.touchpad_right_click_zone",
+            "personalization.explorer_show_info_tip",
+            "personalization.explorer_nav_show_all_folders",
+            "personalization.explorer_nav_show_libraries",
+            "gaming.capture_audio",
+            "accessibility.audio_description",
         ] {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Native, "{} should be Native", id);
