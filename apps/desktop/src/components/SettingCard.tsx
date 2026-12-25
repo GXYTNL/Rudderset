@@ -98,7 +98,32 @@ function friendlyCurrent(detail: SettingDetail): string {
     const m = s.match(/printers \((\d+)\):/);
     return m ? "已安装 " + m[1] + " 台" : s;
   }
-  if (id === "update.pause_updates") {
+  if (id === "accounts.local_account_path") {
+    const head = (s.split(";")[0] ?? s).trim();
+    const mode = head.replace(/^local_account_pref:\s*/, "").trim();
+    if (mode.startsWith("local_visible")) return "突出本地账户（仅 Rudderset 界面）";
+    if (mode.startsWith("microsoft_default")) return "微软账户引导观感（仅 Rudderset 界面）";
+    return mode + "（界面偏好）";
+  }
+  if (id === "accounts.your_info_uri") {
+    const user = takeField(s, "user") ?? "";
+    const emphasis = takeField(s, "ui_emphasis") ?? "";
+    const msa = takeField(s, "msa") ?? takeField(s, "msa_identities") ?? "";
+    const emp =
+      emphasis === "local_visible"
+        ? "界面突出本地账户"
+        : emphasis === "microsoft_default"
+          ? "界面偏微软账户引导"
+          : "";
+    return [user && ("用户 " + user), msa && ("MSA " + msa), emp].filter(Boolean).join(" · ") || s;
+  }
+  if (id === "network.airplane_mode") {
+    return s.includes("on=1") ? "飞行模式开" : s.includes("on=0") ? "飞行模式关" : s;
+  }
+  if (id === "system.display_night_light") {
+    return formatSettingValue(v);
+  }
+    if (id === "update.pause_updates") {
     const mode = s.split("|")[0] ?? s;
     const until = takeField(s.replace(/\|until=/g, ";until="), "until");
     if (mode === "off") return "未暂停";
@@ -662,6 +687,32 @@ const EndpointPanel: React.FC<{
     );
   }
 
+  if (id === "accounts.your_info_uri") {
+    const user = takeField(raw, "user") ?? "(unknown)";
+    const domain = takeField(raw, "domain") ?? "";
+    const display = (takeField(raw, "display") ?? "").replace(/^'|'$/g, "");
+    const emphasis = takeField(raw, "ui_emphasis") ?? "local_visible";
+    const msa = takeField(raw, "msa_identities") ?? takeField(raw, "msa") ?? "unknown";
+    const localFirst = emphasis === "local_visible";
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">本机账户摘要</div>
+          <div className="endpoint-row"><span>用户</span><span>{user}{domain ? " @" + domain : ""}</span></div>
+          {!!display && (<div className="endpoint-row"><span>显示名</span><span>{display}</span></div>)}
+          <div className="endpoint-row"><span>MSA 线索</span><span>{msa}</span></div>
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">Rudderset 界面偏好（不是 Windows 策略）</div>
+          <div className="endpoint-hint">{localFirst ? "当前突出本地账户入口。更改微软账户、头像或登录方式仍需系统账户页。" : "当前偏微软账户引导观感。这不会修改 Windows 账户策略。"}</div>
+          <div className="endpoint-toolbar">
+            <button className="btn" onClick={() => onProposeChange("accounts.local_account_path", { type: "string", value: localFirst ? "microsoft_default" : "local_visible" })}>{localFirst ? "改为微软账户引导观感" : "改为突出本地账户"}</button>
+            {detail.item.ms_settings_uri && (<button className="btn" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>系统账户页 <IconExternal size={14} /></button>)}
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (id === "accounts.other_users") {
     const rows = parseOtherUsersSummary(raw);
     return (
@@ -878,6 +929,7 @@ const ENDPOINT_IDS = new Set([
   "personalization.taskbar_corner_overflow",
   "apps.video_playback",
   "accounts.other_users",
+  "accounts.your_info_uri",
   "network.metered_connection",
   "system.battery_saver",
 ]);

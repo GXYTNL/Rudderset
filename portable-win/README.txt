@@ -3,7 +3,7 @@ Rudderset portable Windows builds (cross-compiled on Linux)
 - Rudderset.exe
   Tauri 2 desktop GUI (webview). This is the real settings app UI.
   Target: x86_64-pc-windows-gnu
-  Built with rustc 1.101 / tauri 2.13.1
+  Built with rustc 1.101 / tauri 2
 
 - WebView2Loader.dll
   Companion loader copied next to the GUI when present.
@@ -17,4 +17,5 @@ Rudderset portable Windows builds (cross-compiled on Linux)
 
 Run Rudderset.exe on Windows 11 x64. WebView2 runtime is required (usually preinstalled on Win11).
 
-Rebuilt 2026-12-25 evening (local upgrade; not pushed).
+Rebuilt 2026-12-25 evening (local upgrade; not pushed). Honesty fixes: local-account preference,
+night-light CloudStore state toggle, airplane IRadioManager.

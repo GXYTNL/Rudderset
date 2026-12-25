@@ -1280,18 +1280,18 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "system.display_night_light",
             "夜间模式（护眼）",
             "Night light",
-            "降低蓝光，适合夜间使用；对应 Windows 11 系统显示夜间模式",
+            "降低蓝光，适合夜间使用；读写系统 CloudStore 夜间模式状态并回读验证",
             System, "显示", "Display",
         )
         .pinyin("yejian moshi huyan", "yjms")
         .aliases(&["夜间模式", "护眼", "蓝光", "night light", "太亮了"])
         .tags(&["display", "quick"])
         .uri("ms-settings:nightlight")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint(r"CloudStore bluelightreduction blob - no stable verifiable toggle")
-        .note("诚实 URI：夜间模式状态在 CloudStore 二进制中，无法可靠读写验证，故不标 Native")
-        .source_hint("系统夜间模式页")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU CloudStore bluelightreductionstate Data blob（Bond CompactBinary）")
+        .note("NATIVE：仅切换开关状态（CloudStore state）；日程/色温仍可用系统页。写入后注册表回读验证。")
+        .source_hint("系统夜间模式状态")
         .build(),
 
         ItemBuilder::new(
@@ -1831,8 +1831,8 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:network-airplanemode")
         .status(Managed).risk(Medium).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
-        .hint("SystemRadioState read; write needs IRadioManager COM")
-        .note("Managed: can read SystemRadioState; toggle refuses fake success; use system page or wait for COM")
+        .hint("IRadioManager Get/SetSystemRadioState + SystemRadioState verify")
+        .note("Managed：IRadioManager COM 切换飞行模式并回读验证；SystemRadioState 作辅助来源")
         .build(),
 
         ItemBuilder::new(
@@ -2103,22 +2103,23 @@ fn build_catalog_items() -> Vec<SettingItem> {
         // --- Accounts ---
         ItemBuilder::new(
             "accounts.local_account_path",
-            "本地账户与微软账户同等入口",
-            "Local vs Microsoft account",
-            "明确展示本地账户路径，不强迫微软账户（建议项）",
+            "本地账户入口强调（Rudderset 界面偏好）",
+            "Local account emphasis (Rudderset preference)",
+            "仅影响 Rudderset「你的信息」页如何突出本地账户入口；不修改 Windows 账户策略，也不强制或关闭微软账户向导",
             Accounts, "你的信息", "Your info",
         )
-        .pinyin("bendi zhanghu ju deng", "bdzh")
-        .aliases(&["本地账户", "微软账户", "离线账户"])
-        .status(Managed).risk(Medium).perm(Admin)
+        .pinyin("bendi zhanghu jiemian pianhao", "bdzh")
+        .aliases(&["本地账户", "微软账户", "离线账户", "账户入口强调"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
         .control(SettingControl::Select {
             options: vec![
                 opt("local_visible", "突出本地账户选项", "Emphasize local account"),
-                opt("microsoft_default", "微软账户引导（系统默认）", "Microsoft account guided"),
+                opt("microsoft_default", "微软账户引导（系统默认观感）", "Microsoft account guided look"),
             ],
         }, SettingValue::String("local_visible".into()))
-        .hint("UI preference + account APIs; does not force MSA")
-        .note("建议项：本地账户与微软账户应同等可见")
+        .hint(r"HKCU\Software\Rudderset\LocalAccountEmphasis（仅应用界面偏好）")
+        .note("NATIVE 应用偏好：写入 Rudderset 自有配置并回读验证；绝不伪装成 Windows 账户策略变更")
+        .source_hint("Rudderset 界面偏好")
         .build(),
 
         ItemBuilder::new(
@@ -3977,7 +3978,6 @@ mod tests {
         let spaces = catalog.get("system.storage_spaces").unwrap();
         assert_eq!(spaces.status, Managed);
         let stay_uri = [
-            "system.display_night_light",
             "system.focus_assist",
             "system.focus_session_duration",
             "gaming.xbox_networking",
@@ -3987,6 +3987,20 @@ mod tests {
             assert_eq!(item.status, Uri, "{} must stay Uri", id);
             assert!(matches!(item.control, SettingControl::UriLink), "{} must be UriLink", id);
         }
+        let night = catalog.get("system.display_night_light").unwrap();
+        assert_eq!(night.status, Native, "night light CloudStore state toggle is Native");
+        assert!(matches!(night.control, SettingControl::Toggle));
+        let local_pref = catalog.get("accounts.local_account_path").unwrap();
+        assert_eq!(local_pref.status, Native, "local account emphasis is Rudderset app preference Native");
+        assert!(
+            local_pref.title_zh.contains("界面偏好")
+                || local_pref.notes_zh.as_deref().unwrap_or("").contains("应用偏好"),
+            "local account item must be labeled as Rudderset UI preference, not Windows policy"
+        );
+        assert!(
+            local_pref.registry_or_api_hint.contains("Rudderset"),
+            r"local account preference must point at Software\Rudderset, not claim MSA policy"
+        );
         for id in [
             "accounts.family_uri",
             "accounts.email_accounts",
@@ -4111,7 +4125,7 @@ mod tests {
                 acc.5 + s.unsupported_count,
             )
         });
-        assert_eq!(totals.2, 4, "expected exactly 4 honest URI remainders (night light + focus assist + focus sessions + xbox networking), got {}", totals.2);
+        assert_eq!(totals.2, 3, "expected exactly 3 honest URI remainders (focus assist + focus sessions + xbox networking), got {}", totals.2);
         assert_eq!(totals.4, 0, "storage spaces should no longer be Planned");
     }
 }

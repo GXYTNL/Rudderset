@@ -5,6 +5,9 @@ pub mod windows_native;
 #[cfg(windows)]
 mod windows_audio_com;
 #[cfg(windows)]
+mod windows_radio_com;
+mod windows_night_light;
+#[cfg(windows)]
 mod windows_endpoints;
 #[cfg(windows)]
 mod windows_managed_ops;

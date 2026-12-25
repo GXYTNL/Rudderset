@@ -1,3 +1,13 @@
+## Unreleased — local upgrade (2026-12-25 late evening, honesty + gaps)
+
+- Honesty: `accounts.local_account_path` is now Native Rudderset UI preference (`HKCU\Software\Rudderset\LocalAccountEmphasis`), not a Windows account-policy Managed claim. Title/notes say 界面偏好; select returns mode only; 「你的信息」panel uses the preference and refuses to present it as MSA policy.
+- Night light: CloudStore Bond state blob on/off with registry readback verify (fixtures + unit tests). Promoted Uri → Native toggle. Schedule/temperature still use system page.
+- Airplane mode: IRadioManager COM Get/SetSystemRadioState with verify (no fake registry-only success).
+- Catalog **203**: Native 122 / Managed 57 / ReadOnly 20 / Uri 3 / Unsupported 1. Remaining URI: focus assist, focus sessions, Xbox networking.
+- Artifacts rebuilt: `portable-win/Rudderset.exe`, WebView2Loader.dll, rudderset-server.exe, NSIS `Rudderset-Setup-0.1.0.exe`.
+- Tests: `cargo test --workspace --offline` green (incl. 3 night-light fixture tests); desktop vitest 10 passed.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC disks.
+
 # Changelog
 
 ## Unreleased — local upgrade (2026-12-25 evening, continued)

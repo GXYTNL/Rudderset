@@ -2430,6 +2430,21 @@ pub fn passkeys_summary() -> String {
     }
 }
 
+pub fn local_account_emphasis_raw() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    hkcu.open_subkey(r"Software\Rudderset")
+        .ok()
+        .and_then(|k| k.get_value::<String, _>("LocalAccountEmphasis").ok())
+        .or_else(|| {
+            hkcu.open_subkey(r"Software\NewSettings")
+                .ok()
+                .and_then(|k| k.get_value::<String, _>("LocalAccountEmphasis").ok())
+        })
+        .unwrap_or_else(|| "local_visible".into())
+}
+
 /// Local account / MSA identity summary for「你的信息」— no cloud wizard.
 pub fn your_info_summary() -> String {
     use winreg::enums::*;
@@ -2505,8 +2520,9 @@ pub fn your_info_summary() -> String {
         })
         .unwrap_or_else(|| "(unavailable)".into());
 
+    let ui_emphasis = local_account_emphasis_raw();
     format!(
-        "your_info: user={user} domain={domain} display='{display}' {msa_hint} sid={sid_hint} profile='{profile}' ; note=local_state_only_no_msa_wizard"
+        "your_info: user={user} domain={domain} display='{display}' {msa_hint} sid={sid_hint} profile='{profile}' ui_emphasis={ui_emphasis} ; note=local_state_only_no_msa_wizard"
     )
 }
 
@@ -2934,9 +2950,7 @@ pub fn airplane_mode_summary() -> String {
     use winreg::RegKey;
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
     let path = r"SYSTEM\CurrentControlSet\Control\RadioManagement\SystemRadioState";
-    // Value itself is the key default? On Win10/11 SystemRadioState is a key with default dword, or a dword value.
-    // Common layout: key SystemRadioState default = 0/1, or value under RadioManagement.
-    let state = hklm
+    let reg_state = hklm
         .open_subkey(r"SYSTEM\CurrentControlSet\Control\RadioManagement")
         .ok()
         .and_then(|k| k.get_value::<u32, _>("SystemRadioState").ok())
@@ -2946,25 +2960,34 @@ pub fn airplane_mode_summary() -> String {
                 .ok()
                 .and_then(|k| k.get_value::<u32, _>("").ok())
         });
-    match state {
-        Some(1) => "airplane: on=1 source=SystemRadioState note=write_requires_radio_manager_com".into(),
-        Some(0) => "airplane: on=0 source=SystemRadioState note=write_requires_radio_manager_com".into(),
-        Some(v) => format!("airplane: on={v} source=SystemRadioState note=write_requires_radio_manager_com"),
-        None => "airplane: on=(unreadable) note=open_ms-settings:network-airplanemode".into(),
-    }
+    let com = crate::windows_radio_com::get_radios_enabled().ok();
+    let on = match (com, reg_state) {
+        (Some(radios_on), _) => u8::from(!radios_on),
+        (None, Some(1)) => 1,
+        (None, Some(0)) => 0,
+        (None, Some(v)) => v.min(1) as u8,
+        (None, None) => {
+            return "airplane: on=(unreadable) note=open_ms-settings:network-airplanemode".into();
+        }
+    };
+    let src = if com.is_some() {
+        "IRadioManager+SystemRadioState"
+    } else {
+        "SystemRadioState"
+    };
+    format!("airplane: on={on} source={src}")
 }
 
 pub fn airplane_mode_apply(on: bool) -> Result<String, DomainError> {
-    let _ = on;
-    // Radio Management COM (IRadioManager) is required for a verified radio stack toggle.
-    // Writing SystemRadioState alone does not reliably disable radios — refuse fake success.
-    Err(DomainError::OperationNotPermitted(
-        "network.airplane_mode".into(),
-        format!(
-            "飞行模式写入需要 Radio Management COM；注册表单独写入不可验证。当前状态：{}。请用系统飞行模式页，或等待 COM 绑定。",
-            airplane_mode_summary()
-        ),
-    ))
+    crate::windows_radio_com::set_radios_enabled(!on)?;
+    let radios = crate::windows_radio_com::get_radios_enabled()?;
+    let airplane_now = !radios;
+    if airplane_now != on {
+        return Err(DomainError::ProviderError(format!(
+            "飞行模式 COM 回读不匹配：want_airplane={on} radios_enabled={radios}"
+        )));
+    }
+    Ok(format!("ok; {}", airplane_mode_summary()))
 }
 
 pub fn windows_features_summary() -> String {
@@ -3025,33 +3048,36 @@ pub fn startup_impact_redirect_summary() -> String {
 }
 
 pub fn local_account_preference_summary() -> String {
-    use winreg::enums::*;
-    use winreg::RegKey;
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let pref = hkcu
-        .open_subkey(r"Software\NewSettings")
-        .ok()
-        .and_then(|k| k.get_value::<String, _>("LocalAccountEmphasis").ok())
-        .unwrap_or_else(|| "local_visible".into());
+    let pref = local_account_emphasis_raw();
     let info = your_info_summary();
-    format!("local_account_pref: {pref} ; {info} ; note=preference_only_not_msa_wizard")
+    format!(
+        "local_account_pref: {pref} ; {info} ; note=rudderset_ui_preference_only_not_windows_account_policy"
+    )
 }
 
 pub fn local_account_preference_apply(mode: &str) -> Result<String, DomainError> {
     let m = mode.trim().to_ascii_lowercase();
     if m != "local_visible" && m != "microsoft_default" {
         return Err(DomainError::ValidationFailed(
-            "仅支持 local_visible / microsoft_default（Rudderset 界面偏好，不强制微软账户）".into(),
+            "仅支持 local_visible / microsoft_default（Rudderset 界面偏好，不修改 Windows 账户策略）".into(),
         ));
     }
     use winreg::enums::*;
     use winreg::RegKey;
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let (key, _) = hkcu
-        .create_subkey(r"Software\NewSettings")
-        .map_err(|e| DomainError::ProviderError(format!("打开 NewSettings 失败: {e}")))?;
+        .create_subkey(r"Software\Rudderset")
+        .map_err(|e| DomainError::ProviderError(format!("打开 Rudderset 偏好键失败: {e}")))?;
     key.set_value("LocalAccountEmphasis", &m)
         .map_err(|e| DomainError::ProviderError(format!("写入 LocalAccountEmphasis 失败: {e}")))?;
+    let readback = key
+        .get_value::<String, _>("LocalAccountEmphasis")
+        .map_err(|e| DomainError::ProviderError(format!("回读 LocalAccountEmphasis 失败: {e}")))?;
+    if readback != m {
+        return Err(DomainError::ProviderError(format!(
+            "本地账户界面偏好回读不匹配：want={m} got={readback}"
+        )));
+    }
     Ok(format!("ok; {}", local_account_preference_summary()))
 }
 

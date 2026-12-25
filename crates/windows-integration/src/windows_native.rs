@@ -1229,6 +1229,9 @@ impl SystemProvider for WindowsNativeProvider {
                 );
                 SettingValue::String(format!("{start:02}:00-{end:02}:00"))
             }
+            "system.display_night_light" => {
+                SettingValue::Bool(crate::windows_night_light::night_light_is_active().unwrap_or(false))
+            }
             "network.airplane_mode" => {
                 SettingValue::Bool(crate::windows_managed_ops::airplane_mode_summary().contains("on=1"))
             }
@@ -1239,7 +1242,7 @@ impl SystemProvider for WindowsNativeProvider {
                 SettingValue::String(crate::windows_managed_ops::startup_impact_redirect_summary())
             }
             "accounts.local_account_path" => {
-                SettingValue::String(crate::windows_managed_ops::local_account_preference_summary())
+                SettingValue::String(crate::windows_managed_ops::local_account_emphasis_raw())
             }
 
             _ => SettingValue::None,
@@ -2283,6 +2286,9 @@ impl SystemProvider for WindowsNativeProvider {
                     "ActiveHoursEnd",
                     end,
                 )?;
+            }
+            ("system.display_night_light", SettingValue::Bool(on)) => {
+                let _ = crate::windows_night_light::night_light_apply(*on)?;
             }
             ("network.airplane_mode", SettingValue::Bool(on)) => {
                 let _ = crate::windows_managed_ops::airplane_mode_apply(*on)?;
