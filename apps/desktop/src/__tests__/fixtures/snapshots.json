@@ -1,0 +1,1 @@
+[{"checksum_sha256":"f1f9a506faacb7c1b96c7e8264a9ede7acbc0bfe2e9428320bddf58a1c93692f","created_at":"2026-12-25T16:57:09.689691977Z","description":"首次启动 Rudderset 时自动捕获的配置基线","id":"snap-48fbd3ec-11f","integrity_valid":true,"item_count":368,"name":"初始系统基线快照","provider_mode":"sandbox_simulation","trigger":"manual"}]

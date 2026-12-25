@@ -336,6 +336,7 @@ export interface AdvancedSnapshot {
     version: string;
     class_name: string;
     signed: boolean;
+    signature_zh?: string;
     status: string;
   }[];
   provider_mode: ProviderMode;

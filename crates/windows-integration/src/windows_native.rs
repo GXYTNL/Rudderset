@@ -2,9 +2,9 @@ use crate::SystemProvider;
 use chrono::{DateTime, Utc};
 use new_settings_catalog::SettingsCatalog;
 use new_settings_domain::{
-    AdvancedSnapshot, DiskInfo, DomainError, DriverItem, InstalledAppItem, IntegrationStatus,
-    NetworkInterfaceInfo, ProcessItem, ProviderMode, RiskLevel, SecurityHealthSummary, ServiceItem,
-    SettingValue, StartupItem, SystemOverview,
+    AdvancedSnapshot, DiskInfo, DomainError, IntegrationStatus,
+    NetworkInterfaceInfo, ProviderMode, SecurityHealthSummary,
+    SettingValue, SystemOverview,
 };
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
@@ -6785,72 +6785,7 @@ impl SystemProvider for WindowsNativeProvider {
     }
 
     fn advanced_snapshot(&self) -> AdvancedSnapshot {
-        let mut startups = Vec::new();
-        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-        if let Ok(run) = hkcu.open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run") {
-            for item in run.enum_values().flatten() {
-                startups.push(StartupItem {
-                    id: format!("hkcu.{}", item.0),
-                    name: item.0,
-                    command: item.1.to_string(),
-                    location: r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run".into(),
-                    enabled: true,
-                    impact: "未评估".into(),
-                    publisher: "User Run".into(),
-                });
-            }
-        }
-
-        let mut sys = System::new_all();
-        sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-        let mut processes: Vec<ProcessItem> = sys
-            .processes()
-            .iter()
-            .map(|(pid, p)| ProcessItem {
-                pid: pid.as_u32(),
-                name: p.name().to_string_lossy().to_string(),
-                cpu_percent: (p.cpu_usage() * 10.0).round() / 10.0,
-                memory_mb: ((p.memory() as f64 / 1_048_576.0) * 10.0).round() / 10.0,
-                status: format!("{:?}", p.status()),
-            })
-            .collect();
-        processes.sort_by(|a, b| b.memory_mb.partial_cmp(&a.memory_mb).unwrap_or(std::cmp::Ordering::Equal));
-        processes.truncate(25);
-
-        let mut apps = Vec::new();
-        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-        if let Ok(uninst) = hklm.open_subkey(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall") {
-            for name in uninst.enum_keys().flatten().take(40) {
-                if let Ok(sub) = uninst.open_subkey(&name) {
-                    if let Ok(display_name) = sub.get_value::<String, _>("DisplayName") {
-                        apps.push(InstalledAppItem {
-                            id: name,
-                            name: display_name,
-                            publisher: sub.get_value::<String, _>("Publisher").unwrap_or_default(),
-                            version: sub.get_value::<String, _>("DisplayVersion").unwrap_or_default(),
-                            install_date: sub.get_value::<String, _>("InstallDate").unwrap_or_default(),
-                            size_mb: sub.get_value::<u32, _>("EstimatedSize").unwrap_or(0) as f64 / 1024.0,
-                        });
-                    }
-                }
-            }
-        }
-
-        AdvancedSnapshot {
-            startups,
-            services: vec![ServiceItem {
-                name: "wuauserv".into(),
-                display_name: "Windows Update".into(),
-                status: "Protected".into(),
-                start_type: "Manual".into(),
-                risk_level: RiskLevel::Critical,
-                description_zh: "受保护系统更新服务".into(),
-            }],
-            processes,
-            apps,
-            drivers: Vec::<DriverItem>::new(),
-            provider_mode: ProviderMode::WindowsNative,
-        }
+        crate::advanced_inventory::collect_advanced_snapshot()
     }
 
     fn set_startup_enabled(&self, id: &str, _enabled: bool) -> Result<(), DomainError> {

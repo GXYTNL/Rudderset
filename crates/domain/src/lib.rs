@@ -577,6 +577,9 @@ pub struct DriverItem {
     pub version: String,
     pub class_name: String,
     pub signed: bool,
+    /// Honest signature label: 已签名 / 未签名 / 未知. Empty when produced by older code.
+    #[serde(default)]
+    pub signature_zh: String,
     pub status: String,
 }
 

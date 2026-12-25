@@ -130,3 +130,82 @@ export function statusBadgeMeta(status: ImplementationStatus): { label: string; 
 export function needsAdminPermission(scope: PermissionScope | string | undefined): boolean {
   return scope === "ADMIN";
 }
+
+// ---- Appearance & first-run setup persistence (localStorage) ----
+
+export type ThemePreference = "light" | "dark" | "system";
+export type ResolvedTheme = "light" | "dark";
+
+export const THEME_STORAGE_KEY = "rudderset.theme";
+export const ACCENT_STORAGE_KEY = "rudderset.accent";
+export const SETUP_COMPLETED_KEY = "rudderset.setupCompleted";
+export const ACCENT_IDS = ["blue", "emerald", "violet", "coral", "amber"] as const;
+export type AccentId = (typeof ACCENT_IDS)[number];
+
+function resolveStorage(storage?: StorageLike | null): StorageLike | null {
+  try {
+    return storage ?? (typeof window !== "undefined" ? window.localStorage : null);
+  } catch {
+    return null;
+  }
+}
+
+function readKey(key: string, storage?: StorageLike | null): string | null {
+  try {
+    return resolveStorage(storage)?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writeKey(key: string, value: string, storage?: StorageLike | null): void {
+  try {
+    resolveStorage(storage)?.setItem(key, value);
+  } catch {
+    // ignore storage quota / private-mode errors
+  }
+}
+
+export function loadThemePreference(storage?: StorageLike | null): ThemePreference {
+  const raw = readKey(THEME_STORAGE_KEY, storage);
+  return raw === "light" || raw === "dark" || raw === "system" ? raw : "dark";
+}
+
+export function saveThemePreference(theme: ThemePreference, storage?: StorageLike | null): void {
+  writeKey(THEME_STORAGE_KEY, theme, storage);
+}
+
+export function loadAccent(storage?: StorageLike | null): AccentId {
+  const raw = readKey(ACCENT_STORAGE_KEY, storage);
+  return (ACCENT_IDS as readonly string[]).includes(raw ?? "") ? (raw as AccentId) : "blue";
+}
+
+export function saveAccent(accent: string, storage?: StorageLike | null): void {
+  if ((ACCENT_IDS as readonly string[]).includes(accent)) {
+    writeKey(ACCENT_STORAGE_KEY, accent, storage);
+  }
+}
+
+/** True until the user finishes (or explicitly skips) the first-run setup dialog. */
+export function isFirstRun(storage?: StorageLike | null): boolean {
+  return readKey(SETUP_COMPLETED_KEY, storage) !== "1";
+}
+
+export function markSetupCompleted(storage?: StorageLike | null): void {
+  writeKey(SETUP_COMPLETED_KEY, "1", storage);
+}
+
+export function systemPrefersDark(): boolean {
+  try {
+    return typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches
+      : true;
+  } catch {
+    return true;
+  }
+}
+
+export function resolveTheme(pref: ThemePreference, prefersDark: boolean): ResolvedTheme {
+  if (pref === "system") return prefersDark ? "dark" : "light";
+  return pref;
+}

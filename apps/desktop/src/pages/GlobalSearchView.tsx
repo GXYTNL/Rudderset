@@ -20,6 +20,8 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateSet
   const [maxRisk, setMaxRisk] = useState<RiskLevel | "">("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [elapsedUs, setElapsedUs] = useState(0);
+  const [searched, setSearched] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -34,9 +36,16 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateSet
         if (!cancelled) {
           setHits(res.hits);
           setElapsedUs(res.elapsed_us);
+          setSearched(true);
+          setSearchError(null);
         }
       })
-      .catch(() => {});
+      .catch((e) => {
+        if (!cancelled) {
+          setSearched(true);
+          setSearchError(e instanceof Error ? e.message : String(e));
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -108,6 +117,15 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateSet
         </div>
       </div>
 
+      {hits.length === 0 && (
+        <div className="metric-card" style={{ textAlign: "center", padding: 28, color: "var(--text-secondary)" }}>
+          {searchError
+            ? `搜索失败：${searchError}`
+            : searched
+              ? "没有匹配的设置项。可尝试其他关键词、拼音或首字母，或切换到高级模式查看高级设置。"
+              : "正在搜索…"}
+        </div>
+      )}
       <div className="settings-list search-results-list">
         {hits.map((hit) => {
           const badge = statusBadgeMeta(hit.item.status);

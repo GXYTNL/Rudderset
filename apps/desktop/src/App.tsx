@@ -31,6 +31,7 @@ import { CategoryBrowser } from "./components/CategoryBrowser";
 import { findSubcategoryForSetting } from "./categoryNav";
 import { SafetyWorkflowModal } from "./components/SafetyWorkflowModal";
 import { CommandPalette } from "./components/CommandPalette";
+import { SetupDialog, type SetupChoices } from "./components/SetupDialog";
 import { HomeDashboard } from "./pages/HomeDashboard";
 import { IntegrationCenter } from "./pages/IntegrationCenter";
 import { AdvancedManagement } from "./pages/AdvancedManagement";
@@ -40,10 +41,20 @@ import { OperationHistoryView } from "./pages/OperationHistoryView";
 import { GlobalSearchView } from "./pages/GlobalSearchView";
 import {
   isRegularSettingCategory,
+  isFirstRun,
+  loadAccent,
   loadDensityMode,
+  loadThemePreference,
+  markSetupCompleted,
   pickDefaultSplitCategory,
+  resolveTheme,
+  saveAccent,
   saveDensityMode,
+  saveThemePreference,
+  systemPrefersDark,
+  type AccentId,
   type DensityMode,
+  type ThemePreference,
 } from "./uiPrefs";
 
 const ACCENTS = [
@@ -52,11 +63,15 @@ const ACCENTS = [
   { id: "violet", color: "#b49cff", label: "极光紫" },
   { id: "coral", color: "#ff8e88", label: "珊瑚红" },
   { id: "amber", color: "#f7c948", label: "琥珀金" },
-];
+] as { id: AccentId; color: string; label: string }[];
 
 export const App: React.FC = () => {
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const [accent, setAccent] = useState("blue");
+  const [themePref, setThemePref] = useState<ThemePreference>(() => loadThemePreference());
+  const [systemDark, setSystemDark] = useState<boolean>(() => systemPrefersDark());
+  const theme = resolveTheme(themePref, systemDark);
+  const [accent, setAccent] = useState<AccentId>(() => loadAccent());
+  const [setupOpen, setSetupOpen] = useState<boolean>(() => isFirstRun());
+  const [setupFirstRun, setSetupFirstRun] = useState<boolean>(() => isFirstRun());
   const [density, setDensity] = useState<DensityMode>(() => loadDensityMode());
   const [activeView, setActiveView] = useState<string>("home");
   const [splitView, setSplitView] = useState(false);
@@ -68,11 +83,15 @@ export const App: React.FC = () => {
   const [secondaryFlat, setSecondaryFlat] = useState(false);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const keepSubcategoryRef = useRef(false);
+  const setupSnapshotRef = useRef<{ theme: ThemePreference; accent: AccentId; density: DensityMode } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const [appState, setAppState] = useState<AppStateSnapshot | null>(null);
   const [overview, setOverview] = useState<SystemOverview | null>(null);
   const [advanced, setAdvanced] = useState<AdvancedSnapshot | null>(null);
+  const [advancedLoading, setAdvancedLoading] = useState(false);
+  const [advancedError, setAdvancedError] = useState<string | null>(null);
+  const [advancedReloadKey, setAdvancedReloadKey] = useState(0);
   const [allSettings, setAllSettings] = useState<SettingDetail[]>([]);
   const [snapshots, setSnapshots] = useState<SnapshotSummary[]>([]);
   const [activeDiff, setActiveDiff] = useState<SnapshotDiff | null>(null);
@@ -132,18 +151,25 @@ export const App: React.FC = () => {
 
   // Lazily fetch heavy process/startup snapshot only when opening Advanced view.
   useEffect(() => {
-    if (activeView !== "advanced") return;
+    if (activeView !== "cat:advanced_management" && activeView !== "advanced") return;
     let cancelled = false;
+    setAdvancedLoading(true);
+    setAdvancedError(null);
     api
       .getAdvancedSnapshot()
       .then((adv) => {
         if (!cancelled) setAdvanced(adv);
       })
-      .catch(() => {});
+      .catch((e) => {
+        if (!cancelled) setAdvancedError(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => {
+        if (!cancelled) setAdvancedLoading(false);
+      });
     return () => {
       cancelled = true;
     };
-  }, [activeView]);
+  }, [activeView, advancedReloadKey]);
 
   /** After a setting change: refresh overview/history and only the touched settings — avoid re-reading all catalog values. */
   const refreshAfterChange = useCallback(async (settingIds: string[] = []) => {
@@ -218,10 +244,21 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
-  }, [theme]);
+    saveThemePreference(themePref);
+  }, [theme, themePref]);
+
+  // Follow Windows light/dark changes while the preference is "跟随系统".
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-accent", accent);
+    saveAccent(accent);
   }, [accent]);
 
   useEffect(() => {
@@ -604,11 +641,26 @@ export const App: React.FC = () => {
             </button>
             <button
               className="btn"
-              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-              title="切换浅色/深色主题"
+              onClick={() => setThemePref(theme === "dark" ? "light" : "dark")}
+              title={
+                themePref === "system"
+                  ? "当前跟随系统，点击改为" + (theme === "dark" ? "浅色" : "深色")
+                  : "切换浅色/深色主题"
+              }
             >
               {theme === "dark" ? <IconSun size={15} /> : <IconMoon size={15} />}
               <span>{theme === "dark" ? "浅色" : "深色"}</span>
+            </button>
+            <button
+              className="btn"
+              onClick={() => {
+                setupSnapshotRef.current = { theme: themePref, accent, density };
+                setSetupFirstRun(false);
+                setSetupOpen(true);
+              }}
+              title="重新打开初始化设置：主题、强调色、模式与界面密度"
+            >
+              <span>初始化设置</span>
             </button>
           </div>
         </header>
@@ -650,6 +702,9 @@ export const App: React.FC = () => {
               appMode={appState.mode}
               overview={overview}
               advanced={advanced}
+              advancedLoading={advancedLoading}
+              advancedError={advancedError}
+              onReloadAdvanced={() => setAdvancedReloadKey((k) => k + 1)}
               policyDetails={allSettings.filter((d) => d.item.category === "advanced_management")}
               onSwitchMode={handleSetMode}
               onProposeChange={handleProposeChange}
@@ -794,6 +849,45 @@ export const App: React.FC = () => {
         onClose={() => setPaletteOpen(false)}
         onSelectSetting={navigateToSetting}
       />
+
+      {setupOpen && (
+        <SetupDialog
+          firstRun={setupFirstRun}
+          accents={ACCENTS}
+          initial={{ theme: themePref, accent, density, mode: appState?.mode ?? "STANDARD" }}
+          onPreview={(c: SetupChoices) => {
+            setThemePref(c.theme);
+            setAccent(c.accent);
+            setDensity(c.density);
+          }}
+          onCancel={() => {
+            // Revert the live preview to what was active before reopening.
+            const snap = setupSnapshotRef.current;
+            if (snap) {
+              setThemePref(snap.theme);
+              setAccent(snap.accent);
+              setDensity(snap.density);
+            }
+            setSetupOpen(false);
+          }}
+          onFinish={async (c: SetupChoices) => {
+            setThemePref(c.theme);
+            setAccent(c.accent);
+            setDensity(c.density);
+            saveThemePreference(c.theme);
+            saveAccent(c.accent);
+            saveDensityMode(c.density);
+            markSetupCompleted();
+            setSetupOpen(false);
+            try {
+              await api.setAppMode(c.mode);
+              await refreshAll();
+            } catch (e) {
+              showToast(`模式保存失败：${e instanceof Error ? e.message : String(e)}`);
+            }
+          }}
+        />
+      )}
 
       {toast && <div className="toast-banner">{toast}</div>}
     </div>

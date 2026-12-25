@@ -73,6 +73,9 @@ export const CategoryBrowser: React.FC<Props> = ({
             返回分组
           </button>
         </div>
+        {cards.length === 0 && (
+          <div className="metric-card advanced-state">此分类下暂时没有可显示的设置项。</div>
+        )}
         {cards.map((card) => (
           <section key={card.name} className="settings-subcategory">
             <header className="settings-subcategory-header">
@@ -98,6 +101,9 @@ export const CategoryBrowser: React.FC<Props> = ({
             展开全部平铺
           </button>
         </div>
+        {cards.length === 0 && (
+          <div className="metric-card advanced-state">此分类下暂时没有可显示的设置项。</div>
+        )}
         <div className="subcategory-hub">
           {cards.map((card) => (
             <button
@@ -145,7 +151,16 @@ export const CategoryBrowser: React.FC<Props> = ({
         <span className="settings-subcategory-count">{selectedItems.length} 项</span>
       </div>
 
-      {!useExpanders && (
+      {selectedItems.length === 0 && (
+        <div className="metric-card advanced-state">
+          <div>此子分类下暂时没有可显示的设置项，可能在当前模式（标准模式）下被隐藏。</div>
+          <button type="button" className="btn" onClick={() => onSelectSubcategory(null)}>
+            返回子分类列表
+          </button>
+        </div>
+      )}
+
+      {!useExpanders && selectedItems.length > 0 && (
         <div className="settings-subcategory-body">{selectedItems.map(renderCard)}</div>
       )}
 

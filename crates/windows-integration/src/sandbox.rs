@@ -1083,6 +1083,7 @@ if setting_id == "advanced.cleanmgr" {
                 version: "32.0.15.6636".into(),
                 class_name: "Display".into(),
                 signed: true,
+                signature_zh: "仿真数据".into(),
                 status: "Running".into(),
             },
             DriverItem {
@@ -1091,6 +1092,7 @@ if setting_id == "advanced.cleanmgr" {
                 version: "31.0.24033.1003".into(),
                 class_name: "Display".into(),
                 signed: true,
+                signature_zh: "仿真数据".into(),
                 status: "Running".into(),
             },
             DriverItem {
@@ -1099,6 +1101,7 @@ if setting_id == "advanced.cleanmgr" {
                 version: "23.80.0.7".into(),
                 class_name: "Net".into(),
                 signed: true,
+                signature_zh: "仿真数据".into(),
                 status: "Running".into(),
             },
         ];

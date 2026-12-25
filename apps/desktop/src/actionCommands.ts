@@ -10,6 +10,10 @@ export const ACTION_COMMANDS: Record<string, string> = {
   "advanced.cleanmgr": "scan",
   "apps.installed_apps_uri": "refresh",
   "apps.optional_features": "refresh",
+  "apps.windows_features": "refresh",
+  // Button labels are 启动…; the backend accepts start and launches the tool when present.
+  "accessibility.voice_uri": "start",
+  "accessibility.eye_control": "start",
   "privacy.windows_security_uri": "refresh",
   "update.windows_update_uri": "refresh",
   "update.pause_restore": "resume",

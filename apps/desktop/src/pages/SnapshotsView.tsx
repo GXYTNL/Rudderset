@@ -109,6 +109,11 @@ export const SnapshotsView: React.FC<Props> = ({
         </div>
       )}
 
+      {snapshots.length === 0 && (
+        <div className="metric-card" style={{ textAlign: "center", padding: 28, color: "var(--text-secondary)" }}>
+          还没有配置快照。点击上方“创建快照”保存当前可恢复设置的状态，之后可以对比差异或恢复。
+        </div>
+      )}
       <div className="settings-list">
         {snapshots.map((snap) => (
           <div key={snap.id} className="setting-card">

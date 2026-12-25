@@ -105,7 +105,7 @@ export const CommandPalette: React.FC<Props> = ({
               >
                 <div style={{ flex: 1 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                    <span style={{ fontWeight: 600, fontSize: 14 }}>{hit.item.title_zh}</span>
+                    <span className="command-hit-title">{hit.item.title_zh}</span>
                     <span className={"badge " + badge.cls} style={{ fontSize: 10.5 }}>{badge.label}</span>
                     <span className={"badge risk-" + hit.item.risk_level.toLowerCase()} style={{ fontSize: 10.5 }}>
                       {hit.item.risk_level}

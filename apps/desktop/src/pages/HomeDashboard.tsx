@@ -138,6 +138,12 @@ export const HomeDashboard: React.FC<Props> = ({
         </div>
       )}
 
+      {!overview && (
+        <div className="metric-card" style={{ marginBottom: 18, color: "var(--text-secondary)", fontSize: 13 }}>
+          系统概览信息尚未加载或读取失败。稍后会自动重试，也可以重新打开本页。
+        </div>
+      )}
+
       {/* Quick Settings */}
       <div className="section-header">
         <h3>高频快捷开关（经过完整安全工作流与回读验证）</h3>
@@ -145,6 +151,11 @@ export const HomeDashboard: React.FC<Props> = ({
           全局智能搜索 (Ctrl+K)
         </button>
       </div>
+      {quickSettings.length === 0 && (
+        <div className="metric-card" style={{ color: "var(--text-secondary)", fontSize: 13 }}>
+          暂无可显示的快捷开关。
+        </div>
+      )}
       <div className="settings-list">
         {quickSettings.map((detail) => (
           <SettingCard

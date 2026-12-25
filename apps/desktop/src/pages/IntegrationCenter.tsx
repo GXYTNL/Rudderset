@@ -86,6 +86,11 @@ export const IntegrationCenter: React.FC<Props> = ({
       <div className="section-header">
         <h3>分项精细控制（每项均支持独立开关、自动快照与回滚）</h3>
       </div>
+      {details.length === 0 && (
+        <div className="metric-card" style={{ textAlign: "center", padding: 28, color: "var(--text-secondary)" }}>
+          尚未加载到替代集成的分项设置。
+        </div>
+      )}
       <div className="settings-list">
         {details.map((detail) => (
           <SettingCard
