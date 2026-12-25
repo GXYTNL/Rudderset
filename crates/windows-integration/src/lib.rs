@@ -5,6 +5,8 @@ pub mod windows_native;
 mod windows_audio_com;
 #[cfg(windows)]
 mod windows_endpoints;
+#[cfg(windows)]
+mod windows_managed_ops;
 
 use new_settings_catalog::SettingsCatalog;
 use new_settings_domain::{

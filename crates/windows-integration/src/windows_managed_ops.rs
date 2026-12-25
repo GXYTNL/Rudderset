@@ -1,0 +1,603 @@
+//! Managed Windows operations that must not be Software\Rudderset breadcrumbs.
+//! Included only on Windows.
+
+use new_settings_domain::DomainError;
+use std::ptr;
+
+fn wide(s: &str) -> Vec<u16> {
+    use std::os::windows::ffi::OsStrExt;
+    std::ffi::OsStr::new(s)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect()
+}
+
+fn from_wide(buf: &[u16]) -> String {
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..len])
+}
+
+fn run_powershell(script: &str) -> Result<String, DomainError> {
+    let output = std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            script,
+        ])
+        .output()
+        .map_err(|e| DomainError::ProviderError(format!("启动 powershell 失败: {e}")))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if !output.status.success() {
+        let detail = if !stderr.is_empty() {
+            stderr
+        } else if !stdout.is_empty() {
+            stdout
+        } else {
+            format!("exit={:?}", output.status.code())
+        };
+        return Err(DomainError::ProviderError(format!(
+            "PowerShell 失败: {detail}"
+        )));
+    }
+    Ok(if stdout.is_empty() { stderr } else { stdout })
+}
+
+fn validate_host_or_ip(raw: &str) -> Result<String, DomainError> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return Err(DomainError::ValidationFailed(
+            "请输入打印机 IP 或主机名".into(),
+        ));
+    }
+    if s.len() > 128 {
+        return Err(DomainError::ValidationFailed("主机名过长".into()));
+    }
+    if !s
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == ':')
+    {
+        return Err(DomainError::ValidationFailed(
+            "主机名仅允许字母数字、点、冒号与连字符".into(),
+        ));
+    }
+    Ok(s.to_string())
+}
+
+pub fn installed_apps_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let mut names: Vec<String> = Vec::new();
+    let mut push_hive = |root: RegKey, path: &str| {
+        if let Ok(uninst) = root.open_subkey(path) {
+            for key_name in uninst.enum_keys().flatten() {
+                if let Ok(sub) = uninst.open_subkey(&key_name) {
+                    if let Ok(display) = sub.get_value::<String, _>("DisplayName") {
+                        let display = display.trim();
+                        if !display.is_empty() {
+                            names.push(display.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    };
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    push_hive(hklm, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
+    push_hive(
+        RegKey::predef(HKEY_LOCAL_MACHINE),
+        r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+    );
+    push_hive(hkcu, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
+    names.sort();
+    names.dedup();
+    if names.is_empty() {
+        "installed_apps: none".into()
+    } else {
+        let shown: Vec<&str> = names.iter().take(60).map(|s| s.as_str()).collect();
+        format!("installed_apps ({}): {}", names.len(), shown.join(" || "))
+    }
+}
+
+pub fn system_restore_summary() -> String {
+    match run_powershell(
+        "Get-ComputerRestorePoint | Sort-Object CreationTime -Descending | Select-Object -First 8 | ForEach-Object { \"$($_.SequenceNumber)|$($_.CreationTime.ToString('s'))|$($_.Description)\" } | Out-String",
+    ) {
+        Ok(s) if !s.trim().is_empty() => format!("restore_points:\n{}", s.trim()),
+        Ok(_) => "restore_points: none_or_unavailable".into(),
+        Err(e) => format!("restore_points: query_failed ({e})"),
+    }
+}
+
+pub fn system_restore_create() -> Result<String, DomainError> {
+    let before =
+        run_powershell("(Get-ComputerRestorePoint | Measure-Object).Count")
+            .unwrap_or_else(|_| "0".into());
+    let desc = format!("Rudderset {}", chrono::Utc::now().format("%Y-%m-%d %H:%M"));
+    let script = format!(
+        "$ErrorActionPreference='Stop'; Checkpoint-Computer -Description '{}' -RestorePointType MODIFY_SETTINGS; Get-ComputerRestorePoint | Sort-Object CreationTime -Descending | Select-Object -First 3 | ForEach-Object {{ \"$($_.SequenceNumber)|$($_.CreationTime.ToString('s'))|$($_.Description)\" }} | Out-String",
+        desc.replace('\'', "''")
+    );
+    let out = run_powershell(&script)?;
+    let after = run_powershell("(Get-ComputerRestorePoint | Measure-Object).Count")
+        .unwrap_or_else(|_| before.clone());
+    if after.trim() == before.trim() && !out.to_lowercase().contains("rudderset") {
+        return Err(DomainError::ProviderError(format!(
+            "已请求创建还原点，但未观察到新还原点（常见原因：24 小时频率限制或缺少管理员权限）。查询输出: {}",
+            out.chars().take(240).collect::<String>()
+        )));
+    }
+    Ok(format!(
+        "created; before={}; after={}; latest:\n{}",
+        before.trim(),
+        after.trim(),
+        out.trim()
+    ))
+}
+
+pub fn apply_system_restore_command(cmd: &str) -> Result<String, DomainError> {
+    let c = cmd.trim();
+    if c.is_empty()
+        || c.eq_ignore_ascii_case("idle")
+        || c.eq_ignore_ascii_case("list")
+        || c.eq_ignore_ascii_case("refresh")
+    {
+        return Ok(system_restore_summary());
+    }
+    if c.eq_ignore_ascii_case("create") || c.eq_ignore_ascii_case("create_restore_point") {
+        return system_restore_create();
+    }
+    if c.starts_with("restore_to:") {
+        return Err(DomainError::OperationNotPermitted(
+            "system.system_restore".into(),
+            "回滚到历史还原点保持门禁，本构建不自动执行".into(),
+        ));
+    }
+    Err(DomainError::ValidationFailed(format!(
+        "未知系统还原命令 '{}'（支持: list|refresh|create；restore_to: 保持门禁）",
+        c
+    )))
+}
+
+fn device_instance_id(
+    set: windows_sys::Win32::Devices::DeviceAndDriverInstallation::HDEVINFO,
+    data: &windows_sys::Win32::Devices::DeviceAndDriverInstallation::SP_DEVINFO_DATA,
+) -> String {
+    use windows_sys::Win32::Devices::DeviceAndDriverInstallation::SetupDiGetDeviceInstanceIdW;
+    let mut buf = vec![0u16; 512];
+    let ok = unsafe {
+        SetupDiGetDeviceInstanceIdW(set, data, buf.as_mut_ptr(), buf.len() as u32, ptr::null_mut())
+    };
+    if ok == 0 {
+        return String::new();
+    }
+    from_wide(&buf)
+}
+
+fn device_friendly_name(
+    set: windows_sys::Win32::Devices::DeviceAndDriverInstallation::HDEVINFO,
+    data: &mut windows_sys::Win32::Devices::DeviceAndDriverInstallation::SP_DEVINFO_DATA,
+) -> String {
+    use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
+        SetupDiGetDeviceRegistryPropertyW, SPDRP_DEVICEDESC, SPDRP_FRIENDLYNAME,
+    };
+    let mut name_buf = vec![0u16; 512];
+    let mut reg_type = 0u32;
+    let mut required = 0u32;
+    let mut ok = unsafe {
+        SetupDiGetDeviceRegistryPropertyW(
+            set,
+            data,
+            SPDRP_FRIENDLYNAME,
+            &mut reg_type,
+            name_buf.as_mut_ptr() as *mut u8,
+            (name_buf.len() * 2) as u32,
+            &mut required,
+        )
+    };
+    if ok == 0 {
+        ok = unsafe {
+            SetupDiGetDeviceRegistryPropertyW(
+                set,
+                data,
+                SPDRP_DEVICEDESC,
+                &mut reg_type,
+                name_buf.as_mut_ptr() as *mut u8,
+                (name_buf.len() * 2) as u32,
+                &mut required,
+            )
+        };
+    }
+    if ok != 0 {
+        from_wide(&name_buf)
+    } else {
+        format!("dev-{}", data.DevInst)
+    }
+}
+
+/// List present PnP devices as enabled|name|instanceId. Caps at limit.
+pub fn pnp_devices_summary(limit: usize) -> String {
+    use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
+        CM_Get_DevNode_Status, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo,
+        SetupDiGetClassDevsW, CM_PROB_DISABLED, CR_SUCCESS, DIGCF_ALLCLASSES, DIGCF_PRESENT,
+        SP_DEVINFO_DATA,
+    };
+    let mut rows = Vec::new();
+    unsafe {
+        let set = SetupDiGetClassDevsW(
+            ptr::null(),
+            ptr::null(),
+            ptr::null_mut(),
+            DIGCF_PRESENT | DIGCF_ALLCLASSES,
+        );
+        if set == -1 || set == 0 {
+            return "devices: enum_failed".into();
+        }
+        let mut index = 0u32;
+        let mut counted = 0usize;
+        loop {
+            if counted >= limit {
+                break;
+            }
+            let mut data: SP_DEVINFO_DATA = std::mem::zeroed();
+            data.cbSize = std::mem::size_of::<SP_DEVINFO_DATA>() as u32;
+            if SetupDiEnumDeviceInfo(set, index, &mut data) == 0 {
+                break;
+            }
+            index += 1;
+            let id = device_instance_id(set, &data);
+            if id.is_empty() {
+                continue;
+            }
+            let name = device_friendly_name(set, &mut data);
+            let mut status = 0u32;
+            let mut problem = 0u32;
+            let cr = CM_Get_DevNode_Status(&mut status, &mut problem, data.DevInst, 0);
+            let enabled = !(cr == CR_SUCCESS && problem == CM_PROB_DISABLED);
+            let tag = if enabled { "on" } else { "off" };
+            rows.push(format!("{tag}|{name}|{id}"));
+            counted += 1;
+        }
+        SetupDiDestroyDeviceInfoList(set);
+    }
+    if rows.is_empty() {
+        "devices: none".into()
+    } else {
+        format!("devices ({}): {}", rows.len(), rows.join(" || "))
+    }
+}
+
+pub fn device_manager_summary() -> String {
+    pnp_devices_summary(50)
+}
+
+pub fn connected_devices_summary() -> String {
+    pnp_devices_summary(30)
+}
+
+fn locate_devinst(instance_id: &str) -> Result<u32, DomainError> {
+    use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{CM_Locate_DevNodeW, CR_SUCCESS};
+    let w = wide(instance_id);
+    let mut devinst = 0u32;
+    let cr = unsafe { CM_Locate_DevNodeW(&mut devinst, w.as_ptr(), 0) };
+    if cr != CR_SUCCESS {
+        return Err(DomainError::ProviderError(format!(
+            "CM_Locate_DevNodeW 失败 CONFIGRET={cr} id={instance_id}"
+        )));
+    }
+    Ok(devinst)
+}
+
+fn device_is_enabled(devinst: u32) -> bool {
+    use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
+        CM_Get_DevNode_Status, CM_PROB_DISABLED, CR_SUCCESS,
+    };
+    let mut status = 0u32;
+    let mut problem = 0u32;
+    let cr = unsafe { CM_Get_DevNode_Status(&mut status, &mut problem, devinst, 0) };
+    !(cr == CR_SUCCESS && problem == CM_PROB_DISABLED)
+}
+
+pub fn device_manager_apply(cmd: &str) -> Result<String, DomainError> {
+    use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
+        CM_Disable_DevNode, CM_Enable_DevNode, CM_DISABLE_PERSIST, CR_SUCCESS,
+    };
+    let c = cmd.trim();
+    if c.is_empty()
+        || c.eq_ignore_ascii_case("refresh")
+        || c.eq_ignore_ascii_case("list")
+        || c.eq_ignore_ascii_case("idle")
+    {
+        return Ok(device_manager_summary());
+    }
+    if c.eq_ignore_ascii_case("disable_selected") || c.eq_ignore_ascii_case("enable_selected") {
+        return Err(DomainError::ValidationFailed(
+            "请改用 disable:<实例ID> 或 enable:<实例ID>（先 refresh 查看列表）".into(),
+        ));
+    }
+    let (enable, id) = if let Some(rest) = c.strip_prefix("enable:") {
+        (true, rest.trim())
+    } else if let Some(rest) = c.strip_prefix("disable:") {
+        (false, rest.trim())
+    } else {
+        return Err(DomainError::ValidationFailed(format!(
+            "未知设备管理命令 '{c}'（支持: refresh|enable:<实例ID>|disable:<实例ID>）"
+        )));
+    };
+    if id.is_empty() {
+        return Err(DomainError::ValidationFailed("设备实例 ID 不能为空".into()));
+    }
+    let devinst = locate_devinst(id)?;
+    let before = device_is_enabled(devinst);
+    if before == enable {
+        return Ok(format!(
+            "noop; already_{}; {}",
+            if enable { "enabled" } else { "disabled" },
+            device_manager_summary()
+        ));
+    }
+    let cr = unsafe {
+        if enable {
+            CM_Enable_DevNode(devinst, 0)
+        } else {
+            CM_Disable_DevNode(devinst, CM_DISABLE_PERSIST)
+        }
+    };
+    if cr != CR_SUCCESS {
+        return Err(DomainError::ProviderError(format!(
+            "设备节点切换失败 CONFIGRET={cr}（通常需要管理员权限） id={id}"
+        )));
+    }
+    let after = device_is_enabled(devinst);
+    if after != enable {
+        return Err(DomainError::ProviderError(format!(
+            "已请求{}设备，但状态未变化 id={id}",
+            if enable { "启用" } else { "禁用" }
+        )));
+    }
+    Ok(format!(
+        "ok; {} -> {}; {}",
+        if before { "on" } else { "off" },
+        if after { "on" } else { "off" },
+        device_manager_summary()
+    ))
+}
+
+pub fn printer_add_by_ip(target: &str) -> Result<String, DomainError> {
+    let host = validate_host_or_ip(target)?;
+    let port_name = format!("IP_{}", host.replace(['.', ':'], "_"));
+    let printer_name = format!("TCP_{}", host.replace(['.', ':'], "_"));
+    let script = format!(
+        "$ErrorActionPreference='Stop'; $port='{port}'; $host='{host}'; $name='{pname}'; if (-not (Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) {{ Add-PrinterPort -Name $port -PrinterHostAddress $host }}; $driver = $null; foreach ($d in @('Microsoft IPP Class Driver','Generic / Text Only','Microsoft Print To PDF')) {{ if (Get-PrinterDriver -Name $d -ErrorAction SilentlyContinue) {{ $driver=$d; break }} }}; if (-not $driver) {{ throw '未找到可用打印机驱动（Microsoft IPP Class Driver / Generic / Text Only）' }}; if (-not (Get-Printer -Name $name -ErrorAction SilentlyContinue)) {{ Add-Printer -Name $name -DriverName $driver -PortName $port }}; Get-Printer -Name $name | Select-Object Name,DriverName,PortName,Shared | Format-List | Out-String",
+        port = port_name.replace('\'', "''"),
+        host = host.replace('\'', "''"),
+        pname = printer_name.replace('\'', "''"),
+    );
+    let out = run_powershell(&script)?;
+    let summary = crate::windows_endpoints::printers_summary();
+    if !summary.contains(&printer_name) && !summary.to_lowercase().contains(&host.to_lowercase()) {
+        return Err(DomainError::ProviderError(format!(
+            "PowerShell 声称已添加打印机，但 EnumPrinters 未看到 '{printer_name}'. ps={}; enum={summary}",
+            out.chars().take(200).collect::<String>()
+        )));
+    }
+    Ok(format!("added {printer_name}; {out}"))
+}
+
+pub fn data_usage_summary() -> String {
+    use sysinfo::Networks;
+    let networks = Networks::new_with_refreshed_list();
+    let mut parts = Vec::new();
+    let mut total_rx = 0u64;
+    let mut total_tx = 0u64;
+    for (name, data) in networks.iter() {
+        let rx = data.total_received();
+        let tx = data.total_transmitted();
+        total_rx += rx;
+        total_tx += tx;
+        parts.push(format!(
+            "{} rx={:.1}MB tx={:.1}MB",
+            name,
+            rx as f64 / 1_048_576.0,
+            tx as f64 / 1_048_576.0
+        ));
+    }
+    if parts.is_empty() {
+        "data_usage: no_adapters (session counters since boot; not billing-cycle)".into()
+    } else {
+        format!(
+            "data_usage session_total rx={:.1}MB tx={:.1}MB | {} (not billing-cycle)",
+            total_rx as f64 / 1_048_576.0,
+            total_tx as f64 / 1_048_576.0,
+            parts.into_iter().take(12).collect::<Vec<_>>().join(" || ")
+        )
+    }
+}
+
+pub fn language_features_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let preferred = hkcu
+        .open_subkey(r"Control Panel\Desktop")
+        .ok()
+        .and_then(|k| k.get_value::<String, _>("PreferredUILanguages").ok())
+        .unwrap_or_default();
+    let mut langs = Vec::new();
+    if let Ok(profile) = hkcu.open_subkey(r"Control Panel\International\User Profile") {
+        if let Ok(list) = profile.get_value::<String, _>("Languages") {
+            for part in list.split([';', ',', ' ']) {
+                let p = part.trim();
+                if !p.is_empty() {
+                    langs.push(p.to_string());
+                }
+            }
+        }
+        for sub in profile.enum_keys().flatten().take(20) {
+            langs.push(sub);
+        }
+    }
+    langs.sort();
+    langs.dedup();
+    format!(
+        "languages preferredUI='{}' installed=[{}]",
+        preferred,
+        langs.join(", ")
+    )
+}
+
+pub fn taskbar_overflow_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let Ok(root) = hkcu.open_subkey(r"Control Panel\NotifyIconSettings") else {
+        return "tray_icons: NotifyIconSettings unavailable".into();
+    };
+    let mut total = 0u32;
+    let mut promoted = 0u32;
+    let mut samples = Vec::new();
+    for key_name in root.enum_keys().flatten().take(80) {
+        total += 1;
+        if let Ok(sub) = root.open_subkey(&key_name) {
+            let is_promoted = sub.get_value::<u32, _>("IsPromoted").unwrap_or(0) != 0;
+            if is_promoted {
+                promoted += 1;
+            }
+            let exe = sub
+                .get_value::<String, _>("ExecutablePath")
+                .unwrap_or_else(|_| key_name.clone());
+            let short = std::path::Path::new(&exe).file_name().and_then(|s| s.to_str()).unwrap_or(&exe);
+            if samples.len() < 12 {
+                samples.push(format!(
+                    "{}:{}",
+                    if is_promoted { "pin" } else { "overflow" },
+                    short
+                ));
+            }
+        }
+    }
+    format!(
+        "tray_icons total={total} promoted={promoted} | {}",
+        samples.join(" || ")
+    )
+}
+
+pub fn phone_link_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let mut found = Vec::new();
+    let paths = [
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Applications",
+        r"SOFTWARE\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\PackageRepository\Packages",
+    ];
+    for path in paths {
+        if let Ok(root) = hklm.open_subkey(path) {
+            for name in root.enum_keys().flatten().take(400) {
+                let lower = name.to_lowercase();
+                if lower.contains("phoneexperiencehost")
+                    || lower.contains("yourphone")
+                    || lower.contains("microsoft.yourphone")
+                {
+                    found.push(name);
+                    break;
+                }
+            }
+        }
+        if !found.is_empty() {
+            break;
+        }
+    }
+    let exe_guess = std::path::Path::new(r"C:\Program Files\WindowsApps");
+    let path_note = if exe_guess.exists() {
+        "WindowsApps_present"
+    } else {
+        "WindowsApps_missing"
+    };
+    if found.is_empty() {
+        format!("phone_link: not_detected ({path_note}); pairing remains system page")
+    } else {
+        format!(
+            "phone_link: package_detected={} ({path_note}); pairing/linking remains system page",
+            found.join(",")
+        )
+    }
+}
+
+pub fn signin_options_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let ngc_path = std::path::Path::new(
+        r"C:\Windows\ServiceProfiles\LocalService\AppData\Local\Microsoft\Ngc",
+    );
+    let pin_folder = if ngc_path.exists() {
+        "ngc_folder=present"
+    } else {
+        "ngc_folder=absent"
+    };
+    let hello_face = hklm
+        .open_subkey(r"SOFTWARE\Microsoft\Windows\CurrentVersion\WinBio\Service\Face")
+        .is_ok();
+    let hello_fp = hklm
+        .open_subkey(r"SOFTWARE\Microsoft\Windows\CurrentVersion\WinBio\Service\Fingerprint")
+        .is_ok();
+    format!(
+        "signin_options: {pin_folder}; face_bio_key={hello_face}; fingerprint_bio_key={hello_fp}; enroll/change requires system security UI"
+    )
+}
+
+pub fn windows_backup_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let onedrive = hkcu
+        .open_subkey(r"Software\Microsoft\OneDrive")
+        .ok()
+        .and_then(|k| k.get_value::<String, _>("UserFolder").ok())
+        .unwrap_or_default();
+    let backup = hkcu
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\WindowsBackup")
+        .is_ok();
+    format!(
+        "windows_backup: onedrive_folder='{onedrive}'; windows_backup_key={backup}; manage remains system backup page"
+    )
+}
+
+pub fn voice_access_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let mut hit = false;
+    if let Ok(root) = hklm.open_subkey(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Applications") {
+        for name in root.enum_keys().flatten().take(500) {
+            let l = name.to_lowercase();
+            if l.contains("voiceaccess") || (l.contains("speech") && l.contains("onecore")) {
+                hit = true;
+                break;
+            }
+        }
+    }
+    format!("voice_access: package_hint={hit}; install/first-run remains system speech page")
+}
+
+pub fn eye_control_summary() -> String {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let mut hit = false;
+    if let Ok(root) = hklm.open_subkey(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Applications") {
+        for name in root.enum_keys().flatten().take(500) {
+            if name.to_lowercase().contains("eyecontrol") {
+                hit = true;
+                break;
+            }
+        }
+    }
+    format!("eye_control: package_hint={hit}; hardware setup remains system eye-control page")
+}
+

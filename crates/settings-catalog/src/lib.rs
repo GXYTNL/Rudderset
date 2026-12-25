@@ -809,7 +809,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "apps.installed_apps_uri",
             "已安装应用列表刷新",
             "Installed apps refresh",
-            "应用内刷新已安装应用清单（卸载程序注册表）",
+            "应用内枚举卸载程序注册表中的已安装应用列表",
             Apps, "已安装的应用", "Installed apps",
         )
         .pinyin("yianzhuang yingyong", "yazyy")
@@ -817,8 +817,9 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .tags(&["apps"])
         .uri("ms-settings:appsfeatures")
         .status(Managed).risk(Low).perm(User)
-        .control(SettingControl::Action { action_label: "刷新应用列表".into() }, SettingValue::String("idle".into()))
+        .control(SettingControl::Action { action_label: "刷新应用列表".into() }, SettingValue::String("refresh".into()))
         .hint(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")
+        .note("Managed：真实枚举 Uninstall 注册表；刷新不写 Rudderset 面包屑")
         .build(),
 
         // ======================== 6. ACCOUNTS ========================
@@ -826,16 +827,16 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "accounts.signin_options_uri",
             "Windows Hello 与登录选项",
             "Sign-in Options",
-            "打开 Windows 原生 PIN、指纹、人脸识别与密码管理页",
+            "只读展示 PIN/Windows Hello 相关痕迹；注册与变更仍需系统安全 UI",
             Accounts, "登录选项", "Sign-in options",
         )
         .pinyin("denglu xuanxiang mima pin", "dlxx")
         .aliases(&["密码", "PIN码", "Windows Hello", "指纹", "人脸"])
         .uri("ms-settings:signinoptions")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:signinoptions")
-        .note("Windows Hello / PIN / 生物识别注册必须由系统安全组件完成，应用内不能替代")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("signin_options".into()))
+        .hint("Ngc folder + WinBio service keys; enroll via ms-settings:signinoptions")
+        .note("ReadOnly：应用内只读摘要；注册/更改保留系统页")
         .build(),
 
         ItemBuilder::new(
@@ -1667,7 +1668,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "system.system_restore",
             "创建系统还原点",
             "Create system restore point",
-            "应用内创建还原点（沙箱模拟；Windows 上经确认后执行）。回滚到旧点保持门禁",
+            "应用内通过 Checkpoint-Computer 创建还原点并校验；回滚到旧点保持门禁",
             System, "关于 / 高级系统设置", "About / advanced system",
         )
         .pinyin("xitong huanyuan", "xthy")
@@ -1675,8 +1676,8 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .tags(&["system", "advanced"])
         .status(Managed).risk(High).perm(Admin).advanced()
         .control(SettingControl::Action { action_label: "创建还原点".into() }, SettingValue::String("idle".into()))
-        .hint("WMI SystemRestore / Checkpoint-Computer; sandbox records mock restore points")
-        .note("建议项：系统还原。回滚到历史点保持门禁")
+        .hint("Checkpoint-Computer / Get-ComputerRestorePoint; restore_to: gated")
+        .note("Managed：真实创建还原点；失败（含 24h 频率限制）会返回错误，不写 Rudderset 面包屑")
         .build(),
 
         // --- Devices ---
@@ -1684,22 +1685,16 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "devices.device_manager",
             "设备管理器操作",
             "Device Manager actions",
-            "应用内刷新设备列表意图，并可发出禁用/启用计划（需确认与历史记录）",
+            "应用内枚举 PnP 设备，并按实例 ID 启用/禁用（需确认与管理员权限）",
             BluetoothAndDevices, "设备", "Devices",
         )
         .pinyin("shebei guanliqi", "sbglq")
         .aliases(&["设备管理器", "禁用设备", "驱动", "错误代码", "devmgmt"])
         .tags(&["devices", "advanced"])
         .status(Managed).risk(High).perm(Admin).advanced()
-        .control(SettingControl::Select {
-            options: vec![
-                opt("refresh", "刷新设备列表", "Refresh device list"),
-                opt("disable_selected", "计划禁用当前选中设备", "Plan disable"),
-                opt("enable_selected", "计划启用当前选中设备", "Plan enable"),
-            ],
-        }, SettingValue::String("refresh".into()))
-        .hint("SetupAPI / PNPutil; sandbox keeps mock device tree in setting value history")
-        .note("建议项：设备管理器能力。本项提供受控启停计划")
+        .control(SettingControl::Text { placeholder: "refresh 或 enable:<实例ID> / disable:<实例ID>".into() }, SettingValue::String("refresh".into()))
+        .hint("SetupDiGetClassDevsW + CM_Enable/Disable_DevNode; value lists on|off|name|instanceId")
+        .note("Managed：真实枚举与启停；无实例 ID 的 disable_selected/enable_selected 会失败")
         .build(),
 
         ItemBuilder::new(
@@ -1757,7 +1752,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "devices.printers_add_by_ip",
             "按 IP / 主机名添加打印机",
             "Add printer by IP / hostname",
-            "跳过强制自动扫描，直接按 TCP/IP 或主机名提交添加计划（需确认；沙箱只记录意图）",
+            "按 TCP/IP 或主机名真实添加打印机端口与队列（需确认；失败返回错误）",
             BluetoothAndDevices, "打印机和扫描仪", "Printers & scanners",
         )
         .pinyin("tianjia dayinji ip", "tjdyj")
@@ -1765,8 +1760,8 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .tags(&["devices", "printers", "advanced"])
         .status(Managed).risk(Medium).perm(Admin).advanced()
         .control(SettingControl::Text { placeholder: "192.168.1.50 或 printer.local".into() }, SettingValue::String(String::new()))
-        .hint("Add-Printer -ConnectionName / TCP/IP port; sandbox records intent only")
-        .note("建议项：打印机添加体验。真实添加需管理员确认")
+        .hint("Add-PrinterPort + Add-Printer; verified via EnumPrintersW")
+        .note("Managed：PowerShell 添加后用 EnumPrinters 校验；不写 Rudderset 面包屑")
         .build(),
 
         ItemBuilder::new(
@@ -2130,10 +2125,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("windows beifen", "bf")
         .aliases(&["备份", "OneDrive备份"])
         .uri("ms-settings:backup")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:backup")
-        .note("Windows 备份与 OneDrive/微软账户深度绑定，保留系统页")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("backup".into()))
+        .hint("OneDrive UserFolder + WindowsBackup key; manage via ms-settings:backup")
+        .note("ReadOnly：只读探测；管理与还原向导保留系统页")
         .build(),
 
         // --- Time & Language ---
@@ -2260,10 +2255,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .pinyin("yuyin fangwen", "yy")
         .aliases(&["语音访问", "语音输入"])
         .uri("ms-settings:speech")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:speech")
-        .note("语音访问功能安装与首次设置依赖系统组件向导")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("voice".into()))
+        .hint("Appx package presence hint; install/first-run via ms-settings:speech")
+        .note("ReadOnly：只读探测；安装与向导保留系统页")
         .build(),
 
         // --- Privacy & Security ---
@@ -2683,19 +2678,19 @@ fn build_catalog_items() -> Vec<SettingItem> {
 
         ItemBuilder::new(
             "system.phone_link",
-            "手机连接 / Phone Link",
+            "Phone Link 包探测（只读）",
             "Mobile devices / Phone Link",
-            "打开系统手机连接页。配对与同步由 Phone Link 完成，本应用仅跳转",
+            "只读探测 Phone Link / Your Phone 包是否存在；配对与同步仍用系统页",
             System, "手机", "Mobile devices",
         )
         .pinyin("shouji lianjie", "sjlj")
         .aliases(&["手机连接", "Your Phone", "Phone Link", "安卓联动"])
         .tags(&["phone"])
         .uri("ms-settings:mobile-devices")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:mobile-devices")
-        .note("诚实 URI：启动系统页不等于应用内管理手机连接")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("phone_link".into()))
+        .hint("Appx PhoneExperienceHost/YourPhone presence; pairing via system page")
+        .note("ReadOnly：只读探测；配对/链接保留系统页")
         .build(),
 
         // Personalization: Fonts + lock screen extras
@@ -3026,10 +3021,10 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .aliases(&["眼球控制", "眼动", "eye control", "gaze"])
         .tags(&["accessibility"])
         .uri("ms-settings:easeofaccess-eyecontrol")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:easeofaccess-eyecontrol")
-        .note("依赖眼球追踪硬件与系统向导；无法在无硬件时伪造成功")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("eye".into()))
+        .hint("Appx EyeControl package hint; hardware setup via system page")
+        .note("ReadOnly：只读探测；硬件向导保留系统页")
         .build(),
 
         // Privacy: more app permission master switches
@@ -3330,17 +3325,17 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "network.data_usage",
             "数据使用情况",
             "Data usage",
-            "打开系统数据使用情况页（按网络查看用量）",
+            "应用内只读展示各适配器自开机以来的收发字节（非计费周期）",
             NetworkAndInternet, "数据使用情况", "Data usage",
         )
         .pinyin("shuju shiyong qingkuang", "sjsy")
         .aliases(&["数据用量", "流量", "data usage"])
         .tags(&["network"])
         .uri("ms-settings:datausage")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:datausage")
-        .note("用量统计由系统维护；应用内不做伪造读数")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("data_usage".into()))
+        .hint("sysinfo Networks total_received/transmitted since boot")
+        .note("ReadOnly：会话累计计数，不是运营商计费周期")
         .build(),
 
         ItemBuilder::new(
@@ -3364,33 +3359,40 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "system.graphics_settings",
             "图形设置",
             "Graphics settings",
-            "打开系统图形设置（按应用指定 GPU / 相关入口）",
+            "应用内开关硬件加速 GPU 计划（HwSchMode）；按应用 GPU 偏好仍见系统页",
             System, "显示", "Display",
         )
         .pinyin("tuxing shezhi", "txsz")
         .aliases(&["图形性能", "指定 GPU", "hardware-accelerated GPU scheduling"])
         .tags(&["display", "gpu"])
         .uri("ms-settings:display-advancedgraphics")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:display-advancedgraphics")
+        .status(Native).risk(Medium).perm(Admin)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("hw_scheduling_on", "硬件加速 GPU 计划：开", "HW scheduling on"),
+                opt("hw_scheduling_off", "硬件加速 GPU 计划：关", "HW scheduling off"),
+                opt("default", "默认", "Default"),
+            ],
+        }, SettingValue::String("hw_scheduling_off".into()))
+        .hint(r"HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers\HwSchMode")
+        .note("Native：HwSchMode；每应用 GPU 偏好仍用系统图形设置页")
         .build(),
 
         ItemBuilder::new(
             "system.notifications_settings",
             "通知",
             "Notifications",
-            "打开系统通知页（各应用通知与勿扰相关入口）",
+            "应用内开关：锁定屏幕上是否显示通知横幅",
             System, "通知", "Notifications",
         )
         .pinyin("tongzhi shezhi", "tzsz")
         .aliases(&["通知设置", "应用通知", "notifications"])
         .tags(&["notifications"])
         .uri("ms-settings:notifications")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:notifications")
-        .note("与 system.notifications_toast（总开关）互补")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\PushNotifications\NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK")
+        .note("Native：锁屏横幅；各应用逐项通知仍可在系统通知页管理")
         .build(),
 
         ItemBuilder::new(
@@ -3454,16 +3456,17 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "privacy.search_permissions",
             "搜索权限",
             "Search permissions",
-            "打开 Windows 搜索权限页",
+            "应用内开关：是否保存设备搜索历史",
             PrivacyAndSecurity, "搜索权限", "Search permissions",
         )
         .pinyin("sousuo quanxian", "ssqx")
         .aliases(&["Windows 搜索", "安全搜索", "search permissions"])
         .tags(&["privacy", "search"])
         .uri("ms-settings:search-permissions")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:search-permissions")
+        .status(Native).risk(Low).perm(User)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\SearchSettings\IsDeviceSearchHistoryEnabled")
+        .note("Native：设备搜索历史；云搜索等其余权限项仍可回落系统页")
         .build(),
 
         ItemBuilder::new(
@@ -3504,65 +3507,74 @@ fn build_catalog_items() -> Vec<SettingItem> {
             "personalization.taskbar_corner_overflow",
             "任务栏角溢出 / 其他系统托盘图标",
             "Taskbar corner overflow",
-            "打开任务栏页以管理托盘溢出图标",
+            "只读列出任务栏角/托盘图标及是否钉选（IsPromoted）",
             Personalization, "任务栏", "Taskbar",
         )
         .pinyin("renwulan jiao yichu tuopan", "rwlj")
         .aliases(&["系统托盘", "通知区域图标", "corner overflow"])
         .tags(&["taskbar"])
         .uri("ms-settings:taskbar")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:taskbar")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("tray".into()))
+        .hint(r"HKCU\Control Panel\NotifyIconSettings\*\IsPromoted")
+        .note("ReadOnly：枚举托盘图标；逐个钉选/隐藏仍可用系统任务栏页")
         .build(),
 
         ItemBuilder::new(
             "apps.advanced_app_settings",
             "高级应用设置",
             "Advanced app settings",
-            "打开高级应用设置入口",
+            "应用内选择应用安装来源（Anywhere / PreferStore / StoreOnly）",
             Apps, "高级应用设置", "Advanced app settings",
         )
         .pinyin("gaoji yingyong shezhi", "gjyy")
         .aliases(&["应用归档", "随处安装", "advanced app settings"])
         .tags(&["apps"])
         .uri("ms-settings:appsfeatures")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:appsfeatures")
+        .status(Native).risk(Medium).perm(Admin)
+        .control(SettingControl::Select {
+            options: vec![
+                opt("Anywhere", "任何来源", "Anywhere"),
+                opt("PreferStore", "优先 Microsoft Store", "Prefer Store"),
+                opt("StoreOnly", "仅 Microsoft Store", "Store only"),
+            ],
+        }, SettingValue::String("Anywhere".into()))
+        .hint(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\AicEnabled")
+        .note("Native：AicEnabled；应用归档等其余高级项仍可回落系统页")
         .build(),
 
         ItemBuilder::new(
             "devices.connected_devices",
             "已连接的设备",
             "Connected devices",
-            "打开蓝牙和设备页查看已连接设备",
+            "应用内只读列出当前存在的 PnP 设备（名称与实例 ID）",
             BluetoothAndDevices, "设备", "Devices",
         )
         .pinyin("yilianjie shebei", "yljsb")
         .aliases(&["连接的设备", "添加设备", "connected devices"])
         .tags(&["devices"])
         .uri("ms-settings:bluetooth")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:bluetooth")
-        .note("与 devices.bluetooth_uri（应用内电源/已配对列表）互补")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("connected".into()))
+        .hint("SetupDiGetClassDevsW DIGCF_PRESENT|ALLCLASSES sample")
+        .note("ReadOnly：设备树摘要；配对向导仍可回落系统")
         .build(),
 
         ItemBuilder::new(
             "time.language_features",
             "语言功能包",
             "Language features",
-            "打开语言与区域页以添加显示语言与可选功能包",
+            "只读列出首选 UI 语言与已安装语言配置",
             TimeAndLanguage, "语言和区域", "Language & region",
         )
         .pinyin("yuyan gongneng bao", "yygb")
         .aliases(&["语言包", "可选语言功能", "language pack"])
         .tags(&["language"])
         .uri("ms-settings:regionlanguage")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:regionlanguage")
+        .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
+        .control(SettingControl::ReadOnly, SettingValue::String("languages".into()))
+        .hint(r"HKCU\Control Panel\Desktop\PreferredUILanguages + International\User Profile")
+        .note("ReadOnly：语言列表；添加语言包向导保留系统页")
         .build(),
 
     ]
@@ -3683,32 +3695,47 @@ mod tests {
         assert_eq!(bitlocker.status, ReadOnly);
         let spaces = catalog.get("system.storage_spaces").unwrap();
         assert_eq!(spaces.status, Managed);
-        let stay_uri = [            "accounts.signin_options_uri",
+        let stay_uri = [
             "accounts.family_uri",
-            "accounts.windows_backup_uri",
-            "accessibility.voice_uri",
-            "system.recovery_reset",
             "accounts.email_accounts",
-            "accessibility.eye_control",
             "system.focus_assist",
             "system.focus_session_duration",
             "system.display_brightness_adaptive",
-            "system.phone_link",
+            "system.recovery_reset",
             "update.optional_updates",
-            "network.data_usage",
-            "system.graphics_settings",
-            "system.notifications_settings",
-            "privacy.search_permissions",
-            "personalization.taskbar_corner_overflow",
-            "apps.advanced_app_settings",
-            "devices.connected_devices",
-            "time.language_features",
         ];
         for id in stay_uri {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Uri, "{} must stay Uri", id);
             assert!(matches!(item.control, SettingControl::UriLink), "{} must be UriLink", id);
         }
+        
+        let readonly_now = [
+            "accounts.signin_options_uri",
+            "accounts.windows_backup_uri",
+            "accessibility.voice_uri",
+            "accessibility.eye_control",
+            "system.phone_link",
+            "network.data_usage",
+            "personalization.taskbar_corner_overflow",
+            "devices.connected_devices",
+            "time.language_features",
+        ];
+        for id in readonly_now {
+            let item = catalog.get(id).expect(id);
+            assert_eq!(item.status, ReadOnly, "{} should be ReadOnly", id);
+            assert!(!matches!(item.control, SettingControl::UriLink), "{} must not be UriLink", id);
+        }
+        for id in [
+            "system.graphics_settings",
+            "system.notifications_settings",
+            "privacy.search_permissions",
+            "apps.advanced_app_settings",
+        ] {
+            let item = catalog.get(id).expect(id);
+            assert_eq!(item.status, Native, "{} should be Native", id);
+        }
+
         let default_apps = catalog.get("apps.default_apps_uri").unwrap();
         assert_eq!(default_apps.status, Managed, "default apps should be Managed read-only associations");
         assert!(!matches!(default_apps.control, SettingControl::UriLink));
@@ -3723,7 +3750,7 @@ mod tests {
                 acc.5 + s.unsupported_count,
             )
         });
-        assert_eq!(totals.2, 20, "expected exactly 20 honest URI remainders, got {}", totals.2);
+        assert_eq!(totals.2, 7, "expected exactly 7 honest URI remainders, got {}", totals.2);
         assert_eq!(totals.4, 0, "storage spaces should no longer be Planned");
     }
 }

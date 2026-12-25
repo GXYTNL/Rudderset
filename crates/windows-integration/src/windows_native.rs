@@ -507,14 +507,14 @@ impl SystemProvider for WindowsNativeProvider {
             "system.startup_recovery" => {
                 SettingValue::Bool(Self::read_hklm_dword(r"SYSTEM\CurrentControlSet\Control\CrashControl", "AutoReboot", 1) != 0)
             }
-            "system.system_restore" => SettingValue::String("idle".into()),
+            "system.system_restore" => SettingValue::String(crate::windows_managed_ops::system_restore_summary()),
             "devices.autoplay_uri" => {
                 SettingValue::Bool(Self::read_hkcu_dword(
                     r"Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers",
                     "DisableAutoplay", 0) == 0)
             }
-            "devices.device_manager" => SettingValue::String("refresh".into()),
-            "devices.printers_add_by_ip" => SettingValue::String(String::new()),
+            "devices.device_manager" => SettingValue::String(crate::windows_managed_ops::device_manager_summary()),
+            "devices.printers_add_by_ip" => SettingValue::String(crate::windows_endpoints::printers_summary()),
             "network.adapter_advanced" => {
                 let v = Self::read_hklm_dword(r"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters", "DisabledComponents", 0);
                 SettingValue::String(if v == 0 { "ipv6_enabled" } else { "ipv6_disabled" }.to_string())
@@ -541,7 +541,40 @@ impl SystemProvider for WindowsNativeProvider {
                 let t = Self::read_hklm_string(r"SYSTEM\CurrentControlSet\Services\W32Time\Parameters", "Type", "NTP");
                 SettingValue::Bool(t.eq_ignore_ascii_case("NTP") || t.eq_ignore_ascii_case("AllSync"))
             }
-            "apps.installed_apps_uri" => SettingValue::String("idle".into()),
+
+            "accounts.signin_options_uri" => SettingValue::String(crate::windows_managed_ops::signin_options_summary()),
+            "accounts.windows_backup_uri" => SettingValue::String(crate::windows_managed_ops::windows_backup_summary()),
+            "accessibility.voice_uri" => SettingValue::String(crate::windows_managed_ops::voice_access_summary()),
+            "accessibility.eye_control" => SettingValue::String(crate::windows_managed_ops::eye_control_summary()),
+            "system.phone_link" => SettingValue::String(crate::windows_managed_ops::phone_link_summary()),
+            "network.data_usage" => SettingValue::String(crate::windows_managed_ops::data_usage_summary()),
+            "system.graphics_settings" => {
+                let v = Self::read_hklm_dword(r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", 1);
+                SettingValue::String(match v {
+                    2 => "hw_scheduling_on",
+                    1 => "hw_scheduling_off",
+                    _ => "default",
+                }.into())
+            }
+            "system.notifications_settings" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\PushNotifications",
+                "NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK",
+                1,
+            ) != 0),
+            "privacy.search_permissions" => SettingValue::Bool(Self::read_hkcu_dword(
+                r"Software\Microsoft\Windows\CurrentVersion\SearchSettings",
+                "IsDeviceSearchHistoryEnabled",
+                1,
+            ) != 0),
+            "personalization.taskbar_corner_overflow" => SettingValue::String(crate::windows_managed_ops::taskbar_overflow_summary()),
+            "apps.advanced_app_settings" => {
+                let v = Self::read_hklm_string(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer", "AicEnabled", "Anywhere");
+                SettingValue::String(v)
+            }
+            "devices.connected_devices" => SettingValue::String(crate::windows_managed_ops::connected_devices_summary()),
+            "time.language_features" => SettingValue::String(crate::windows_managed_ops::language_features_summary()),
+
+            "apps.installed_apps_uri" => SettingValue::String(crate::windows_managed_ops::installed_apps_summary()),
             "advanced.uac_prompt_policy" => {
                 let v = Self::read_hklm_dword(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "ConsentPromptBehaviorAdmin", 5);
                 SettingValue::String(v.to_string())
@@ -726,7 +759,6 @@ impl SystemProvider for WindowsNativeProvider {
             }
             "system.troubleshoot" => SettingValue::String("idle".into()),
             "system.recovery_advanced_startup" => SettingValue::String("idle".into()),
-            "system.phone_link" => SettingValue::String("idle".into()),
             "personalization.fonts_cleartype" => SettingValue::Bool(
                 Self::read_hkcu_dword(r"Control Panel\Desktop", "FontSmoothingType", 2) == 2,
             ),
@@ -1145,25 +1177,16 @@ impl SystemProvider for WindowsNativeProvider {
                 Self::write_hklm_dword(r"SYSTEM\CurrentControlSet\Control\CrashControl", "AutoReboot", if *on { 1 } else { 0 })?;
             }
             ("system.system_restore", SettingValue::String(cmd)) => {
-                Self::write_hkcu_string(r"Software\Rudderset\SystemRestore", "LastCommand", cmd)?;
-                if cmd.starts_with("restore_to:") {
-                    return Err(DomainError::OperationNotPermitted(
-                        "system.system_restore".into(),
-                        "回滚到历史还原点保持门禁，本构建不自动执行".into(),
-                    ));
-                }
+                let _result = crate::windows_managed_ops::apply_system_restore_command(cmd)?;
             }
             ("devices.autoplay_uri", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers", "DisableAutoplay", if *on { 0 } else { 1 })?;
             }
             ("devices.device_manager", SettingValue::String(op)) => {
-                Self::write_hkcu_string(r"Software\\Rudderset\\DeviceManager", "LastOp", op)?;
+                let _result = crate::windows_managed_ops::device_manager_apply(op)?;
             }
             ("devices.printers_add_by_ip", SettingValue::String(target)) => {
-                if target.trim().is_empty() {
-                    return Err(DomainError::ValidationFailed("请输入打印机 IP 或主机名".into()));
-                }
-                Self::write_hkcu_string(r"Software\Rudderset\Printers", "PendingAddByIp", target)?;
+                let _result = crate::windows_managed_ops::printer_add_by_ip(target)?;
             }
             ("network.adapter_advanced", SettingValue::String(mode)) => {
                 let v = if mode == "ipv6_disabled" { 0xFFu32 } else { 0 };
@@ -1187,7 +1210,12 @@ impl SystemProvider for WindowsNativeProvider {
                 Self::write_hklm_string(r"SYSTEM\CurrentControlSet\Services\W32Time\Parameters", "Type", if *on { "NTP" } else { "NoSync" })?;
             }
             ("apps.installed_apps_uri", SettingValue::String(_)) => {
-                Self::write_hkcu_string(r"Software\Rudderset\Apps", "LastRefresh", &chrono::Utc::now().to_rfc3339())?;
+                // Refresh is a read-only enumeration; value is sourced on next read.
+                let summary = crate::windows_managed_ops::installed_apps_summary();
+                if summary.starts_with("installed_apps: none") {
+                    // still ok — empty machine
+                }
+                let _ = summary;
             }
             ("advanced.uac_prompt_policy", SettingValue::String(level)) => {
                 let v: u32 = level.parse().unwrap_or(5);
@@ -1273,6 +1301,42 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("time.language_uri", SettingValue::String(lang)) => {
                 Self::write_hkcu_string(r"Control Panel\Desktop", "PreferredUILanguages", lang)?;
+            }
+            
+            ("system.graphics_settings", SettingValue::String(mode)) => {
+                let v = match mode.as_str() {
+                    "hw_scheduling_on" => 2u32,
+                    "hw_scheduling_off" => 1u32,
+                    _ => 0u32,
+                };
+                if v == 0 {
+                    Self::write_hklm_dword(r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", 1)?;
+                } else {
+                    Self::write_hklm_dword(r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", v)?;
+                }
+            }
+            ("system.notifications_settings", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\PushNotifications",
+                    "NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("privacy.search_permissions", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(
+                    r"Software\Microsoft\Windows\CurrentVersion\SearchSettings",
+                    "IsDeviceSearchHistoryEnabled",
+                    if *on { 1 } else { 0 },
+                )?;
+            }
+            ("apps.advanced_app_settings", SettingValue::String(mode)) => {
+                let v = match mode.as_str() {
+                    "StoreOnly" | "store_only" => "StoreOnly",
+                    "PreferStore" | "prefer_store" => "PreferStore",
+                    "Anywhere" | "anywhere" => "Anywhere",
+                    other => other,
+                };
+                Self::write_hklm_string(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer", "AicEnabled", v)?;
             }
             ("gaming.graphics_uri", SettingValue::String(mode)) => {
                 let v = match mode.as_str() {

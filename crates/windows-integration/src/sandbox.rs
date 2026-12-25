@@ -187,7 +187,68 @@ impl SystemProvider for SandboxProvider {
                         "回滚到历史还原点保持门禁，沙箱不自动执行".into(),
                     ));
                 }
+                if cmd == "create" || cmd == "create_restore_point" {
+                    let stamp = chrono::Utc::now().to_rfc3339();
+                    let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                    let mock = format!("restore_points:\n1|{}|Rudderset sandbox", stamp);
+                    guard.values.insert(setting_id.to_string(), SettingValue::String(mock));
+                    self.persist(&guard)?;
+                    return Ok(());
+                }
             }
+        }
+        if setting_id == "devices.device_manager" {
+            if let SettingValue::String(op) = value {
+                if op == "disable_selected" || op == "enable_selected" {
+                    return Err(DomainError::ValidationFailed(
+                        "请改用 disable:<实例ID> 或 enable:<实例ID>（沙箱示例: enable:SANDBOX/DEV/1）".into(),
+                    ));
+                }
+                if op == "refresh" || op == "list" || op == "idle" || op.is_empty() {
+                    let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                    guard.values.insert(
+                        setting_id.to_string(),
+                        SettingValue::String(
+                            "devices (2): on|Sandbox Audio|SANDBOX/DEV/1 || off|Sandbox Modem|SANDBOX/DEV/2".into(),
+                        ),
+                    );
+                    self.persist(&guard)?;
+                    return Ok(());
+                }
+                if op.starts_with("enable:") || op.starts_with("disable:") {
+                    let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                    guard.values.insert(setting_id.to_string(), SettingValue::String(format!("ok; {}", op)));
+                    self.persist(&guard)?;
+                    return Ok(());
+                }
+            }
+        }
+        if setting_id == "devices.printers_add_by_ip" {
+            if let SettingValue::String(target) = value {
+                let t = target.trim();
+                if t.is_empty() {
+                    return Err(DomainError::ValidationFailed("请输入打印机 IP 或主机名".into()));
+                }
+                if !t.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == ':') {
+                    return Err(DomainError::ValidationFailed("主机名仅允许字母数字、点、冒号与连字符".into()));
+                }
+                let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                guard.values.insert(
+                    setting_id.to_string(),
+                    SettingValue::String(format!("added TCP_{} (sandbox)", t.replace(['.', ':'], "_"))),
+                );
+                self.persist(&guard)?;
+                return Ok(());
+            }
+        }
+        if setting_id == "apps.installed_apps_uri" {
+            let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+            guard.values.insert(
+                setting_id.to_string(),
+                SettingValue::String("installed_apps (3): Sandbox App || Demo Browser || Toolchain".into()),
+            );
+            self.persist(&guard)?;
+            return Ok(());
         }
         if setting_id == "system.storage_spaces" {
             match value {
