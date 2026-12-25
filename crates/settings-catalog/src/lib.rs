@@ -658,6 +658,177 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .source_hint("Explorer\\Advanced\\AutoCheckSelect")
         .build(),
 
+        ItemBuilder::new(
+            "personalization.explorer_show_recent",
+            "快速访问显示最近使用的文件",
+            "Show recently used files in Quick access",
+            "在文件资源管理器快速访问中显示最近使用的文件（对应文件夹选项）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("kuaisufangwen zuijin wenjian", "ksfwzj")
+        .aliases(&["最近使用的文件", "ShowRecent", "quick access recent", "最近的文件"])
+        .tags(&["explorer", "folder-options"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\ShowRecent")
+        .note("Native：写入 ShowRecent 并回读。此项来自「文件夹选项」，不是设置应用主页开关。")
+        .source_hint("Explorer\\Advanced\\ShowRecent")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_show_frequent",
+            "快速访问显示常用文件夹",
+            "Show frequently used folders in Quick access",
+            "在文件资源管理器快速访问中显示常用文件夹（对应文件夹选项）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("kuaisufangwen changyong wenjianjia", "ksfwcy")
+        .aliases(&["常用文件夹", "ShowFrequent", "quick access frequent"])
+        .tags(&["explorer", "folder-options"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\ShowFrequent")
+        .note("Native：写入 ShowFrequent 并回读。此项来自「文件夹选项」。")
+        .source_hint("Explorer\\Advanced\\ShowFrequent")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_show_office_files",
+            "快速访问显示 Office.com 文件",
+            "Show files from Office.com in Quick access",
+            "在快速访问中显示来自 Office.com 的文件（对应文件夹选项；旧版系统可能无此键）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("kuaisufangwen office wenjian", "ksfwoffice")
+        .aliases(&["Office.com", "ShowCloudFilesInQuickAccess", "云文件快速访问"])
+        .tags(&["explorer", "folder-options"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\ShowCloudFilesInQuickAccess")
+        .note("Native：写入 ShowCloudFilesInQuickAccess 并回读。缺省键按显示处理；此项来自「文件夹选项」。")
+        .source_hint("Explorer\\Advanced\\ShowCloudFilesInQuickAccess")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_separate_process",
+            "在单独的进程中打开文件夹窗口",
+            "Launch folder windows in a separate process",
+            "每个文件夹窗口使用独立 explorer 进程（对应文件夹选项；稳定性更好但占用更高）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("dandu jincheng wenjianjia", "ddjc")
+        .aliases(&["单独进程", "SeparateProcess", "separate process"])
+        .tags(&["explorer", "folder-options"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\SeparateProcess")
+        .note("Native：写入 SeparateProcess 并回读。此项来自「文件夹选项」；已打开窗口可能需重新打开。")
+        .source_hint("Explorer\\Advanced\\SeparateProcess")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_restore_folders",
+            "登录时还原上一个文件夹窗口",
+            "Restore previous folder windows at logon",
+            "下次登录时重新打开注销前的文件夹窗口（对应文件夹选项）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("denglu huanyuan wenjianjia", "dlhy")
+        .aliases(&["还原文件夹窗口", "PersistBrowsers", "restore folders at logon"])
+        .tags(&["explorer", "folder-options"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\PersistBrowsers")
+        .note("Native：写入 PersistBrowsers 并回读。此项来自「文件夹选项」。")
+        .source_hint("Explorer\\Advanced\\PersistBrowsers")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_icons_only",
+            "始终显示图标，从不显示缩略图",
+            "Always show icons, never thumbnails",
+            "以图标代替缩略图预览（对应文件夹选项；可加快含大量图片的文件夹打开）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("yizhi xianshi tubiao suoluetu", "yztb")
+        .aliases(&["从不显示缩略图", "IconsOnly", "never thumbnails", "只显示图标"])
+        .tags(&["explorer", "folder-options", "performance"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\IconsOnly")
+        .note("Native：写入 IconsOnly 并回读。此项来自「文件夹选项」。")
+        .source_hint("Explorer\\Advanced\\IconsOnly")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_thumbnail_icon",
+            "在缩略图上显示文件图标",
+            "Display file icon on thumbnails",
+            "缩略图右下角叠显示类型图标（对应文件夹选项）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("suoluetu wenjian tubiao", "slttb")
+        .aliases(&["缩略图图标", "ShowTypeOverlay", "file icon on thumbnails"])
+        .tags(&["explorer", "folder-options"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\ShowTypeOverlay")
+        .note("Native：写入 ShowTypeOverlay 并回读。此项来自「文件夹选项」。")
+        .source_hint("Explorer\\Advanced\\ShowTypeOverlay")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_hide_empty_drives",
+            "隐藏空驱动器",
+            "Hide empty drives",
+            "在此电脑中隐藏没有介质的驱动器（对应文件夹选项）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("yincang kong qudongqi", "yckdq")
+        .aliases(&["隐藏空驱动器", "HideDrivesWithNoMedia", "hide empty drives"])
+        .tags(&["explorer", "folder-options"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\HideDrivesWithNoMedia")
+        .note("Native：写入 HideDrivesWithNoMedia 并回读。此项来自「文件夹选项」。")
+        .source_hint("Explorer\\Advanced\\HideDrivesWithNoMedia")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_sharing_wizard",
+            "使用共享向导",
+            "Use Sharing Wizard",
+            "使用简单共享向导而不是高级共享属性页（对应文件夹选项）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("gongxiang xiangdao", "gxxd")
+        .aliases(&["共享向导", "SharingWizardOn", "sharing wizard"])
+        .tags(&["explorer", "folder-options", "network"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\SharingWizardOn")
+        .note("Native：写入 SharingWizardOn 并回读。此项来自「文件夹选项」。")
+        .source_hint("Explorer\\Advanced\\SharingWizardOn")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.explorer_sync_provider_notifications",
+            "显示同步提供程序通知",
+            "Show sync provider notifications",
+            "显示 OneDrive 等同步提供程序的状态通知（对应文件夹选项）",
+            Personalization, "文件资源管理器", "File Explorer",
+        )
+        .pinyin("tongbu tigongchengxu tongzhi", "tbtz")
+        .aliases(&["同步提供程序", "ShowSyncProviderNotifications", "OneDrive 通知"])
+        .tags(&["explorer", "folder-options"])
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\ShowSyncProviderNotifications")
+        .note("Native：写入 ShowSyncProviderNotifications 并回读。此项来自「文件夹选项」。")
+        .source_hint("Explorer\\Advanced\\ShowSyncProviderNotifications")
+        .build(),
+
+
 
 
         ItemBuilder::new(
@@ -1670,8 +1841,45 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Native).risk(Low).perm(Admin)
         .control(SettingControl::Toggle, SettingValue::Bool(true))
         .hint(r"HKLM\SYSTEM\CurrentControlSet\Services\W32Time\Parameters\Type (NTP/NoSync)")
-        .note("时区选择/额外时钟仍可走系统日期时间页")
+        .note("时区与夏令时见 time.time_zone / time.auto_dst；额外时钟见 time.additional_clocks")
         .build(),
+
+        ItemBuilder::new(
+            "time.time_zone",
+            "时区",
+            "Time zone",
+            "设置 Windows 时区（使用时区键名，例如 China Standard Time；可用 tzutil /l 列出）",
+            TimeAndLanguage, "日期和时间", "Date & time",
+        )
+        .pinyin("shiqu timezone", "sq")
+        .aliases(&["时区", "TimeZoneKeyName", "tzutil", "time zone"])
+        .tags(&["time"])
+        .uri("ms-settings:dateandtime")
+        .status(Native).risk(Medium).perm(Admin).recoverable(true)
+        .control(SettingControl::Text { placeholder: "China Standard Time".into() }, SettingValue::String("China Standard Time".into()))
+        .hint(r"HKLM\SYSTEM\CurrentControlSet\Control\TimeZoneInformation\TimeZoneKeyName + tzutil /s")
+        .note("Native：读取 TimeZoneKeyName；写入走 tzutil /s 并回读。需管理员或「更改时区」权限。不在开发机构造真实改时区。")
+        .source_hint("TimeZoneKeyName / tzutil")
+        .build(),
+
+        ItemBuilder::new(
+            "time.auto_dst",
+            "自动调整夏令时",
+            "Automatically adjust clock for daylight saving time",
+            "根据时区规则自动调整夏令时（无夏令时的时区可能无明显季节变化）",
+            TimeAndLanguage, "日期和时间", "Date & time",
+        )
+        .pinyin("xia ling shi zidong", "xlss")
+        .aliases(&["夏令时", "DST", "DynamicDaylightTimeDisabled", "daylight saving"])
+        .tags(&["time"])
+        .uri("ms-settings:dateandtime")
+        .status(Native).risk(Medium).perm(Admin).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKLM\...\TimeZoneInformation\DynamicDaylightTimeDisabled + tzutil /s …_dstoff")
+        .note("Native：通过 tzutil 对当前时区启用/禁用 DST 并回读 DynamicDaylightTimeDisabled（0=自动开）。需管理员权限。")
+        .source_hint("DynamicDaylightTimeDisabled / tzutil")
+        .build(),
+
 
         ItemBuilder::new(
             "time.language_uri",
@@ -4093,6 +4301,25 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .build(),
 
         ItemBuilder::new(
+            "accessibility.underline_shortcuts",
+            "访问键下划线",
+            "Underline access keys",
+            "始终显示菜单与控件访问键的下划线（无需按 Alt）",
+            Accessibility, "键盘", "Keyboard",
+        )
+        .pinyin("fangwenjian xiahuaxian", "fwjxhx")
+        .aliases(&["下划线快捷键", "访问键", "KeyboardCues", "underline shortcuts", "access keys"])
+        .tags(&["accessibility", "keyboard"])
+        .uri("ms-settings:easeofaccess-keyboard")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"SPI_GET/SETKEYBOARDCUES (0x100A/0x100B)")
+        .note("Native：SystemParametersInfoW KEYBOARDCUES 读写并回读。对应辅助功能 > 键盘。")
+        .source_hint("SPI_KEYBOARDCUES")
+        .build(),
+
+
+        ItemBuilder::new(
             "accessibility.mouse_keys",
             "鼠标键",
             "Mouse keys",
@@ -5389,6 +5616,19 @@ mod tests {
             "devices.mouse_pointer_sonar",
             "system.battery_percentage",
             "apps.default_terminal",
+            "personalization.explorer_show_recent",
+            "personalization.explorer_show_frequent",
+            "personalization.explorer_show_office_files",
+            "personalization.explorer_separate_process",
+            "personalization.explorer_restore_folders",
+            "personalization.explorer_icons_only",
+            "personalization.explorer_thumbnail_icon",
+            "personalization.explorer_hide_empty_drives",
+            "personalization.explorer_sharing_wizard",
+            "personalization.explorer_sync_provider_notifications",
+            "accessibility.underline_shortcuts",
+            "time.time_zone",
+            "time.auto_dst",
         ] {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Native, "{} should be Native", id);

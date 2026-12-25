@@ -1,3 +1,26 @@
+## Unreleased — local upgrade (Explorer folder options + underline access keys + time zone/DST, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +13 Native** (total **275**): Native **187** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `personalization.explorer_show_recent` — ShowRecent, readback（文件夹选项）
+  - `personalization.explorer_show_frequent` — ShowFrequent, readback（文件夹选项）
+  - `personalization.explorer_show_office_files` — ShowCloudFilesInQuickAccess, readback（文件夹选项）
+  - `personalization.explorer_separate_process` — SeparateProcess, readback（文件夹选项）
+  - `personalization.explorer_restore_folders` — PersistBrowsers, readback（文件夹选项）
+  - `personalization.explorer_icons_only` — IconsOnly, readback（文件夹选项）
+  - `personalization.explorer_thumbnail_icon` — ShowTypeOverlay, readback（文件夹选项）
+  - `personalization.explorer_hide_empty_drives` — HideDrivesWithNoMedia, readback（文件夹选项）
+  - `personalization.explorer_sharing_wizard` — SharingWizardOn, readback（文件夹选项）
+  - `personalization.explorer_sync_provider_notifications` — ShowSyncProviderNotifications, readback（文件夹选项）
+  - `accessibility.underline_shortcuts` — SPI_GET/SETKEYBOARDCUES, readback
+  - `time.time_zone` — TimeZoneKeyName + tzutil /s, Admin, readback
+  - `time.auto_dst` — DynamicDaylightTimeDisabled + tzutil `_dstoff`, Admin, readback
+- History: PreviousValue restore for all new Native items.
+- Placement: File Explorer subcategory（诚实标注来自文件夹选项）; Accessibility > Keyboard; Time & language > Date & time.
+- Skipped this round (honesty): Start recently added apps（不稳定用户/策略键）; Explorer preview pane（按文件夹 bags）; country/region GeoID beyond LocaleName.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (battery % + mouse trails/sonar/vanish + auto accent + wallpaper fit + notif sound + virtual desktops + default terminal, 2026-12-25 Asia/Shanghai)
 
 - **Catalog +10 Native** (total **262**): Native **174** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.

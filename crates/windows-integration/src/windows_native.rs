@@ -276,6 +276,127 @@ impl WindowsNativeProvider {
         Ok(())
     }
 
+    /// SPI_SETKEYBOARDCUES puts the BOOL in uiParam (pvParam must be null).
+    fn spi_set_keyboard_cues(on: bool) -> Result<(), DomainError> {
+        let ok = unsafe {
+            SystemParametersInfoW(
+                0x100B, // SPI_SETKEYBOARDCUES
+                if on { 1 } else { 0 },
+                std::ptr::null_mut(),
+                0x01 | 0x02,
+            )
+        };
+        if ok == 0 {
+            return Err(DomainError::ProviderError(
+                "SystemParametersInfoW(SPI_SETKEYBOARDCUES) 失败".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn explorer_adv_bool(name: &str, default: u32) -> bool {
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+            name,
+            default,
+        ) != 0
+    }
+
+    fn set_explorer_adv_bool(name: &str, on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+        Self::write_hkcu_dword(path, name, if on { 1 } else { 0 })?;
+        let got = Self::read_hkcu_dword(path, name, if on { 0 } else { 1 });
+        if (got != 0) != on {
+            return Err(DomainError::ProviderError(format!(
+                "{name} 回读不匹配：want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    const TZ_INFO: &'static str = r"SYSTEM\CurrentControlSet\Control\TimeZoneInformation";
+
+    fn time_zone_key_name() -> String {
+        Self::read_hklm_string(Self::TZ_INFO, "TimeZoneKeyName", "")
+    }
+
+    fn auto_dst_enabled() -> bool {
+        // DynamicDaylightTimeDisabled: 0 = adjust automatically, 1 = disabled
+        Self::read_hklm_dword(Self::TZ_INFO, "DynamicDaylightTimeDisabled", 0) == 0
+    }
+
+    fn tzutil_set(zone_arg: &str) -> Result<(), DomainError> {
+        let output = std::process::Command::new("tzutil")
+            .args(["/s", zone_arg])
+            .output()
+            .map_err(|e| DomainError::ProviderError(format!("启动 tzutil 失败（可能需要管理员）: {e}")))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            return Err(DomainError::ProviderError(format!(
+                "tzutil /s 失败 status={:?} stderr={stderr} stdout={stdout}",
+                output.status.code()
+            )));
+        }
+        Ok(())
+    }
+
+    fn set_time_zone_key(id: &str) -> Result<(), DomainError> {
+        let id = id.trim();
+        if id.is_empty() {
+            return Err(DomainError::ValidationFailed("时区键名不能为空".into()));
+        }
+        if id.chars().any(|c| matches!(c, '&' | '|' | '<' | '>' | '^' | '"' | '\n' | '\r' | '/' | '\\')) {
+            return Err(DomainError::ValidationFailed(
+                "时区键名含非法字符；请使用 tzutil /l 中的键名（如 China Standard Time）".into(),
+            ));
+        }
+        // Strip accidental _dstoff; DST is controlled by time.auto_dst.
+        let base = id.strip_suffix("_dstoff").unwrap_or(id);
+        let keep_dst = Self::auto_dst_enabled();
+        let arg = if keep_dst {
+            base.to_string()
+        } else {
+            format!("{base}_dstoff")
+        };
+        Self::tzutil_set(&arg)?;
+        let got = Self::time_zone_key_name();
+        if !got.eq_ignore_ascii_case(base) {
+            return Err(DomainError::ProviderError(format!(
+                "TimeZoneKeyName 回读不匹配：want={base} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn set_auto_dst(on: bool) -> Result<(), DomainError> {
+        let zone = Self::time_zone_key_name();
+        if zone.is_empty() {
+            return Err(DomainError::ProviderError(
+                "无法读取当前 TimeZoneKeyName，不能切换夏令时".into(),
+            ));
+        }
+        let arg = if on {
+            zone.clone()
+        } else {
+            format!("{zone}_dstoff")
+        };
+        Self::tzutil_set(&arg)?;
+        // Some zones without DST may leave the flag unchanged via tzutil; write HKLM for preference + readback.
+        let disabled = if on { 0u32 } else { 1u32 };
+        let current = Self::read_hklm_dword(Self::TZ_INFO, "DynamicDaylightTimeDisabled", 0);
+        if current != disabled {
+            Self::write_hklm_dword(Self::TZ_INFO, "DynamicDaylightTimeDisabled", disabled)?;
+        }
+        let got = Self::auto_dst_enabled();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "DynamicDaylightTimeDisabled 回读不匹配：want_auto={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
     fn default_terminal_from_reg() -> String {
         let path = r"Console\%Startup";
         let console = Self::read_hkcu_string(
@@ -1056,7 +1177,9 @@ impl SystemProvider for WindowsNativeProvider {
             "time.date_time_uri" => {
                 let t = Self::read_hklm_string(r"SYSTEM\CurrentControlSet\Services\W32Time\Parameters", "Type", "NTP");
                 SettingValue::Bool(t.eq_ignore_ascii_case("NTP") || t.eq_ignore_ascii_case("AllSync"))
-            }
+            },
+            "time.time_zone" => SettingValue::String(Self::time_zone_key_name()),
+            "time.auto_dst" => SettingValue::Bool(Self::auto_dst_enabled()),
 
             "accounts.signin_options_uri" => SettingValue::String(crate::windows_managed_ops::signin_options_summary()),
             "accounts.windows_backup_uri" => SettingValue::String(crate::windows_managed_ops::windows_backup_summary()),
@@ -1373,6 +1496,7 @@ impl SystemProvider for WindowsNativeProvider {
             "accessibility.sticky_keys" => SettingValue::Bool(crate::windows_accessibility::sticky_keys_on()),
             "accessibility.filter_keys" => SettingValue::Bool(crate::windows_accessibility::filter_keys_on()),
             "accessibility.toggle_keys" => SettingValue::Bool(crate::windows_accessibility::toggle_keys_on()),
+            "accessibility.underline_shortcuts" => SettingValue::Bool(Self::spi_get_bool(0x100A)),
             "accessibility.mouse_keys" => SettingValue::Bool(crate::windows_accessibility::mouse_keys_on()),
             "accessibility.text_cursor_indicator" => SettingValue::Bool(Self::read_hkcu_dword(
                 r"Software\Microsoft\Accessibility",
@@ -1628,6 +1752,16 @@ impl SystemProvider for WindowsNativeProvider {
             "personalization.explorer_item_checkboxes" => SettingValue::Bool(
                 Self::read_hkcu_dword(EXPLORER_ADV, "AutoCheckSelect", 0) != 0
             ),
+            "personalization.explorer_show_recent" => SettingValue::Bool(Self::explorer_adv_bool("ShowRecent", 1)),
+            "personalization.explorer_show_frequent" => SettingValue::Bool(Self::explorer_adv_bool("ShowFrequent", 1)),
+            "personalization.explorer_show_office_files" => SettingValue::Bool(Self::explorer_adv_bool("ShowCloudFilesInQuickAccess", 1)),
+            "personalization.explorer_separate_process" => SettingValue::Bool(Self::explorer_adv_bool("SeparateProcess", 0)),
+            "personalization.explorer_restore_folders" => SettingValue::Bool(Self::explorer_adv_bool("PersistBrowsers", 0)),
+            "personalization.explorer_icons_only" => SettingValue::Bool(Self::explorer_adv_bool("IconsOnly", 0)),
+            "personalization.explorer_thumbnail_icon" => SettingValue::Bool(Self::explorer_adv_bool("ShowTypeOverlay", 1)),
+            "personalization.explorer_hide_empty_drives" => SettingValue::Bool(Self::explorer_adv_bool("HideDrivesWithNoMedia", 1)),
+            "personalization.explorer_sharing_wizard" => SettingValue::Bool(Self::explorer_adv_bool("SharingWizardOn", 1)),
+            "personalization.explorer_sync_provider_notifications" => SettingValue::Bool(Self::explorer_adv_bool("ShowSyncProviderNotifications", 1)),
             "personalization.start_show_most_used" => SettingValue::Bool(Self::read_hkcu_dword(
                 EXPLORER_ADV,
                 "Start_TrackProgs",
@@ -2325,6 +2459,12 @@ impl SystemProvider for WindowsNativeProvider {
             ("time.date_time_uri", SettingValue::Bool(on)) => {
                 Self::write_hklm_string(r"SYSTEM\CurrentControlSet\Services\W32Time\Parameters", "Type", if *on { "NTP" } else { "NoSync" })?;
             }
+            ("time.time_zone", SettingValue::String(id)) => {
+                Self::set_time_zone_key(id)?;
+            }
+            ("time.auto_dst", SettingValue::Bool(on)) => {
+                Self::set_auto_dst(*on)?;
+            }
             ("apps.installed_apps_uri", SettingValue::String(_)) => {
                 // Refresh is a read-only enumeration; value is sourced on next read.
                 let summary = crate::windows_managed_ops::installed_apps_summary();
@@ -2603,6 +2743,36 @@ impl SystemProvider for WindowsNativeProvider {
                         "AutoCheckSelect 回读不匹配：want={on} got={got}"
                     )));
                 }
+            }
+            ("personalization.explorer_show_recent", SettingValue::Bool(on)) => {
+                Self::set_explorer_adv_bool("ShowRecent", *on)?;
+            }
+            ("personalization.explorer_show_frequent", SettingValue::Bool(on)) => {
+                Self::set_explorer_adv_bool("ShowFrequent", *on)?;
+            }
+            ("personalization.explorer_show_office_files", SettingValue::Bool(on)) => {
+                Self::set_explorer_adv_bool("ShowCloudFilesInQuickAccess", *on)?;
+            }
+            ("personalization.explorer_separate_process", SettingValue::Bool(on)) => {
+                Self::set_explorer_adv_bool("SeparateProcess", *on)?;
+            }
+            ("personalization.explorer_restore_folders", SettingValue::Bool(on)) => {
+                Self::set_explorer_adv_bool("PersistBrowsers", *on)?;
+            }
+            ("personalization.explorer_icons_only", SettingValue::Bool(on)) => {
+                Self::set_explorer_adv_bool("IconsOnly", *on)?;
+            }
+            ("personalization.explorer_thumbnail_icon", SettingValue::Bool(on)) => {
+                Self::set_explorer_adv_bool("ShowTypeOverlay", *on)?;
+            }
+            ("personalization.explorer_hide_empty_drives", SettingValue::Bool(on)) => {
+                Self::set_explorer_adv_bool("HideDrivesWithNoMedia", *on)?;
+            }
+            ("personalization.explorer_sharing_wizard", SettingValue::Bool(on)) => {
+                Self::set_explorer_adv_bool("SharingWizardOn", *on)?;
+            }
+            ("personalization.explorer_sync_provider_notifications", SettingValue::Bool(on)) => {
+                Self::set_explorer_adv_bool("ShowSyncProviderNotifications", *on)?;
             }
             ("personalization.start_show_most_used", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(EXPLORER_ADV, "Start_TrackProgs", if *on { 1 } else { 0 })?;
@@ -3112,6 +3282,15 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("accessibility.toggle_keys", SettingValue::Bool(on)) => {
                 crate::windows_accessibility::set_toggle_keys(*on)?;
+            }
+            ("accessibility.underline_shortcuts", SettingValue::Bool(on)) => {
+                Self::spi_set_keyboard_cues(*on)?;
+                let got = Self::spi_get_bool(0x100A);
+                if got != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "KeyboardCues 回读不匹配：want={on} got={got}"
+                    )));
+                }
             }
             ("accessibility.mouse_keys", SettingValue::Bool(on)) => {
                 crate::windows_accessibility::set_mouse_keys(*on)?;

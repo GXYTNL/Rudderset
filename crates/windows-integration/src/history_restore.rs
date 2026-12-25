@@ -1443,7 +1443,33 @@ mod tests {
             &SettingValue::String("windows_terminal".into()),
         );
         assert_eq!(plan, HistoryRestore::PreviousValue);
-
+        for id in [
+            "personalization.explorer_show_recent",
+            "personalization.explorer_show_frequent",
+            "personalization.explorer_show_office_files",
+            "personalization.explorer_separate_process",
+            "personalization.explorer_restore_folders",
+            "personalization.explorer_icons_only",
+            "personalization.explorer_thumbnail_icon",
+            "personalization.explorer_hide_empty_drives",
+            "personalization.explorer_sharing_wizard",
+            "personalization.explorer_sync_provider_notifications",
+            "accessibility.underline_shortcuts",
+            "time.auto_dst",
+        ] {
+            let plan = plan_history_restore(
+                id,
+                &SettingValue::Bool(false),
+                &SettingValue::Bool(true),
+            );
+            assert_eq!(plan, HistoryRestore::PreviousValue, "{id}");
+        }
+        let plan = plan_history_restore(
+            "time.time_zone",
+            &SettingValue::String("China Standard Time".into()),
+            &SettingValue::String("UTC".into()),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
 
     }
 
