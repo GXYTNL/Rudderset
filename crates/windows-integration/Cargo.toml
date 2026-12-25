@@ -22,6 +22,9 @@ windows-sys = { version = "0.59", features = [
     "Win32_Graphics_Printing",
     "Win32_Media_Audio",
     "Win32_NetworkManagement_WiFi",
+    "Win32_NetworkManagement_Ndis",
     "Win32_NetworkManagement_Rras",
     "Win32_Devices_Bluetooth",
+    "Win32_Devices_Display",
+    "Win32_System_Com",
 ] }

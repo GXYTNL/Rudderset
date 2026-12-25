@@ -67,7 +67,7 @@ impl WindowsNativeProvider {
             .create_subkey(path)
             .map_err(|e| DomainError::ProviderError(format!("HKCU open {}: {}", path, e)))?;
         key.set_value(name, &value)
-            .map_err(|e| DomainError::ProviderError(format!("HKCU write {}\{}: {}", path, name, e)))?;
+            .map_err(|e| DomainError::ProviderError(format!("HKCU write {path} / {name}: {e}")))?;
         Ok(())
     }
 
@@ -84,7 +84,7 @@ impl WindowsNativeProvider {
             .create_subkey(path)
             .map_err(|e| DomainError::ProviderError(format!("HKCU open {}: {}", path, e)))?;
         key.set_value(name, &value)
-            .map_err(|e| DomainError::ProviderError(format!("HKCU write {}\{}: {}", path, name, e)))?;
+            .map_err(|e| DomainError::ProviderError(format!("HKCU write {path} / {name}: {e}")))?;
         Ok(())
     }
 
@@ -101,7 +101,7 @@ impl WindowsNativeProvider {
             .create_subkey(path)
             .map_err(|e| DomainError::ProviderError(format!("HKLM requires Admin ({}): {}", path, e)))?;
         key.set_value(name, &value)
-            .map_err(|e| DomainError::ProviderError(format!("HKLM write {}\{}: {}", path, name, e)))?;
+            .map_err(|e| DomainError::ProviderError(format!("HKLM write {path} / {name}: {e}")))?;
         Ok(())
     }
 
@@ -118,7 +118,7 @@ impl WindowsNativeProvider {
             .create_subkey(path)
             .map_err(|e| DomainError::ProviderError(format!("HKLM requires Admin ({}): {}", path, e)))?;
         key.set_value(name, &value)
-            .map_err(|e| DomainError::ProviderError(format!("HKLM write {}\{}: {}", path, name, e)))?;
+            .map_err(|e| DomainError::ProviderError(format!("HKLM write {path} / {name}: {e}")))?;
         Ok(())
     }
 

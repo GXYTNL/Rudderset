@@ -2,6 +2,8 @@ pub mod sandbox;
 #[cfg(windows)]
 pub mod windows_native;
 #[cfg(windows)]
+mod windows_audio_com;
+#[cfg(windows)]
 mod windows_endpoints;
 
 use new_settings_catalog::SettingsCatalog;

@@ -558,8 +558,8 @@ fn build_catalog_items() -> Vec<SettingItem> {
                 opt("3840x2160@60", "3840×2160 @ 60Hz", "3840x2160@60"),
             ],
         }, SettingValue::String("keep".into()))
-        .hint(r"EnumDisplaySettingsW / ChangeDisplaySettingsExW / EnumDisplayDevicesW; HDR via ms-settings:display")
-        .note("应用内读取主显示器模式与多显示器枚举，并可切换已列出的分辨率/刷新率；HDR 与复杂拓扑仍请用系统显示页")
+        .hint(r"EnumDisplaySettingsW / ChangeDisplaySettingsExW / EnumDisplayDevicesW / DisplayConfigGetDeviceInfo(HDR)")
+        .note("应用内读取主显示器模式与多显示器枚举，并可切换已列出的分辨率/刷新率；HDR 支持/启用状态经 DisplayConfig 查询")
         .source_hint("Display API + monitor enum")
         .build(),
 
@@ -657,7 +657,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .status(Managed).risk(Low).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(true))
         .hint(r"BluetoothFindFirstRadio / BluetoothEnableDiscovery / BluetoothEnableIncomingConnections")
-        .note("应用内检测蓝牙无线电并切换可被发现/可连接状态（非完整电量开关）；配对向导仍打开系统页")
+        .note("应用内切换可发现/可连接并校验 API 返回值与状态；非完整无线电电源开关，配对仍用系统页")
         .source_hint("Bluetooth radio API")
         .build(),
 
@@ -749,8 +749,8 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:network-wifi")
         .status(Managed).risk(Medium).perm(User)
         .control(SettingControl::Action { action_label: "刷新 WLAN 扫描".into() }, SettingValue::String("idle".into()))
-        .hint(r"WlanOpenHandle / WlanGetAvailableNetworkList / WlanConnect / WlanDisconnect")
-        .note("应用内经 WLAN API 扫描 SSID；disconnect / connect:<已保存配置文件> 可操作。新网络凭据向导回落系统页")
+        .hint(r"WlanOpenHandle / WlanGetAvailableNetworkList / WlanGetProfileList / WlanSetProfile / WlanConnect / WlanDisconnect")
+        .note("界面提供扫描列表、已保存配置连接、断开，以及 SSID+密码加入新网络（WlanSetProfile）；企业 EAP 等仍可用系统页")
         .source_hint("WLAN API SSID list")
         .build(),
 
@@ -766,8 +766,8 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:network-vpn")
         .status(Managed).risk(Medium).perm(User)
         .control(SettingControl::Action { action_label: "刷新 VPN 列表".into() }, SettingValue::String("idle".into()))
-        .hint(r"RasEnumEntriesW; RasDial/HangUp not yet — errors instead of no-op")
-        .note("应用内经 RAS 枚举 VPN 条目；拨号/挂断尚未实现，会明确报错而非伪造成功。新建向导可用系统页")
+        .hint(r"RasEnumEntriesW / RasEnumConnectionsW / RasDialW / RasHangUpW")
+        .note("界面列出 VPN 条目并支持连接/断开（经确认与操作历史）；新建向导与交互式凭据仍可用系统页")
         .source_hint("RAS phonebook")
         .build(),
 
@@ -1352,14 +1352,14 @@ fn build_catalog_items() -> Vec<SettingItem> {
             ],
         }, SettingValue::String("reduce_80".into()))
         .hint(r"UserDuckingPreference + waveOut/waveInGetDevCapsW")
-        .note("通信闪避可写；读取时附带 WinMM 枚举的输出/输入设备。default_out:/default_in: 在 COM 就绪前拒绝伪造成功")
+        .note("通信闪避可写；音频端点页经 COM 枚举并可设默认输出/输入（IPolicyConfig）")
         .build(),
 
         ItemBuilder::new(
             "system.sound_endpoints",
             "音频输入/输出设备",
             "Audio input/output devices",
-            "枚举本机播放与录制设备；设置默认端点在 Core Audio COM 就绪前会明确报错",
+            "枚举本机播放与录制设备，并在应用内设置默认输出/输入端点（经确认与操作历史）",
             System, "声音", "Sound",
         )
         .pinyin("yinpin shebei shuchu shuru", "ypsb")
@@ -1368,7 +1368,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .uri("ms-settings:sound")
         .status(Managed).risk(Low).perm(User)
         .control(SettingControl::Action { action_label: "刷新音频设备列表".into() }, SettingValue::String("idle".into()))
-        .hint(r"waveOutGetDevCapsW / waveInGetDevCapsW; default endpoint needs IMMDevice/IPolicyConfig")
+        .hint(r"IMMDeviceEnumerator + IPolicyConfig::SetDefaultEndpoint (COM); WinMM fallback list")
         .note("应用内枚举输入/输出设备；default_out:/default_in: 在 COM 实现前拒绝伪造成功")
         .source_hint("WinMM device caps")
         .build(),

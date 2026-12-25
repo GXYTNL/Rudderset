@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   formatSettingValue,
   type SettingDetail,
@@ -22,6 +22,262 @@ const statusLabel: Record<string, { text: string; cls: string }> = {
   PLANNED: { text: "PLANNED 规划中", cls: "badge-readonly" },
 };
 
+function parsePipeList(raw: string | undefined): string[] {
+  if (!raw || raw === "(none)") return [];
+  return raw
+    .split("||")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function takeField(blob: string, key: string): string | undefined {
+  const re = new RegExp("(?:^|[\s;])" + key + "=([^;]+)");
+  const m = blob.match(re);
+  return m?.[1]?.trim();
+}
+
+function friendlyCurrent(detail: SettingDetail): string {
+  const id = detail.item.id;
+  const v = detail.current_value;
+  if (v.type !== "string") return formatSettingValue(v);
+  const s = v.value;
+  if (id === "network.wifi_uri") {
+    const state = takeField(s, "state") ?? "unknown";
+    const ssids = parsePipeList(takeField(s, "ssids")).length;
+    const profiles = parsePipeList(takeField(s, "profiles")).length;
+    return "状态 " + state + " · 扫描 " + ssids + " · 已保存 " + profiles;
+  }
+  if (id === "network.vpn_uri") {
+    const entries = parsePipeList(takeField(s, "entries")).length;
+    const active = parsePipeList(takeField(s, "active"));
+    return active.length
+      ? "已连接 " + active.join("、") + " · 共 " + entries + " 条"
+      : "未连接 · 共 " + entries + " 条";
+  }
+  if (id === "system.sound_endpoints") {
+    const outs = parsePipeList(takeField(s, "out")).map((x) => x.replace(/\*$/, ""));
+    const inns = parsePipeList(takeField(s, "in")).map((x) => x.replace(/\*$/, ""));
+    return "输出 " + outs.length + " · 输入 " + inns.length;
+  }
+  if (id === "devices.printers_uri") {
+    const m = s.match(/printers \((\d+)\):/);
+    return m ? "已安装 " + m[1] + " 台" : s;
+  }
+  return formatSettingValue(v);
+}
+
+const EndpointPanel: React.FC<{
+  detail: SettingDetail;
+  onProposeChange: Props["onProposeChange"];
+  onOpenUri: Props["onOpenUri"];
+}> = ({ detail, onProposeChange, onOpenUri }) => {
+  const id = detail.item.id;
+  const raw = detail.current_value.type === "string" ? detail.current_value.value : "";
+  const [joinSsid, setJoinSsid] = useState("");
+  const [joinPass, setJoinPass] = useState("");
+
+  const send = (command: string) =>
+    onProposeChange(id, { type: "string", value: command });
+
+  if (id === "network.wifi_uri") {
+    const state = takeField(raw, "state") ?? "unknown";
+    const ssids = parsePipeList(takeField(raw, "ssids"));
+    const profiles = parsePipeList(takeField(raw, "profiles"));
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <span className="meta-chip">状态：{state}</span>
+          <button className="btn" onClick={() => send("scan")}>刷新扫描</button>
+          <button className="btn" onClick={() => send("disconnect")}>断开</button>
+          {detail.item.ms_settings_uri && (
+            <button className="btn" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>
+              系统 WLAN 页 <IconExternal size={14} />
+            </button>
+          )}
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">附近的网络</div>
+          {ssids.length === 0 && <div className="endpoint-empty">暂无扫描结果</div>}
+          {ssids.map((ssid) => (
+            <div className="endpoint-row" key={"ssid-" + ssid}>
+              <span>{ssid}</span>
+              <div className="endpoint-actions">
+                {profiles.includes(ssid) ? (
+                  <button className="btn btn-primary" onClick={() => send("connect:" + ssid)}>
+                    连接
+                  </button>
+                ) : (
+                  <button className="btn" onClick={() => setJoinSsid(ssid)}>
+                    填入并加入
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">已保存的配置</div>
+          {profiles.length === 0 && <div className="endpoint-empty">暂无已保存配置</div>}
+          {profiles.map((p) => (
+            <div className="endpoint-row" key={"prof-" + p}>
+              <span>{p}</span>
+              <button className="btn btn-primary" onClick={() => send("connect:" + p)}>
+                连接
+              </button>
+            </div>
+          ))}
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">加入新网络（WPA2 / 开放）</div>
+          <div className="endpoint-join">
+            <input
+              className="fluent-input"
+              placeholder="网络名称 (SSID)"
+              value={joinSsid}
+              onChange={(e) => setJoinSsid(e.target.value)}
+            />
+            <input
+              className="fluent-input"
+              placeholder="密码（开放网络可留空）"
+              type="password"
+              value={joinPass}
+              onChange={(e) => setJoinPass(e.target.value)}
+            />
+            <button
+              className="btn btn-primary"
+              disabled={!joinSsid.trim()}
+              onClick={() =>
+                send("join:" + joinSsid.trim() + String.fromCharCode(0x1f) + joinPass)
+              }
+            >
+              加入
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (id === "network.vpn_uri") {
+    const entries = parsePipeList(takeField(raw, "entries"));
+    const active = new Set(parsePipeList(takeField(raw, "active")));
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <button className="btn" onClick={() => send("refresh")}>刷新列表</button>
+          <button className="btn" onClick={() => send("disconnect")}>全部断开</button>
+          {detail.item.ms_settings_uri && (
+            <button className="btn" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>
+              系统 VPN 页 <IconExternal size={14} />
+            </button>
+          )}
+        </div>
+        {entries.length === 0 && <div className="endpoint-empty">暂无 VPN 条目</div>}
+        {entries.map((name) => (
+          <div className="endpoint-row" key={name}>
+            <span>
+              {name}
+              {active.has(name) ? <span className="meta-chip">已连接</span> : null}
+            </span>
+            <div className="endpoint-actions">
+              {active.has(name) ? (
+                <button className="btn" onClick={() => send("hangup:" + name)}>断开</button>
+              ) : (
+                <button className="btn btn-primary" onClick={() => send("connect:" + name)}>
+                  连接
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (id === "system.sound_endpoints") {
+    const outs = parsePipeList(takeField(raw, "out"));
+    const inns = parsePipeList(takeField(raw, "in"));
+    const row = (label: string, kind: "out" | "in") => {
+      const star = label.endsWith("*");
+      const name = star ? label.slice(0, -1) : label;
+      return (
+        <div className="endpoint-row" key={kind + "-" + name}>
+          <span>
+            {name}
+            {star ? <span className="meta-chip">默认</span> : null}
+          </span>
+          {!star && (
+            <button
+              className="btn btn-primary"
+              onClick={() =>
+                send(kind === "out" ? "default_out:" + name : "default_in:" + name)
+              }
+            >
+              设为默认
+            </button>
+          )}
+        </div>
+      );
+    };
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <button className="btn" onClick={() => send("refresh")}>刷新设备</button>
+          {detail.item.ms_settings_uri && (
+            <button className="btn" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>
+              系统声音页 <IconExternal size={14} />
+            </button>
+          )}
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">输出</div>
+          {outs.length === 0 ? <div className="endpoint-empty">无输出设备</div> : outs.map((o) => row(o, "out"))}
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">输入</div>
+          {inns.length === 0 ? <div className="endpoint-empty">无输入设备</div> : inns.map((o) => row(o, "in"))}
+        </div>
+      </div>
+    );
+  }
+
+  if (id === "devices.printers_uri") {
+    const names = raw.includes(":")
+      ? parsePipeList(raw.split(":").slice(1).join(":").trim())
+      : [];
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <button className="btn" onClick={() => send("refresh")}>刷新打印机</button>
+          {detail.item.ms_settings_uri && (
+            <button className="btn" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>
+              系统打印机页 <IconExternal size={14} />
+            </button>
+          )}
+        </div>
+        {names.length === 0 && <div className="endpoint-empty">未找到打印机</div>}
+        {names.map((name) => (
+          <div className="endpoint-row" key={name}>
+            <span>{name}</span>
+            <button className="btn btn-primary" onClick={() => send("default:" + name)}>
+              设为默认
+            </button>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return null;
+};
+
+const ENDPOINT_IDS = new Set([
+  "network.wifi_uri",
+  "network.vpn_uri",
+  "system.sound_endpoints",
+  "devices.printers_uri",
+]);
+
 export const SettingCard: React.FC<Props> = ({
   detail,
   onProposeChange,
@@ -33,14 +289,16 @@ export const SettingCard: React.FC<Props> = ({
     current_value.type === "string" ? current_value.value : ""
   );
   const st = statusLabel[item.status] ?? { text: item.status, cls: "badge-readonly" };
+  const isEndpoint = ENDPOINT_IDS.has(item.id);
+  const currentLabel = useMemo(() => friendlyCurrent(detail), [detail]);
 
   return (
-    <div className="setting-card">
+    <div className={"setting-card" + (isEndpoint ? " setting-card-endpoint" : "")}>
       <div className="setting-info">
         <div className="setting-title-row">
           <span className="setting-title">{item.title_zh}</span>
-          <span className={`badge ${st.cls}`}>{st.text}</span>
-          <span className={`badge risk-${item.risk_level.toLowerCase()}`}>{item.risk_level}</span>
+          <span className={"badge " + st.cls}>{st.text}</span>
+          <span className={"badge risk-" + item.risk_level.toLowerCase()}>{item.risk_level}</span>
           {item.permission_scope === "ADMIN" && (
             <span className="badge badge-uri">需管理员</span>
           )}
@@ -70,19 +328,28 @@ export const SettingCard: React.FC<Props> = ({
         </div>
 
         <div className="setting-meta">
-          <span>当前：{formatSettingValue(current_value)}</span>
+          <span>当前：{currentLabel}</span>
           {item.registry_or_api_hint && (
             <span className="setting-hint" title={item.registry_or_api_hint}>
               {item.registry_or_api_hint}
             </span>
           )}
         </div>
+
+        {isEndpoint && (
+          <EndpointPanel
+            detail={detail}
+            onProposeChange={onProposeChange}
+            onOpenUri={onOpenUri}
+          />
+        )}
       </div>
 
+      {!isEndpoint && (
       <div className="setting-control">
         {item.control.kind === "toggle" && (
           <button
-            className={`fluent-toggle ${current_value.type === "bool" && current_value.value ? "checked" : ""}`}
+            className={"fluent-toggle " + (current_value.type === "bool" && current_value.value ? "checked" : "")}
             aria-label={item.title_zh}
             onClick={() =>
               onProposeChange(item.id, {
@@ -152,7 +419,7 @@ export const SettingCard: React.FC<Props> = ({
             onClick={() =>
               onProposeChange(item.id, {
                 type: "string",
-                value: `executed_${Date.now()}`,
+                value: "executed_" + Date.now(),
               })
             }
           >
@@ -171,6 +438,7 @@ export const SettingCard: React.FC<Props> = ({
           <span className="badge badge-readonly">只读状态</span>
         )}
       </div>
+      )}
     </div>
   );
 };
