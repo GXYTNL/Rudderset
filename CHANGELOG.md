@@ -1,3 +1,16 @@
+## Unreleased — local upgrade (taskbar autohide + desktop icons + badges/flashing, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +8 Native** (total **243**): Native **155** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `personalization.taskbar_autohide` — SHAppBarMessage ABM_GET/SETSTATE + StuckRects3 Settings[8] bit0, live readback
+  - `personalization.taskbar_badges` — TaskbarBadges with readback
+  - `personalization.taskbar_flashing` — TaskbarFlashing with readback
+  - `personalization.desktop_icon_this_pc` / `user_files` / `network` / `recycle_bin` / `control_panel` — HideDesktopIcons NewStartPanel+ClassicStartMenu, SHChangeNotify, readback
+- History: PreviousValue restore for all new Native toggles.
+- Placement: Taskbar behaviors under Personalization > Taskbar; desktop icons under Personalization subcategory Desktop icon settings.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
 ## Unreleased — local upgrade (keyboard rate + Storage Sense age days, 2026-12-25 Asia/Shanghai)
 
 - **Catalog +3 Native** (total **235**): Native **147** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.

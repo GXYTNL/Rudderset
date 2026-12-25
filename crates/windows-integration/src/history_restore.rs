@@ -1293,6 +1293,43 @@ mod tests {
         );
         assert_eq!(plan, HistoryRestore::PreviousValue);
 
+        let plan = plan_history_restore(
+            "personalization.taskbar_autohide",
+            &SettingValue::Bool(false),
+            &SettingValue::Bool(true),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "personalization.taskbar_badges",
+            &SettingValue::Bool(true),
+            &SettingValue::Bool(false),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "personalization.taskbar_flashing",
+            &SettingValue::Bool(true),
+            &SettingValue::Bool(false),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "personalization.desktop_icon_this_pc",
+            &SettingValue::Bool(false),
+            &SettingValue::Bool(true),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "personalization.desktop_icon_recycle_bin",
+            &SettingValue::Bool(true),
+            &SettingValue::Bool(false),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+        let plan = plan_history_restore(
+            "personalization.desktop_icon_control_panel",
+            &SettingValue::Bool(false),
+            &SettingValue::Bool(true),
+        );
+        assert_eq!(plan, HistoryRestore::PreviousValue);
+
     }
 
     #[test]

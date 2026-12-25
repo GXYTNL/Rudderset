@@ -425,6 +425,60 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .build(),
 
         ItemBuilder::new(
+            "personalization.taskbar_autohide",
+            "自动隐藏任务栏",
+            "Automatically hide the taskbar",
+            "在桌面模式下自动隐藏任务栏，鼠标移到边缘时显示",
+            Personalization, "任务栏", "Taskbar",
+        )
+        .pinyin("zidong yincang renwulan", "zdyc")
+        .aliases(&["隐藏任务栏", "auto-hide taskbar", "autohide", "StuckRects3"])
+        .tags(&["taskbar", "layout", "quick"])
+        .uri("ms-settings:taskbar")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"SHAppBarMessage(ABM_GETSTATE/SETSTATE) + HKCUSoftwareMicrosoftWindowsCurrentVersionExplorerStuckRects3Settings[8] bit0")
+        .note("Native：SHAppBarMessage 实时读写并回读；StuckRects3 同步持久化。不重启 Explorer。")
+        .source_hint("SHAppBarMessage + StuckRects3")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.taskbar_badges",
+            "在任务栏应用上显示徽章",
+            "Show badges on taskbar apps",
+            "在任务栏应用图标上显示通知徽章（未读数等）",
+            Personalization, "任务栏", "Taskbar",
+        )
+        .pinyin("renwulan huizhang", "rwlh")
+        .aliases(&["任务栏徽章", "TaskbarBadges", "notification badges"])
+        .tags(&["taskbar", "notifications"])
+        .uri("ms-settings:taskbar")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCUSoftwareMicrosoftWindowsCurrentVersionExplorerAdvancedTaskbarBadges")
+        .note("Native：写入 TaskbarBadges 并回读。")
+        .source_hint("Explorer Advanced TaskbarBadges")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.taskbar_flashing",
+            "在任务栏应用上显示闪烁",
+            "Show flashing on taskbar apps",
+            "当应用需要注意时，在任务栏图标上显示橙色闪烁提示",
+            Personalization, "任务栏", "Taskbar",
+        )
+        .pinyin("renwulan shanshuo", "rwls")
+        .aliases(&["任务栏闪烁", "TaskbarFlashing", "flashing apps"])
+        .tags(&["taskbar", "notifications"])
+        .uri("ms-settings:taskbar")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCUSoftwareMicrosoftWindowsCurrentVersionExplorerAdvancedTaskbarFlashing")
+        .note("Native：写入 TaskbarFlashing 并回读。")
+        .source_hint("Explorer Advanced TaskbarFlashing")
+        .build(),
+
+        ItemBuilder::new(
             "system.print_screen_snipping",
             "Print Screen 打开截图工具",
             "Print Screen opens Snipping Tool",
@@ -2466,6 +2520,96 @@ fn build_catalog_items() -> Vec<SettingItem> {
         .control(SettingControl::Text { placeholder: r"C:\Windows\Resources\Themes\aero.theme".into() }, SettingValue::String("".into()))
         .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\CurrentTheme + open theme file")
         .source_hint("CurrentTheme")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.desktop_icon_this_pc",
+            "桌面图标：此电脑",
+            "Desktop icon: This PC",
+            "在桌面上显示或隐藏「此电脑」图标",
+            Personalization, "桌面图标设置", "Desktop icon settings",
+        )
+        .pinyin("zhuomian tubiao ci diannao", "zmtb")
+        .aliases(&["此电脑图标", "我的电脑", "This PC desktop icon"])
+        .tags(&["desktop", "icons", "personalization"])
+        .uri("ms-settings:themes")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU...HideDesktopIconsNewStartPanel{20D04FE0-3AEA-1069-A2D8-08002B30309D} (0=show,1=hide)")
+        .note("Native：写入 NewStartPanel+ClassicStartMenu 并回读；SHChangeNotify 刷新桌面。")
+        .source_hint("HideDesktopIcons This PC CLSID")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.desktop_icon_user_files",
+            "桌面图标：用户文件",
+            "Desktop icon: User's files",
+            "在桌面上显示或隐藏「用户文件」文件夹图标",
+            Personalization, "桌面图标设置", "Desktop icon settings",
+        )
+        .pinyin("zhuomian tubiao yonghu wenjian", "zmyh")
+        .aliases(&["用户文件夹图标", "个人文件夹", "User's Files desktop"])
+        .tags(&["desktop", "icons"])
+        .uri("ms-settings:themes")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU...HideDesktopIconsNewStartPanel{59031a47-3f72-44a7-89c5-5595fe6b30ee}")
+        .note("Native：写入并回读 HideDesktopIcons；对应主题页「桌面图标设置」。")
+        .source_hint("HideDesktopIcons User's Files CLSID")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.desktop_icon_network",
+            "桌面图标：网络",
+            "Desktop icon: Network",
+            "在桌面上显示或隐藏「网络」图标",
+            Personalization, "桌面图标设置", "Desktop icon settings",
+        )
+        .pinyin("zhuomian tubiao wangluo", "zmwl")
+        .aliases(&["网络图标", "Network desktop icon"])
+        .tags(&["desktop", "icons"])
+        .uri("ms-settings:themes")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU...HideDesktopIconsNewStartPanel{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}")
+        .note("Native：写入并回读 HideDesktopIcons。")
+        .source_hint("HideDesktopIcons Network CLSID")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.desktop_icon_recycle_bin",
+            "桌面图标：回收站",
+            "Desktop icon: Recycle Bin",
+            "在桌面上显示或隐藏「回收站」图标",
+            Personalization, "桌面图标设置", "Desktop icon settings",
+        )
+        .pinyin("zhuomian tubiao huishouzhan", "zmhs")
+        .aliases(&["回收站图标", "Recycle Bin desktop"])
+        .tags(&["desktop", "icons", "quick"])
+        .uri("ms-settings:themes")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU...HideDesktopIconsNewStartPanel{645FF040-5081-101B-9F08-00AA002F954E}")
+        .note("Native：写入并回读 HideDesktopIcons；默认通常为显示。")
+        .source_hint("HideDesktopIcons Recycle Bin CLSID")
+        .build(),
+
+        ItemBuilder::new(
+            "personalization.desktop_icon_control_panel",
+            "桌面图标：控制面板",
+            "Desktop icon: Control Panel",
+            "在桌面上显示或隐藏「控制面板」图标",
+            Personalization, "桌面图标设置", "Desktop icon settings",
+        )
+        .pinyin("zhuomian tubiao kongzhi mianban", "zmkz")
+        .aliases(&["控制面板图标", "Control Panel desktop"])
+        .tags(&["desktop", "icons"])
+        .uri("ms-settings:themes")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKCU...HideDesktopIconsNewStartPanel{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}")
+        .note("Native：写入并回读 HideDesktopIcons。")
+        .source_hint("HideDesktopIcons Control Panel CLSID")
         .build(),
 
         ItemBuilder::new(
@@ -4813,6 +4957,14 @@ mod tests {
             "personalization.start_show_most_used",
             "update.restart_notifications",
             "update.advanced_options_uri",
+            "personalization.taskbar_autohide",
+            "personalization.taskbar_badges",
+            "personalization.taskbar_flashing",
+            "personalization.desktop_icon_this_pc",
+            "personalization.desktop_icon_user_files",
+            "personalization.desktop_icon_network",
+            "personalization.desktop_icon_recycle_bin",
+            "personalization.desktop_icon_control_panel",
         ] {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Native, "{} should be Native", id);

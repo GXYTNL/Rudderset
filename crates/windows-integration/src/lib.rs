@@ -24,6 +24,8 @@ mod windows_endpoints;
 mod windows_managed_ops;
 #[cfg(windows)]
 mod windows_accessibility;
+#[cfg(windows)]
+mod windows_taskbar_desktop;
 
 use new_settings_catalog::SettingsCatalog;
 use new_settings_domain::{

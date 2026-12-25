@@ -657,6 +657,40 @@ impl SystemProvider for WindowsNativeProvider {
                     _ => "always".into(),
                 })
             }
+            "personalization.taskbar_autohide" => {
+                SettingValue::Bool(crate::windows_taskbar_desktop::taskbar_autohide_get())
+            }
+            "personalization.taskbar_badges" => SettingValue::Bool(
+                Self::read_hkcu_dword(EXPLORER_ADV, "TaskbarBadges", 1) != 0
+            ),
+            "personalization.taskbar_flashing" => SettingValue::Bool(
+                Self::read_hkcu_dword(EXPLORER_ADV, "TaskbarFlashing", 1) != 0
+            ),
+            "personalization.desktop_icon_this_pc" => SettingValue::Bool(
+                crate::windows_taskbar_desktop::desktop_icon_is_shown(
+                    crate::windows_taskbar_desktop::DESKTOP_ICON_THIS_PC,
+                )
+            ),
+            "personalization.desktop_icon_user_files" => SettingValue::Bool(
+                crate::windows_taskbar_desktop::desktop_icon_is_shown(
+                    crate::windows_taskbar_desktop::DESKTOP_ICON_USER_FILES,
+                )
+            ),
+            "personalization.desktop_icon_network" => SettingValue::Bool(
+                crate::windows_taskbar_desktop::desktop_icon_is_shown(
+                    crate::windows_taskbar_desktop::DESKTOP_ICON_NETWORK,
+                )
+            ),
+            "personalization.desktop_icon_recycle_bin" => SettingValue::Bool(
+                crate::windows_taskbar_desktop::desktop_icon_is_shown(
+                    crate::windows_taskbar_desktop::DESKTOP_ICON_RECYCLE_BIN,
+                )
+            ),
+            "personalization.desktop_icon_control_panel" => SettingValue::Bool(
+                crate::windows_taskbar_desktop::desktop_icon_is_shown(
+                    crate::windows_taskbar_desktop::DESKTOP_ICON_CONTROL_PANEL,
+                )
+            ),
             "system.print_screen_snipping" => SettingValue::Bool(
                 Self::read_hkcu_dword(r"Control Panel\Keyboard", "PrintScreenKeyForSnippingEnabled", 0) != 0
             ),
@@ -1534,6 +1568,57 @@ impl SystemProvider for WindowsNativeProvider {
                     _ => 0,
                 };
                 Self::write_hkcu_dword(EXPLORER_ADV, "TaskbarGlomLevel", code)?;
+            }
+            ("personalization.taskbar_autohide", SettingValue::Bool(on)) => {
+                crate::windows_taskbar_desktop::taskbar_autohide_apply(*on)?;
+            }
+            ("personalization.taskbar_badges", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(EXPLORER_ADV, "TaskbarBadges", if *on { 1 } else { 0 })?;
+                let got = Self::read_hkcu_dword(EXPLORER_ADV, "TaskbarBadges", if *on { 0 } else { 1 });
+                if (got != 0) != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "TaskbarBadges 回读不匹配：want={on} got={got}"
+                    )));
+                }
+            }
+            ("personalization.taskbar_flashing", SettingValue::Bool(on)) => {
+                Self::write_hkcu_dword(EXPLORER_ADV, "TaskbarFlashing", if *on { 1 } else { 0 })?;
+                let got = Self::read_hkcu_dword(EXPLORER_ADV, "TaskbarFlashing", if *on { 0 } else { 1 });
+                if (got != 0) != *on {
+                    return Err(DomainError::ProviderError(format!(
+                        "TaskbarFlashing 回读不匹配：want={on} got={got}"
+                    )));
+                }
+            }
+            ("personalization.desktop_icon_this_pc", SettingValue::Bool(on)) => {
+                crate::windows_taskbar_desktop::desktop_icon_set_shown(
+                    crate::windows_taskbar_desktop::DESKTOP_ICON_THIS_PC,
+                    *on,
+                )?;
+            }
+            ("personalization.desktop_icon_user_files", SettingValue::Bool(on)) => {
+                crate::windows_taskbar_desktop::desktop_icon_set_shown(
+                    crate::windows_taskbar_desktop::DESKTOP_ICON_USER_FILES,
+                    *on,
+                )?;
+            }
+            ("personalization.desktop_icon_network", SettingValue::Bool(on)) => {
+                crate::windows_taskbar_desktop::desktop_icon_set_shown(
+                    crate::windows_taskbar_desktop::DESKTOP_ICON_NETWORK,
+                    *on,
+                )?;
+            }
+            ("personalization.desktop_icon_recycle_bin", SettingValue::Bool(on)) => {
+                crate::windows_taskbar_desktop::desktop_icon_set_shown(
+                    crate::windows_taskbar_desktop::DESKTOP_ICON_RECYCLE_BIN,
+                    *on,
+                )?;
+            }
+            ("personalization.desktop_icon_control_panel", SettingValue::Bool(on)) => {
+                crate::windows_taskbar_desktop::desktop_icon_set_shown(
+                    crate::windows_taskbar_desktop::DESKTOP_ICON_CONTROL_PANEL,
+                    *on,
+                )?;
             }
             ("system.print_screen_snipping", SettingValue::Bool(on)) => {
                 Self::write_hkcu_dword(
