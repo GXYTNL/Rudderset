@@ -1,17 +1,20 @@
 import React from "react";
 import type {
   AppStateSnapshot,
+  OperationHistoryEntry,
   SettingCategory,
   SettingDetail,
   SettingValue,
   SystemOverview,
 } from "../types";
+import { formatHistoryValue, isEntryRestorable } from "../uiPrefs";
 import { SettingCard } from "../components/SettingCard";
 
 interface Props {
   appState: AppStateSnapshot;
   overview: SystemOverview | null;
   quickSettings: SettingDetail[];
+  recentHistory: OperationHistoryEntry[];
   onProposeChange: (settingId: string, value: SettingValue, simulateFailure?: boolean) => void;
   onOpenUri: (uri: string) => void;
   onToggleFavorite: (settingId: string) => void;
@@ -24,6 +27,7 @@ export const HomeDashboard: React.FC<Props> = ({
   appState,
   overview,
   quickSettings,
+  recentHistory,
   onProposeChange,
   onOpenUri,
   onToggleFavorite,
@@ -33,6 +37,16 @@ export const HomeDashboard: React.FC<Props> = ({
 }) => {
   const integ = appState.integration_status;
   const integrated = integ.win_i_hotkey_enabled && integ.protocol_registered;
+  const totals = appState.categories.reduce(
+    (acc, c) => ({
+      total: acc.total + c.total_count,
+      native: acc.native + c.native_count,
+      managed: acc.managed + c.managed_count,
+      readonly: acc.readonly + c.read_only_count,
+      uri: acc.uri + c.uri_count,
+    }),
+    { total: 0, native: 0, managed: 0, readonly: 0, uri: 0 }
+  );
 
   return (
     <div>
@@ -132,9 +146,45 @@ export const HomeDashboard: React.FC<Props> = ({
         ))}
       </div>
 
+      {/* Recent Operation History */}
+      <div className="section-header">
+        <h3>最近操作记录（可随时一键恢复）</h3>
+        <button className="btn" onClick={() => onNavigate("history")}>
+          查看全部操作历史 →
+        </button>
+      </div>
+      {recentHistory.length === 0 ? (
+        <div className="metric-card" style={{ marginBottom: 16 }}>
+          <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+            暂无变更记录。修改任意设置后，这里会展示变更前后值并支持从「操作历史」一键恢复。
+          </div>
+        </div>
+      ) : (
+        <div className="recent-history-grid">
+          {recentHistory.slice(0, 4).map((e) => (
+            <button
+              key={e.id}
+              type="button"
+              className="metric-card recent-history-item"
+              onClick={() => onNavigate("history")}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+                <span style={{ fontWeight: 600, fontSize: 13 }}>{e.title_zh}</span>
+                <span className={isEntryRestorable(e) ? "tag tag-ok" : "tag"}>
+                  {e.rolled_back ? "已回滚" : isEntryRestorable(e) ? "可恢复" : "仅记录"}
+                </span>
+              </div>
+              <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 6 }}>
+                {formatHistoryValue(e.previous_value)} → {formatHistoryValue(e.new_value)}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Category Overview Cards */}
       <div className="section-header">
-        <h3>全部 Windows 11 设置分类（诚实状态分布）</h3>
+        <h3>全部 Windows 11 设置分类（共 {totals.total} 项 · {totals.native} Native · {totals.managed} Managed · {totals.readonly} ReadOnly · {totals.uri} URI）</h3>
       </div>
       <div className="two-col-grid">
         {appState.categories

@@ -536,6 +536,7 @@ export const App: React.FC = () => {
               appState={appState}
               overview={overview}
               quickSettings={quickSettings}
+              recentHistory={operationHistory}
               onProposeChange={handleProposeChange}
               onOpenUri={handleOpenUri}
               onToggleFavorite={handleToggleFavorite}

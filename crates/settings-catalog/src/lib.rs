@@ -220,6 +220,7 @@ fn build_catalog_items() -> Vec<SettingItem> {
     push_catalog_chunk_12(&mut items);
     push_catalog_chunk_13(&mut items);
     push_catalog_chunk_14(&mut items);
+    push_catalog_chunk_15(&mut items);
     items
 }
 
@@ -7442,6 +7443,214 @@ fn push_catalog_chunk_14(items: &mut Vec<SettingItem>) {
 
     ]);
 }
+#[inline(never)]
+#[allow(unused_imports)]
+fn push_catalog_chunk_15(items: &mut Vec<SettingItem>) {
+    use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly as StatusReadOnly, Unsupported, Uri};
+    use PermissionScope::{Admin, ReadOnly as PermReadOnly, User};
+    use RiskLevel::*;
+    use SettingCategory::*;
+    items.extend([
+        ItemBuilder::new(
+            "devices.let_windows_manage_default_printer",
+            "让 Windows 管理默认打印机",
+            "Let Windows manage my default printer",
+            "自动将最近使用的打印机设为默认打印机（LegacyDefaultPrinterMode，0=开启/1=关闭）",
+            BluetoothAndDevices, "打印机和扫描仪", "Printers & scanners",
+        )
+        .pinyin("rang windows guanli moren dayinji", "mrdyj")
+        .aliases(&["默认打印机", "LegacyDefaultPrinterMode", "manage default printer"])
+        .tags(&["devices", "printers"])
+        .uri("ms-settings:printers")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows NT\CurrentVersion\Windows\LegacyDefaultPrinterMode")
+        .note("Native：写入 LegacyDefaultPrinterMode（0=自动管理/1=手动）并回读为开关语义。")
+        .source_hint(r"Windows\LegacyDefaultPrinterMode")
+        .build(),
+
+        ItemBuilder::new(
+            "time.first_day_of_week",
+            "一周的第一天",
+            "First day of week",
+            "设置系统日历每周起始日（Control Panel\\International\\iFirstDayOfWeek，0=周一…6=周日）",
+            TimeAndLanguage, "语言和区域", "Language & region",
+        )
+        .pinyin("yizhou de diyitian xingqi", "yzdy")
+        .aliases(&["每周第一天", "iFirstDayOfWeek", "first day of week"])
+        .tags(&["time", "region"])
+        .uri("ms-settings:regionformatting")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("0", "星期一", "Monday"),
+                    opt("1", "星期二", "Tuesday"),
+                    opt("2", "星期三", "Wednesday"),
+                    opt("3", "星期四", "Thursday"),
+                    opt("4", "星期五", "Friday"),
+                    opt("5", "星期六", "Saturday"),
+                    opt("6", "星期日", "Sunday"),
+                ],
+            },
+            SettingValue::String("0".to_string()),
+        )
+        .hint(r"HKCU\Control Panel\International\iFirstDayOfWeek")
+        .note("Native：写入 iFirstDayOfWeek（REG_SZ 0–6）并回读。")
+        .source_hint(r"International\iFirstDayOfWeek")
+        .build(),
+
+        ItemBuilder::new(
+            "time.short_time_format",
+            "短时间格式",
+            "Short time format",
+            "设置任务栏与系统界面使用的短时间格式（24 小时制或 12 小时制；sShortTime）",
+            TimeAndLanguage, "语言和区域", "Language & region",
+        )
+        .pinyin("duan shijian geshi 24 xiaoshi", "dsjgs")
+        .aliases(&["时间格式", "24小时制", "12小时制", "sShortTime", "short time"])
+        .tags(&["time", "region"])
+        .uri("ms-settings:regionformatting")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("HH:mm", "HH:mm（24 小时补零）", "HH:mm (24-hour)"),
+                    opt("H:mm", "H:mm（24 小时）", "H:mm (24-hour)"),
+                    opt("h:mm tt", "h:mm tt（12 小时）", "h:mm tt (12-hour)"),
+                    opt("hh:mm tt", "hh:mm tt（12 小时补零）", "hh:mm tt (12-hour)"),
+                ],
+            },
+            SettingValue::String("HH:mm".to_string()),
+        )
+        .hint(r"HKCU\Control Panel\International\sShortTime")
+        .note("Native：写入 sShortTime 并回读。")
+        .source_hint(r"International\sShortTime")
+        .build(),
+
+        ItemBuilder::new(
+            "time.short_date_format",
+            "短日期格式",
+            "Short date format",
+            "设置任务栏与资源管理器显示的短日期格式（Control Panel\\International\\sShortDate）",
+            TimeAndLanguage, "语言和区域", "Language & region",
+        )
+        .pinyin("duan riqi geshi", "drqgs")
+        .aliases(&["日期格式", "sShortDate", "short date"])
+        .tags(&["time", "region"])
+        .uri("ms-settings:regionformatting")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("yyyy/M/d", "yyyy/M/d（2026/12/25）", "yyyy/M/d"),
+                    opt("yyyy-MM-dd", "yyyy-MM-dd（ISO 2026-12-25）", "yyyy-MM-dd"),
+                    opt("M/d/yyyy", "M/d/yyyy（12/25/2026）", "M/d/yyyy"),
+                    opt("dd/MM/yyyy", "dd/MM/yyyy（25/12/2026）", "dd/MM/yyyy"),
+                ],
+            },
+            SettingValue::String("yyyy/M/d".to_string()),
+        )
+        .hint(r"HKCU\Control Panel\International\sShortDate")
+        .note("Native：写入 sShortDate 并回读。")
+        .source_hint(r"International\sShortDate")
+        .build(),
+
+        ItemBuilder::new(
+            "time.measurement_system",
+            "度量衡系统",
+            "Measurement system",
+            "选择公制（Metric）或美制（U.S.）单位（Control Panel\\International\\iMeasure）",
+            TimeAndLanguage, "语言和区域", "Language & region",
+        )
+        .pinyin("duliangheng xitong gongzhi meizhi", "dlhxt")
+        .aliases(&["公制", "美制", "iMeasure", "measurement system"])
+        .tags(&["time", "region"])
+        .uri("ms-settings:regionformatting")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("metric", "公制（Metric）", "Metric"),
+                    opt("us", "美制（U.S.）", "U.S."),
+                ],
+            },
+            SettingValue::String("metric".to_string()),
+        )
+        .hint(r"HKCU\Control Panel\International\iMeasure")
+        .note("Native：写入 iMeasure（0=公制 / 1=美制）并回读。")
+        .source_hint(r"International\iMeasure")
+        .build(),
+
+        ItemBuilder::new(
+            "accessibility.magnifier_increment",
+            "放大镜缩放增量",
+            "Magnifier zoom increment",
+            "每次按 Win++ / Win+- 时的放大镜缩放步进百分比（5%–400%；ZoomIncrement）",
+            Accessibility, "放大镜", "Magnifier",
+        )
+        .pinyin("fangdajing suofang zengliang bujin", "fdjzl")
+        .aliases(&["放大镜步进", "ZoomIncrement", "zoom increment"])
+        .tags(&["accessibility", "magnifier"])
+        .uri("ms-settings:easeofaccess-magnifier")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("5", "5%", "5%"),
+                    opt("10", "10%", "10%"),
+                    opt("25", "25%", "25%"),
+                    opt("50", "50%", "50%"),
+                    opt("100", "100%（默认）", "100%"),
+                    opt("200", "200%", "200%"),
+                    opt("400", "400%", "400%"),
+                ],
+            },
+            SettingValue::String("100".to_string()),
+        )
+        .hint(r"HKCU\Software\Microsoft\ScreenMagnifier\ZoomIncrement")
+        .note("Native：写入 ScreenMagnifier\\ZoomIncrement 并回读。")
+        .source_hint(r"ScreenMagnifier\ZoomIncrement")
+        .build(),
+
+        ItemBuilder::new(
+            "system.remote_assistance",
+            "允许远程协助连接到这台计算机",
+            "Allow Remote Assistance connections to this computer",
+            "开启或关闭 Windows 远程协助连接（Remote Assistance\\fAllowToGetHelp；需管理员）",
+            System, "远程桌面", "Remote Desktop",
+        )
+        .pinyin("yuancheng xiezhu lianjie", "ycxz")
+        .aliases(&["远程协助", "fAllowToGetHelp", "remote assistance"])
+        .tags(&["system", "remote"])
+        .uri("ms-settings:remotedesktop")
+        .status(Native).risk(High).perm(Admin).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(false))
+        .hint(r"HKLM\SYSTEM\CurrentControlSet\Control\Remote Assistance\fAllowToGetHelp")
+        .note("Native（Admin）：写入 fAllowToGetHelp（0/1）并回读。与远程桌面 RDP（system.remote_desktop）独立。")
+        .source_hint(r"Remote Assistance\fAllowToGetHelp")
+        .build(),
+
+        ItemBuilder::new(
+            "network.proxy_bypass_local",
+            "对本地（Intranet）地址不使用代理服务器",
+            "Don't use the proxy server for local (intranet) addresses",
+            "在 Internet Settings\\ProxyOverride 中保留已有例外并增删 <local> 标记",
+            NetworkAndInternet, "代理", "Proxy",
+        )
+        .pinyin("bendi dizhi bu shiyong daili", "bddl")
+        .aliases(&["跳过本地代理", "ProxyOverride", "<local>", "bypass proxy for local"])
+        .tags(&["network", "proxy"])
+        .uri("ms-settings:network-proxy")
+        .status(Native).risk(Low).perm(User).recoverable(true)
+        .control(SettingControl::Toggle, SettingValue::Bool(true))
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings\ProxyOverride (<local>)")
+        .note("Native：仅增删 ProxyOverride 中的 <local> 项，保留其他已配置的代理例外主机，并回读校验。")
+        .source_hint(r"Internet Settings\ProxyOverride")
+        .build(),
+    ]);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -7905,6 +8114,14 @@ mod tests {
             "accessibility.narrator_verbosity",
             "privacy.app_launch_tracking",
             "privacy.language_list_access",
+            "devices.let_windows_manage_default_printer",
+            "time.first_day_of_week",
+            "time.short_time_format",
+            "time.short_date_format",
+            "time.measurement_system",
+            "accessibility.magnifier_increment",
+            "system.remote_assistance",
+            "network.proxy_bypass_local",
         ] {
 
             let item = catalog.get(id).expect(id);

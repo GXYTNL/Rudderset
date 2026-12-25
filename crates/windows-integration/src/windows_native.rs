@@ -1846,6 +1846,192 @@ impl WindowsNativeProvider {
         Ok(())
     }
 
+    fn let_windows_manage_default_printer() -> bool {
+        // LegacyDefaultPrinterMode: 0 = Let Windows manage default printer (ON), 1 = manual/legacy (OFF).
+        Self::read_hkcu_dword(
+            r"Software\Microsoft\Windows NT\CurrentVersion\Windows",
+            "LegacyDefaultPrinterMode",
+            0,
+        ) == 0
+    }
+
+    fn set_let_windows_manage_default_printer(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows NT\CurrentVersion\Windows";
+        Self::write_hkcu_dword(path, "LegacyDefaultPrinterMode", if on { 0 } else { 1 })?;
+        let got = Self::let_windows_manage_default_printer();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "LegacyDefaultPrinterMode mismatch: want_on={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn first_day_of_week() -> String {
+        // Control Panel\International\iFirstDayOfWeek: "0"=Mon .. "6"=Sun.
+        let v = Self::read_hkcu_string(r"Control Panel\International", "iFirstDayOfWeek", "0");
+        match v.as_str() {
+            "0" | "1" | "2" | "3" | "4" | "5" | "6" => v,
+            _ => "0".to_string(),
+        }
+    }
+
+    fn set_first_day_of_week(day: &str) -> Result<(), DomainError> {
+        if !matches!(day, "0" | "1" | "2" | "3" | "4" | "5" | "6") {
+            return Err(DomainError::ValidationFailed(format!(
+                "iFirstDayOfWeek must be 0-6, got {day}"
+            )));
+        }
+        Self::write_hkcu_string(r"Control Panel\International", "iFirstDayOfWeek", day)?;
+        let got = Self::first_day_of_week();
+        if got != day {
+            return Err(DomainError::ProviderError(format!(
+                "iFirstDayOfWeek mismatch: want={day} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn short_time_format() -> String {
+        Self::read_hkcu_string(r"Control Panel\International", "sShortTime", "HH:mm")
+    }
+
+    fn set_short_time_format(fmt: &str) -> Result<(), DomainError> {
+        const ALLOWED: &[&str] = &["HH:mm", "H:mm", "h:mm tt", "hh:mm tt"];
+        if !ALLOWED.contains(&fmt) {
+            return Err(DomainError::ValidationFailed(format!(
+                "sShortTime preset not allowed: {fmt}"
+            )));
+        }
+        Self::write_hkcu_string(r"Control Panel\International", "sShortTime", fmt)?;
+        let got = Self::short_time_format();
+        if got != fmt {
+            return Err(DomainError::ProviderError(format!(
+                "sShortTime mismatch: want={fmt} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn short_date_format() -> String {
+        Self::read_hkcu_string(r"Control Panel\International", "sShortDate", "yyyy/M/d")
+    }
+
+    fn set_short_date_format(fmt: &str) -> Result<(), DomainError> {
+        const ALLOWED: &[&str] = &["yyyy/M/d", "yyyy-MM-dd", "M/d/yyyy", "dd/MM/yyyy"];
+        if !ALLOWED.contains(&fmt) {
+            return Err(DomainError::ValidationFailed(format!(
+                "sShortDate preset not allowed: {fmt}"
+            )));
+        }
+        Self::write_hkcu_string(r"Control Panel\International", "sShortDate", fmt)?;
+        let got = Self::short_date_format();
+        if got != fmt {
+            return Err(DomainError::ProviderError(format!(
+                "sShortDate mismatch: want={fmt} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn measurement_system() -> String {
+        // Control Panel\International\iMeasure: "0" = Metric, "1" = U.S.
+        match Self::read_hkcu_string(r"Control Panel\International", "iMeasure", "0").as_str() {
+            "1" => "us".to_string(),
+            _ => "metric".to_string(),
+        }
+    }
+
+    fn set_measurement_system(mode: &str) -> Result<(), DomainError> {
+        let v = match mode {
+            "metric" => "0",
+            "us" => "1",
+            _ => {
+                return Err(DomainError::ValidationFailed(format!(
+                    "measurement_system must be metric or us, got {mode}"
+                )));
+            }
+        };
+        Self::write_hkcu_string(r"Control Panel\International", "iMeasure", v)?;
+        let got = Self::measurement_system();
+        if got != mode {
+            return Err(DomainError::ProviderError(format!(
+                "iMeasure mismatch: want={mode} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn magnifier_increment() -> String {
+        let v = Self::read_hkcu_dword(r"Software\Microsoft\ScreenMagnifier", "ZoomIncrement", 100);
+        match v {
+            5 | 10 | 25 | 50 | 100 | 200 | 400 => v.to_string(),
+            _ => "100".to_string(),
+        }
+    }
+
+    fn set_magnifier_increment(mode: &str) -> Result<(), DomainError> {
+        let v: u32 = mode.parse().map_err(|_| {
+            DomainError::ValidationFailed(format!("magnifier_increment: {mode}"))
+        })?;
+        if !matches!(v, 5 | 10 | 25 | 50 | 100 | 200 | 400) {
+            return Err(DomainError::ValidationFailed(format!(
+                "magnifier_increment must be 5/10/25/50/100/200/400, got {v}"
+            )));
+        }
+        Self::write_hkcu_dword(r"Software\Microsoft\ScreenMagnifier", "ZoomIncrement", v)?;
+        let got = Self::magnifier_increment();
+        if got != v.to_string() {
+            return Err(DomainError::ProviderError(format!(
+                "ZoomIncrement mismatch: want={v} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn remote_assistance() -> bool {
+        Self::read_hklm_dword(
+            r"SYSTEM\CurrentControlSet\Control\Remote Assistance",
+            "fAllowToGetHelp",
+            0,
+        ) != 0
+    }
+
+    fn set_remote_assistance(on: bool) -> Result<(), DomainError> {
+        let path = r"SYSTEM\CurrentControlSet\Control\Remote Assistance";
+        Self::write_hklm_dword(path, "fAllowToGetHelp", if on { 1 } else { 0 })?;
+        let got = Self::remote_assistance();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "fAllowToGetHelp mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn proxy_bypass_local() -> bool {
+        let raw = Self::read_hkcu_string(
+            r"Software\Microsoft\Windows\CurrentVersion\Internet Settings",
+            "ProxyOverride",
+            "",
+        );
+        crate::proxy_override_format::proxy_override_has_local(&raw)
+    }
+
+    fn set_proxy_bypass_local(on: bool) -> Result<(), DomainError> {
+        let path = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+        let cur = Self::read_hkcu_string(path, "ProxyOverride", "");
+        let next = crate::proxy_override_format::set_proxy_override_local(&cur, on);
+        Self::write_hkcu_string(path, "ProxyOverride", &next)?;
+        let got = Self::proxy_bypass_local();
+        if got != on {
+            return Err(DomainError::ProviderError(format!(
+                "ProxyOverride <local> mismatch: want={on} got={got}"
+            )));
+        }
+        Ok(())
+    }
+
     fn live_captions_profanity_filter() -> bool {
         Self::read_hkcu_dword(r"Software\Microsoft\LiveCaptions\UI", "ProfanityFilterOn", 0) != 0
     }
@@ -3333,6 +3519,18 @@ impl SystemProvider for WindowsNativeProvider {
             "privacy.language_list_access" => {
                 SettingValue::Bool(Self::privacy_language_list_access())
             }
+            "devices.let_windows_manage_default_printer" => {
+                SettingValue::Bool(Self::let_windows_manage_default_printer())
+            }
+            "time.first_day_of_week" => SettingValue::String(Self::first_day_of_week()),
+            "time.short_time_format" => SettingValue::String(Self::short_time_format()),
+            "time.short_date_format" => SettingValue::String(Self::short_date_format()),
+            "time.measurement_system" => SettingValue::String(Self::measurement_system()),
+            "accessibility.magnifier_increment" => {
+                SettingValue::String(Self::magnifier_increment())
+            }
+            "system.remote_assistance" => SettingValue::Bool(Self::remote_assistance()),
+            "network.proxy_bypass_local" => SettingValue::Bool(Self::proxy_bypass_local()),
             "accessibility.captions" => SettingValue::Bool(Self::read_hkcu_dword(
                 r"Software\Microsoft\Windows\CurrentVersion\Accessibility",
                 "CaptionsOn",
@@ -5441,6 +5639,30 @@ impl SystemProvider for WindowsNativeProvider {
             }
             ("privacy.language_list_access", SettingValue::Bool(on)) => {
                 Self::set_privacy_language_list_access(*on)?;
+            }
+            ("devices.let_windows_manage_default_printer", SettingValue::Bool(on)) => {
+                Self::set_let_windows_manage_default_printer(*on)?;
+            }
+            ("time.first_day_of_week", SettingValue::String(day)) => {
+                Self::set_first_day_of_week(day)?;
+            }
+            ("time.short_time_format", SettingValue::String(fmt)) => {
+                Self::set_short_time_format(fmt)?;
+            }
+            ("time.short_date_format", SettingValue::String(fmt)) => {
+                Self::set_short_date_format(fmt)?;
+            }
+            ("time.measurement_system", SettingValue::String(mode)) => {
+                Self::set_measurement_system(mode)?;
+            }
+            ("accessibility.magnifier_increment", SettingValue::String(mode)) => {
+                Self::set_magnifier_increment(mode)?;
+            }
+            ("system.remote_assistance", SettingValue::Bool(on)) => {
+                Self::set_remote_assistance(*on)?;
+            }
+            ("network.proxy_bypass_local", SettingValue::Bool(on)) => {
+                Self::set_proxy_bypass_local(*on)?;
             }
             ("accessibility.captions", SettingValue::Bool(on)) => {
                 let path = r"Software\Microsoft\Windows\CurrentVersion\Accessibility";

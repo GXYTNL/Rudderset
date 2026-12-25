@@ -14,8 +14,8 @@
 
 ## 当前计数（与 `crates/settings-catalog/src/lib.rs` 同步）
 
-- 目录总数：**373**
-  - **Native**：**285**
+- 目录总数：**381**
+  - **Native**：**293**
   - **Managed**：**64**
   - **ReadOnly**：**19**
   - **Uri**：**3**
@@ -30,6 +30,7 @@
 - **Windows 更新**：持续创新抢先获取（`IsContinuousInnovationOptedIn`）、按流量计费网络下载更新（`AllowAutoWindowsUpdateDownloadOverMeteredNetwork`）、重启通知（`RestartNotificationsAllowed2`）、`IsExpedited`。
 - **游戏截图（GameDVR）**：帧率（30/60 fps）、视频质量（标准/高）、捕获鼠标光标、最大录制时长（`MaximumRecordLength` `REG_QWORD` 100ns）。
 - **辅助功能**：Sound Sentry 视觉通知、通知显示时长（`MessageDuration`）、文本光标粗细与指示器大小、放大镜反转颜色与平滑边缘、讲述人自启/快捷键/详细程度（`UserVerbosityLevel`）、实时字幕音频源与脏话过滤、字幕样式。
+- **区域格式 / 打印机 / 远程协助 / 代理**：一周的第一天（`iFirstDayOfWeek`）、短时间/短日期格式（`sShortTime` / `sShortDate`）、度量衡系统（`iMeasure`）、让 Windows 管理默认打印机（`LegacyDefaultPrinterMode`）、放大镜缩放增量（`ZoomIncrement`）、远程协助（`fAllowToGetHelp`）、本地地址跳过代理（`ProxyOverride` `<local>`）。
 - **输入 / 鼠标 / 隐私**：鼠标水平滚动与自动吸附默认按钮（`SPI_SETSNAPTODEFBUTTON`）、多语言文本建议、选词后自动空格、任务栏触控键盘图标、应用启动跟踪（`Start_TrackProgs`）、网站语言列表访问（`HttpAcceptLanguageOptOut`）、搜索亮点与剪贴板建议操作。
 
 ## 诚实原则

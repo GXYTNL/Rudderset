@@ -1,3 +1,24 @@
+## Unreleased — local upgrade (+8 Native settings + HomeDashboard recent history/counts + compact dashboard, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +8 Native** (total **381**): Native **293** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1** (chunked into `push_catalog_chunk_15`).
+  - `devices.let_windows_manage_default_printer` — `Windows NT\CurrentVersion\Windows\LegacyDefaultPrinterMode` (inverted), readback
+  - `time.first_day_of_week` — `Control Panel\International\iFirstDayOfWeek` (0–6 select), readback
+  - `time.short_time_format` — `Control Panel\International\sShortTime` (presets), readback
+  - `time.short_date_format` — `Control Panel\International\sShortDate` (presets), readback
+  - `time.measurement_system` — `Control Panel\International\iMeasure` (0=Metric / 1=U.S.), readback
+  - `accessibility.magnifier_increment` — `ScreenMagnifier\ZoomIncrement` (5–400 select), readback
+  - `system.remote_assistance` — `HKLM\...\Control\Remote Assistance\fAllowToGetHelp` (Admin), readback
+  - `network.proxy_bypass_local` — `Internet Settings\ProxyOverride` (`<local>` token toggle preserving existing hosts; pure helper + unit test in `proxy_override_format.rs`), readback
+- **HomeDashboard & UX**:
+  - Added recent operation history quick cards (previous → new value + restore badge + jump to `操作历史`) and dynamic honest catalog totals on `HomeDashboard.tsx`.
+  - Extended `.density-compact` spacing to dashboard hero, stats grid, metric cards, and recent history cards.
+  - Synced `docs/WINDOWS_SETTINGS_CATALOG.md` to 381 items (Native 293).
+- Skipped (honesty): `devices.download_over_metered_connections` (`CostedNetworkPolicy` DWORD semantics not confirmed from primary source); `personalization.taskbar_use_small_icons` (removed in Win11); already-present items (`shake_minimize`, `power_fast_startup`, `mono_audio`, `desktop_icon_*`, `notifications_settings`) not duplicated.
+- Remaining honest URI: `system.focus_assist`, `system.focus_session_duration`, `gaming.xbox_networking`.
+- Tests: `cargo test --workspace --offline` **70 passed, 0 warnings**; desktop `vitest` **20 passed**; `tsc --noEmit && vite build` clean.
+- Artifacts rebuilt: `portable-win/Rudderset.exe`, `WebView2Loader.dll`, `rudderset-server.exe`, NSIS `Rudderset-Setup-0.1.0.exe` (23:01 Asia/Shanghai).
+- Not pushed. Not run on real Windows. Never touches `SystemSettings.exe` / user PC.
+
 ## Unreleased — local upgrade (0-warning Rust hygiene + catalog chunking + 7 Native settings + UI memoization + docs sync, 2026-12-25 Asia/Shanghai)
 
 - **Rust test & warning hygiene**:

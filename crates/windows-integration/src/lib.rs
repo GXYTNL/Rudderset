@@ -18,6 +18,7 @@ mod windows_audio_com;
 mod windows_radio_com;
 mod windows_night_light;
 mod directx_user_global_settings;
+mod proxy_override_format;
 mod windows_tethering;
 #[cfg(windows)]
 mod windows_endpoints;

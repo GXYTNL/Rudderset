@@ -1171,3 +1171,34 @@ html, body, #root {
 .tag.tag-ok {
   color: #57d18c;
 }
+
+
+/* Recent operation history summary on HomeDashboard */
+.recent-history-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.recent-history-item {
+  text-align: left;
+  cursor: pointer;
+}
+.density-compact .hero-banner {
+  padding: 16px 18px;
+  margin-bottom: 14px;
+}
+.density-compact .stats-grid {
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.density-compact .metric-card {
+  padding: 12px 14px;
+}
+.density-compact .two-col-grid {
+  gap: 10px;
+}
+.density-compact .recent-history-grid {
+  gap: 8px;
+  margin-bottom: 12px;
+}
