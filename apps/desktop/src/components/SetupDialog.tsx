@@ -59,7 +59,7 @@ export const SetupDialog: React.FC<Props> = ({
               [
                 ["light", "浅色", "始终使用浅色界面"],
                 ["dark", "深色", "始终使用深色界面"],
-                ["system", "跟随系统", "随 Windows 的浅色/深色设置变化"],
+                ["system", "跟随 Windows", "随 Windows 的浅色/深色设置变化"],
               ] as [ThemePreference, string, string][]
             ).map(([id, label, hint]) => (
               <button

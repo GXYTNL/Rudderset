@@ -272,6 +272,96 @@ async fn open_settings_uri(
     .await
 }
 
+// ---- Custom integrated title bar (decorations are disabled) ----
+
+#[tauri::command]
+fn window_minimize(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.minimize().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn window_toggle_maximize(window: tauri::WebviewWindow) -> Result<bool, String> {
+    let maximized = window.is_maximized().map_err(|e| e.to_string())?;
+    if maximized {
+        window.unmaximize().map_err(|e| e.to_string())?;
+    } else {
+        window.maximize().map_err(|e| e.to_string())?;
+    }
+    window.is_maximized().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn window_is_maximized(window: tauri::WebviewWindow) -> Result<bool, String> {
+    window.is_maximized().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn window_start_dragging(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.start_dragging().map_err(|e| e.to_string())
+}
+
+/// Title-bar close button: same flow as the OS close request (tray / exit prompt).
+#[tauri::command]
+fn window_request_close(window: tauri::WebviewWindow) -> Result<(), String> {
+    window
+        .emit("rudderset://close-requested", ())
+        .map_err(|e| e.to_string())
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WindowsThemeInfo {
+    mode: String,
+    accent_hex: String,
+    source: String,
+}
+
+#[cfg(windows)]
+fn abgr_to_hex(value: u32) -> String {
+    let r = value & 0xff;
+    let g = (value >> 8) & 0xff;
+    let b = (value >> 16) & 0xff;
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+/// Reads the Windows app theme (light/dark) and accent color from HKCU.
+#[tauri::command]
+fn get_windows_theme_info() -> WindowsThemeInfo {
+    #[cfg(windows)]
+    {
+        use winreg::enums::HKEY_CURRENT_USER;
+        use winreg::RegKey;
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let mode = hkcu
+            .open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize")
+            .and_then(|k| k.get_value::<u32, _>("AppsUseLightTheme"))
+            .map(|v| if v == 0 { "dark" } else { "light" })
+            .unwrap_or("light");
+        let accent = hkcu
+            .open_subkey("Software\\Microsoft\\Windows\\DWM")
+            .and_then(|k| k.get_value::<u32, _>("AccentColor"))
+            .ok()
+            .or_else(|| {
+                hkcu.open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent")
+                    .and_then(|k| k.get_value::<u32, _>("AccentColorMenu"))
+                    .ok()
+            });
+        WindowsThemeInfo {
+            mode: mode.to_string(),
+            accent_hex: accent.map(abgr_to_hex).unwrap_or_else(|| "#0067c0".to_string()),
+            source: "windows-registry".to_string(),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        WindowsThemeInfo {
+            mode: "light".to_string(),
+            accent_hex: "#0067c0".to_string(),
+            source: "fallback".to_string(),
+        }
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -352,7 +442,13 @@ fn main() {
             plan_restore_from_history,
             get_system_overview,
             get_advanced_snapshot,
-            open_settings_uri
+            open_settings_uri,
+            window_minimize,
+            window_toggle_maximize,
+            window_is_maximized,
+            window_start_dragging,
+            window_request_close,
+            get_windows_theme_info
         ])
         .run(tauri::generate_context!())
         .expect("error while running Rudderset Tauri application");

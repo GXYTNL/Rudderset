@@ -16,7 +16,7 @@ import {
   type ThemePreference,
 } from "../uiPrefs";
 
-export const APP_VERSION = "0.1.1";
+export const APP_VERSION = "0.1.2";
 export const REPO_URL = "https://github.com/GXYTNL/Rudderset";
 export const RELEASES_URL = "https://github.com/GXYTNL/Rudderset/releases";
 export const LATEST_RELEASE_API = "https://api.github.com/repos/GXYTNL/Rudderset/releases/latest";
@@ -31,6 +31,7 @@ export type UpdateCheckState =
   | { status: "error"; message: string };
 
 const ACCENT_OPTIONS: Array<{ id: AccentId; color: string; zh: string; en: string }> = [
+  { id: "windows", color: "#0067c0", zh: "跟随 Windows", en: "Follow Windows" },
   { id: "blue", color: "#4cc2ff", zh: "Windows 蓝", en: "Windows Blue" },
   { id: "emerald", color: "#57d18c", zh: "翡翠绿", en: "Emerald" },
   { id: "violet", color: "#b49cff", zh: "极光紫", en: "Aurora Violet" },
@@ -47,6 +48,8 @@ export interface AppSettingsProps {
   fontFamily: FontFamilyId;
   fontScale: FontScale;
   language: AppLanguage;
+  /** Live Windows accent color, shown on the "跟随 Windows" swatch. */
+  windowsAccent?: string;
   onChangeTheme: (v: ThemePreference) => void;
   onChangeAccent: (v: AccentId) => void;
   onChangeMaterial: (v: MaterialStyle) => void;
@@ -69,6 +72,7 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
   fontFamily,
   fontScale,
   language,
+  windowsAccent,
   onChangeTheme,
   onChangeAccent,
   onChangeMaterial,
@@ -316,7 +320,10 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
                       className={`app-accent-pill ${accent === opt.id ? "active" : ""}`}
                       onClick={() => onChangeAccent(opt.id)}
                     >
-                      <span className="app-accent-dot" style={{ background: opt.color }} />
+                      <span
+                        className={"app-accent-dot" + (opt.id === "windows" ? " app-accent-dot-windows" : "")}
+                        style={{ background: opt.id === "windows" ? windowsAccent || opt.color : opt.color }}
+                      />
                       <span>{language === "en-US" ? opt.en : opt.zh}</span>
                     </button>
                   ))}

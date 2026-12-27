@@ -9,7 +9,7 @@ ManifestSupportedOS all
 !include "MUI2.nsh"
 
 !define APP_NAME "Rudderset"
-!define APP_VERSION "0.1.1"
+!define APP_VERSION "0.1.2"
 !define APP_PUBLISHER "GXYTNL"
 !define APP_EXE "Rudderset.exe"
 !define UNINSTALL_REG_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Rudderset"

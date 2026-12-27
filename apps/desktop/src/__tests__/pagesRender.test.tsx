@@ -314,7 +314,7 @@ describe("首次启动初始化设置", () => {
         />
       )
     );
-    for (const label of ["欢迎使用 Rudderset", "浅色", "深色", "跟随系统", "Windows 蓝", "标准模式", "高级模式", "紧凑", "材质风格", "柔光玻璃", "轻透磨砂", "完成设置并开始使用"]) {
+    for (const label of ["欢迎使用 Rudderset", "浅色", "深色", "跟随 Windows", "Windows 蓝", "标准模式", "高级模式", "紧凑", "材质风格", "柔光玻璃", "轻透磨砂", "完成设置并开始使用"]) {
       expect(t).toContain(label);
     }
     expect(t).toContain("不会自动提升管理员权限");

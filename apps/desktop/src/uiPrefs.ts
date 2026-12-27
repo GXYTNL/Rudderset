@@ -139,7 +139,7 @@ export type ResolvedTheme = "light" | "dark";
 export const THEME_STORAGE_KEY = "rudderset.theme";
 export const ACCENT_STORAGE_KEY = "rudderset.accent";
 export const SETUP_COMPLETED_KEY = "rudderset.setupCompleted";
-export const ACCENT_IDS = ["blue", "emerald", "violet", "coral", "amber"] as const;
+export const ACCENT_IDS = ["windows", "blue", "emerald", "violet", "coral", "amber"] as const;
 export type AccentId = (typeof ACCENT_IDS)[number];
 
 function resolveStorage(storage?: StorageLike | null): StorageLike | null {
@@ -168,7 +168,7 @@ function writeKey(key: string, value: string, storage?: StorageLike | null): voi
 
 export function loadThemePreference(storage?: StorageLike | null): ThemePreference {
   const raw = readKey(THEME_STORAGE_KEY, storage);
-  return raw === "light" || raw === "dark" || raw === "system" ? raw : "dark";
+  return raw === "light" || raw === "dark" || raw === "system" ? raw : "system";
 }
 
 export function saveThemePreference(theme: ThemePreference, storage?: StorageLike | null): void {
@@ -177,7 +177,7 @@ export function saveThemePreference(theme: ThemePreference, storage?: StorageLik
 
 export function loadAccent(storage?: StorageLike | null): AccentId {
   const raw = readKey(ACCENT_STORAGE_KEY, storage);
-  return (ACCENT_IDS as readonly string[]).includes(raw ?? "") ? (raw as AccentId) : "blue";
+  return (ACCENT_IDS as readonly string[]).includes(raw ?? "") ? (raw as AccentId) : "windows";
 }
 
 export function saveAccent(accent: string, storage?: StorageLike | null): void {
@@ -310,8 +310,8 @@ export interface DefaultAppPrefs {
 }
 
 export const DEFAULT_APP_PREFS: DefaultAppPrefs = {
-  theme: "dark",
-  accent: "blue",
+  theme: "system",
+  accent: "windows",
   material: "soft-glass",
   density: "standard",
   closeBehavior: "ask",
@@ -354,4 +354,106 @@ export function compareVersions(a: string, b: string): -1 | 0 | 1 {
     if (va > vb) return 1;
   }
   return 0;
+}
+
+// ---- Windows theme & accent color (跟随 Windows) ----
+
+export interface WindowsThemeInfo {
+  mode: ResolvedTheme;
+  accentHex: string;
+  source: string;
+}
+
+export const FALLBACK_WINDOWS_ACCENT = "#0067c0";
+
+export function normalizeHex(hex: string | null | undefined, fallback = FALLBACK_WINDOWS_ACCENT): string {
+  const raw = (hex ?? "").trim().replace(/^#/, "");
+  if (/^[0-9a-fA-F]{6}$/.test(raw)) return "#" + raw.toLowerCase();
+  if (/^[0-9a-fA-F]{3}$/.test(raw)) return "#" + raw.split("").map((c) => c + c).join("").toLowerCase();
+  return fallback;
+}
+
+export function hexToRgb(hex: string): [number, number, number] {
+  const h = normalizeHex(hex).slice(1);
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+
+function rgbToHex([r, g, b]: [number, number, number]): string {
+  return "#" + [r, g, b].map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
+}
+
+function mix(a: [number, number, number], b: [number, number, number], t: number): [number, number, number] {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+
+function luminance([r, g, b]: [number, number, number]): number {
+  const f = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+
+export function contrastRatio(a: [number, number, number], b: [number, number, number]): number {
+  const la = luminance(a);
+  const lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+export interface AccentTokens {
+  accent: string;
+  strong: string;
+  text: string;
+  rgb: string;
+}
+
+/**
+ * Derive accent tokens from an arbitrary Windows accent color.
+ * Light mode darkens pale accents until white label text reaches WCAG AA (4.5:1);
+ * dark mode lightens very dark accents so they stay visible on dark glass.
+ */
+export function deriveAccentTokens(hex: string, theme: ResolvedTheme): AccentTokens {
+  let rgb = hexToRgb(hex);
+  const white: [number, number, number] = [255, 255, 255];
+  const black: [number, number, number] = [0, 0, 0];
+  if (theme === "light") {
+    let guard = 0;
+    while (contrastRatio(rgb, white) < 4.6 && guard++ < 40) rgb = mix(rgb, black, 0.06);
+    const strong = mix(rgb, black, 0.18);
+    return { accent: rgbToHex(rgb), strong: rgbToHex(strong), text: "#ffffff", rgb: rgb.map(Math.round).join(", ") };
+  }
+  let guard = 0;
+  while (contrastRatio(rgb, [24, 26, 31]) < 3 && guard++ < 40) rgb = mix(rgb, white, 0.08);
+  const darkText: [number, number, number] = [8, 16, 26];
+  const text = contrastRatio(rgb, white) >= contrastRatio(rgb, darkText) && contrastRatio(rgb, white) >= 4.5
+    ? "#ffffff"
+    : rgbToHex(darkText);
+  const strong = mix(rgb, black, 0.22);
+  return { accent: rgbToHex(rgb), strong: rgbToHex(strong), text, rgb: rgb.map(Math.round).join(", ") };
+}
+
+export const ACCENT_TOKEN_PROPS = [
+  "--accent",
+  "--accent-strong",
+  "--accent-soft",
+  "--accent-border",
+  "--accent-text",
+  "--accent-glow",
+  "--accent-rgb",
+] as const;
+
+/** Apply (or clear) inline accent tokens for the "跟随 Windows" accent. */
+export function applyWindowsAccent(root: HTMLElement, hex: string | null, theme: ResolvedTheme): void {
+  if (!hex) {
+    for (const prop of ACCENT_TOKEN_PROPS) root.style.removeProperty(prop);
+    return;
+  }
+  const t = deriveAccentTokens(hex, theme);
+  root.style.setProperty("--accent", t.accent);
+  root.style.setProperty("--accent-strong", t.strong);
+  root.style.setProperty("--accent-soft", `rgba(${t.rgb}, ${theme === "light" ? 0.12 : 0.15})`);
+  root.style.setProperty("--accent-border", `rgba(${t.rgb}, 0.36)`);
+  root.style.setProperty("--accent-text", t.text);
+  root.style.setProperty("--accent-glow", `rgba(${t.rgb}, ${theme === "light" ? 0.26 : 0.38})`);
+  root.style.setProperty("--accent-rgb", t.rgb);
 }

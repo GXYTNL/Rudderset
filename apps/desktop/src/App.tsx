@@ -69,6 +69,9 @@ import {
   saveMaterialStyle,
   saveThemePreference,
   systemPrefersDark,
+  applyWindowsAccent,
+  normalizeHex,
+  FALLBACK_WINDOWS_ACCENT,
   type AccentId,
   type AppLanguage,
   type CloseBehavior,
@@ -80,6 +83,7 @@ import {
 } from "./uiPrefs";
 
 const ACCENTS = [
+  { id: "windows", color: FALLBACK_WINDOWS_ACCENT, label: "跟随 Windows" },
   { id: "blue", color: "#4cc2ff", label: "Windows 蓝" },
   { id: "emerald", color: "#57d18c", label: "翡翠绿" },
   { id: "violet", color: "#b49cff", label: "极光紫" },
@@ -87,9 +91,99 @@ const ACCENTS = [
   { id: "amber", color: "#f7c948", label: "琥珀金" },
 ] as { id: AccentId; color: string; label: string }[];
 
+
+interface AppTitleBarProps {
+  viewName: string;
+  maximized: boolean;
+  language: AppLanguage;
+  onMinimize: () => void;
+  onToggleMaximize: () => void;
+  onClose: () => void;
+}
+
+const AppTitleBar: React.FC<AppTitleBarProps> = ({
+  viewName,
+  maximized,
+  language,
+  onMinimize,
+  onToggleMaximize,
+  onClose,
+}) => {
+  const en = language === "en-US";
+  const isButton = (target: EventTarget | null) =>
+    target instanceof Element && Boolean(target.closest("button"));
+  return (
+    <div
+      className="app-titlebar"
+      data-tauri-drag-region
+      onMouseDown={(e) => {
+        if (e.button !== 0 || e.detail > 1 || isButton(e.target)) return;
+        if (isTauri()) void api.windowStartDragging();
+      }}
+      onDoubleClick={(e) => {
+        if (isButton(e.target)) return;
+        onToggleMaximize();
+      }}
+    >
+      <div className="app-titlebar-left" data-tauri-drag-region>
+        <img className="app-titlebar-icon" src={appIcon} alt="" width={18} height={18} draggable={false} data-tauri-drag-region />
+        <span className="app-titlebar-name" data-tauri-drag-region>Rudderset</span>
+        <span className="app-titlebar-sep" aria-hidden="true" data-tauri-drag-region />
+        <span className="app-titlebar-view" data-tauri-drag-region>{viewName}</span>
+      </div>
+      <div className="app-titlebar-drag" data-tauri-drag-region />
+      <div className="app-titlebar-controls">
+        <button
+          type="button"
+          className="titlebar-btn"
+          aria-label={en ? "Minimize" : "最小化"}
+          title={en ? "Minimize" : "最小化"}
+          onClick={onMinimize}
+        >
+          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M0 5.5h10" stroke="currentColor" strokeWidth="1" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          className="titlebar-btn"
+          aria-label={maximized ? (en ? "Restore" : "还原") : en ? "Maximize" : "最大化"}
+          title={maximized ? (en ? "Restore" : "还原") : en ? "Maximize" : "最大化"}
+          onClick={onToggleMaximize}
+        >
+          {maximized ? (
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+              <path d="M2.5 2.5V0.5h7v7h-2" fill="none" stroke="currentColor" strokeWidth="1" />
+              <rect x="0.5" y="2.5" width="7" height="7" fill="none" stroke="currentColor" strokeWidth="1" />
+            </svg>
+          ) : (
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+              <rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor" strokeWidth="1" />
+            </svg>
+          )}
+        </button>
+        <button
+          type="button"
+          className="titlebar-btn titlebar-btn-close"
+          aria-label={en ? "Close" : "关闭"}
+          title={en ? "Close" : "关闭"}
+          onClick={onClose}
+        >
+          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M0.5 0.5l9 9M9.5 0.5l-9 9" stroke="currentColor" strokeWidth="1" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
+};
+
 export const App: React.FC = () => {
   const [themePref, setThemePref] = useState<ThemePreference>(() => loadThemePreference());
   const [systemDark, setSystemDark] = useState<boolean>(() => systemPrefersDark());
+  const [windowsAccent, setWindowsAccent] = useState<string>(FALLBACK_WINDOWS_ACCENT);
+  const [windowsModeKnown, setWindowsModeKnown] = useState<boolean>(false);
+  const [maximized, setMaximized] = useState<boolean>(false);
   const theme = resolveTheme(themePref, systemDark);
   const [accent, setAccent] = useState<AccentId>(() => loadAccent());
   const [setupOpen, setSetupOpen] = useState<boolean>(() => isFirstRun());
@@ -291,12 +385,72 @@ export const App: React.FC = () => {
   }, [theme, themePref]);
 
   // Follow Windows light/dark changes while the preference is "跟随系统".
+  // In the browser preview prefers-color-scheme is the source; inside Tauri the
+  // registry value read by get_windows_theme_info takes precedence.
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    const onChange = (e: MediaQueryListEvent) => {
+      if (!isTauri()) setSystemDark(e.matches);
+    };
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  // Read the Windows theme + accent color; re-sync whenever the window regains focus.
+  useEffect(() => {
+    let cancelled = false;
+    const sync = () => {
+      api
+        .getWindowsThemeInfo()
+        .then((info) => {
+          if (cancelled) return;
+          setWindowsAccent(normalizeHex(info.accentHex));
+          if (info.source !== "fallback" || isTauri()) {
+            setSystemDark(info.mode === "dark");
+            setWindowsModeKnown(true);
+          }
+        })
+        .catch(() => {});
+    };
+    sync();
+    const onFocus = () => sync();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") sync();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = window.setInterval(sync, 15000);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.clearInterval(timer);
+    };
+  }, []);
+  void windowsModeKnown;
+
+  // "跟随 Windows": paint the live Windows accent color into the accent tokens.
+  useEffect(() => {
+    applyWindowsAccent(document.documentElement, accent === "windows" ? windowsAccent : null, theme);
+  }, [accent, windowsAccent, theme]);
+
+  // Track maximize state for the custom title bar restore/maximize glyph.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let timer: number | undefined;
+    const refresh = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        api.windowIsMaximized().then(setMaximized).catch(() => {});
+      }, 80);
+    };
+    refresh();
+    window.addEventListener("resize", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("resize", refresh);
+    };
   }, []);
 
   useEffect(() => {
@@ -594,6 +748,33 @@ export const App: React.FC = () => {
   }
 
   return (
+    <div className="app-frame">
+      <AppTitleBar
+        viewName={pageTitle.title}
+        maximized={maximized}
+        language={language}
+        onMinimize={() => void api.windowMinimize()}
+        onToggleMaximize={() => {
+          if (!isTauri()) return;
+          api.windowToggleMaximize().then(setMaximized).catch(() => {});
+        }}
+        onClose={() => {
+          if (isTauri()) {
+            void api.windowRequestClose();
+            return;
+          }
+          const pref = closeBehaviorRef.current;
+          if (pref === "tray" || pref === "exit") {
+            showToast(
+              language === "en-US"
+                ? "Close behavior applies in the Windows desktop app"
+                : "关闭行为在 Windows 桌面端生效"
+            );
+            return;
+          }
+          setCloseDialogOpen(true);
+        }}
+      />
     <div className={density === "compact" ? "app-shell density-compact" : "app-shell"}>
       {/* Left Navigation Sidebar */}
       <aside className="sidebar">
@@ -722,7 +903,7 @@ export const App: React.FC = () => {
                 <button
                   key={a.id}
                   className={`accent-dot ${accent === a.id ? "selected" : ""}`}
-                  style={{ background: a.color }}
+                  style={{ background: a.id === "windows" ? windowsAccent : a.color }}
                   title={a.label}
                   onClick={() => setAccent(a.id)}
                 />
@@ -950,6 +1131,7 @@ export const App: React.FC = () => {
               fontFamily={fontFamily}
               fontScale={fontScale}
               language={language}
+              windowsAccent={windowsAccent}
               onChangeTheme={setThemePref}
               onChangeAccent={setAccent}
               onChangeMaterial={setMaterial}
@@ -1004,7 +1186,7 @@ export const App: React.FC = () => {
       {setupOpen && (
         <SetupDialog
           firstRun={setupFirstRun}
-          accents={ACCENTS}
+          accents={ACCENTS.map((a) => (a.id === "windows" ? { ...a, color: windowsAccent } : a))}
           initial={{ theme: themePref, accent, density, material, mode: appState?.mode ?? "STANDARD" }}
           onPreview={(c: SetupChoices) => {
             setThemePref(c.theme);
@@ -1078,6 +1260,7 @@ export const App: React.FC = () => {
       )}
 
       {toast && <div className="toast-banner">{toast}</div>}
+    </div>
     </div>
   );
 };

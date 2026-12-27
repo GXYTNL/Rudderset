@@ -1,6 +1,6 @@
 [package]
 name = "new-settings-desktop"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 
@@ -20,3 +20,7 @@ new-settings-app-core = { path = "../crates/app-core" }
 # Without it Tauri treats the build as development and loads build.devUrl (http://localhost:1420).
 # Release builds for distribution MUST be built with `--features custom-protocol`.
 custom-protocol = ["tauri/custom-protocol"]
+
+[target.'cfg(windows)'.dependencies]
+# Read HKCU theme/accent values directly (no reg.exe process, no console window).
+winreg = "0.55"

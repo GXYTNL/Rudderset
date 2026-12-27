@@ -1608,24 +1608,32 @@ export const SettingCard: React.FC<Props> = ({
           </select>
         )}
 
-        {item.control.kind === "range" && (
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <input
-              type="range"
-              min={item.control.min}
-              max={item.control.max}
-              step={item.control.step}
-              value={current_value.type === "int" ? current_value.value : item.control.min}
-              onChange={(e) =>
-                onProposeChange(item.id, { type: "int", value: Number(e.target.value) })
-              }
-            />
-            <span style={{ fontSize: 12.5, fontWeight: 600, minWidth: 42, textAlign: "right" }}>
-              {current_value.type === "int" ? current_value.value : item.control.min}
-              {item.control.unit}
-            </span>
-          </div>
-        )}
+        {item.control.kind === "range" && (() => {
+          const min = item.control.min;
+          const max = item.control.max;
+          const value = current_value.type === "int" ? current_value.value : min;
+          const pct = max > min ? Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100)) : 0;
+          return (
+            <div className="range-control">
+              <input
+                type="range"
+                min={min}
+                max={max}
+                step={item.control.step}
+                value={value}
+                aria-label={item.title_zh}
+                style={{ ["--range-fill" as string]: `${pct}%` } as React.CSSProperties}
+                onChange={(e) =>
+                  onProposeChange(item.id, { type: "int", value: Number(e.target.value) })
+                }
+              />
+              <span className="range-value-pill">
+                {value}
+                {item.control.unit}
+              </span>
+            </div>
+          );
+        })()}
 
         {item.control.kind === "text" && (
           <div style={{ display: "flex", gap: 6 }}>

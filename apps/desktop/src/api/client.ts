@@ -232,4 +232,55 @@ export const api = {
       window.open(url, "_blank", "noopener,noreferrer");
     }
   },
+
+  /** Windows light/dark mode + accent color. Outside Tauri (browser preview) falls back to prefers-color-scheme. */
+  async getWindowsThemeInfo(): Promise<{ mode: "light" | "dark"; accentHex: string; source: string }> {
+    if (isTauri()) {
+      try {
+        return await invoke("get_windows_theme_info");
+      } catch {
+        // fall through to browser fallback
+      }
+    }
+    let dark = false;
+    try {
+      dark = typeof window !== "undefined" && typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-color-scheme: dark)").matches
+        : false;
+    } catch {
+      dark = false;
+    }
+    return { mode: dark ? "dark" : "light", accentHex: "#0067c0", source: "fallback" };
+  },
+
+  async windowMinimize(): Promise<void> {
+    if (isTauri()) await invoke("window_minimize").catch(() => {});
+  },
+
+  async windowToggleMaximize(): Promise<boolean> {
+    if (!isTauri()) return false;
+    try {
+      return await invoke<boolean>("window_toggle_maximize");
+    } catch {
+      return false;
+    }
+  },
+
+  async windowIsMaximized(): Promise<boolean> {
+    if (!isTauri()) return false;
+    try {
+      return await invoke<boolean>("window_is_maximized");
+    } catch {
+      return false;
+    }
+  },
+
+  async windowStartDragging(): Promise<void> {
+    if (isTauri()) await invoke("window_start_dragging").catch(() => {});
+  },
+
+  /** Title-bar close button: routed through the same close-to-tray / exit flow as the OS close. */
+  async windowRequestClose(): Promise<void> {
+    if (isTauri()) await invoke("window_request_close").catch(() => {});
+  },
 };

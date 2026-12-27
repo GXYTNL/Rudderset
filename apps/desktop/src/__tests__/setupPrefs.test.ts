@@ -45,10 +45,10 @@ describe("first-run setup detection", () => {
 });
 
 describe("appearance persistence", () => {
-  it("defaults to dark theme and blue accent", () => {
+  it("defaults to following the Windows theme and accent", () => {
     const s = makeMemoryStorage();
-    expect(loadThemePreference(s)).toBe("dark");
-    expect(loadAccent(s)).toBe("blue");
+    expect(loadThemePreference(s)).toBe("system");
+    expect(loadAccent(s)).toBe("windows");
     expect(loadDensityMode(s)).toBe("standard");
   });
 
@@ -72,10 +72,10 @@ describe("appearance persistence", () => {
 
   it("falls back safely on invalid stored values and ignores invalid accents", () => {
     const s = makeMemoryStorage({ [THEME_STORAGE_KEY]: "neon", [ACCENT_STORAGE_KEY]: "pink" });
-    expect(loadThemePreference(s)).toBe("dark");
-    expect(loadAccent(s)).toBe("blue");
+    expect(loadThemePreference(s)).toBe("system");
+    expect(loadAccent(s)).toBe("windows");
     saveAccent("not-a-color", s);
-    expect(loadAccent(s)).toBe("blue");
+    expect(loadAccent(s)).toBe("windows");
   });
 
   it("resolves follow-system theme from the OS preference", () => {
@@ -95,7 +95,7 @@ describe("appearance persistence", () => {
       },
     };
     expect(isFirstRun(broken)).toBe(true);
-    expect(loadThemePreference(broken)).toBe("dark");
+    expect(loadThemePreference(broken)).toBe("system");
     expect(() => saveThemePreference("light", broken)).not.toThrow();
   });
 });
