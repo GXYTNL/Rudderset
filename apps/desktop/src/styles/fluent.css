@@ -4252,3 +4252,222 @@ input[type="range"]:active::-webkit-slider-thumb {
 .setting-control .fluent-input {
   min-width: 0;
 }
+
+/* =====================================================================
+   0.1.2 polish: setup dialog breathing room + restrained button chrome
+   ===================================================================== */
+
+.setup-dialog {
+  width: min(700px, calc(100vw - 48px));
+  max-width: 700px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.setup-scroll {
+  padding: 26px 32px 18px;
+  scroll-padding-top: 26px;
+  overscroll-behavior: contain;
+}
+
+.setup-dialog .setup-logo {
+  width: 48px;
+  height: 48px;
+  margin: 0 0 14px;
+}
+
+.setup-header h2,
+.setup-dialog .setup-header h2 {
+  margin: 0 0 8px;
+}
+
+.setup-header p {
+  margin: 0;
+}
+
+.setup-section,
+.setup-dialog .setup-section {
+  margin-top: 20px;
+}
+
+.setup-label {
+  margin-bottom: 10px;
+}
+
+.setup-options {
+  gap: 12px;
+}
+
+.setup-option,
+.setup-dialog .setup-option {
+  padding: 14px 16px;
+  gap: 6px;
+}
+
+.setup-dialog .setup-theme-preview {
+  height: 32px;
+  margin-bottom: 6px;
+}
+
+.setup-dialog .material-preview {
+  height: 44px;
+}
+
+.setup-accents {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.setup-accent {
+  width: 100%;
+  justify-content: flex-start;
+  border-radius: 10px;
+  padding: 8px 12px 8px 10px;
+  white-space: nowrap;
+}
+
+.setup-option.selected,
+.setup-accent.selected {
+  border: 1.5px solid color-mix(in srgb, var(--accent) 62%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--glass-control));
+  box-shadow: none;
+}
+
+.setup-option:hover,
+.setup-accent:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--glass-rim), 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.setup-dialog .setup-footer {
+  margin: 0;
+  padding: 14px 32px 18px;
+}
+
+/* Restrained Fluent 2 buttons: flat accent, quiet edge, no glossy bevel or colored halo. */
+.btn,
+.sidebar-search-btn,
+.breadcrumb-back,
+.breadcrumb-action {
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.btn::after {
+  display: none;
+}
+
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.btn:active:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+}
+
+.btn-primary,
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-text);
+  border: 1px solid color-mix(in srgb, var(--accent) 78%, #000000);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  filter: none;
+  text-shadow: none;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 90%, #000000);
+  border-color: color-mix(in srgb, var(--accent) 70%, #000000);
+}
+
+.btn-primary:active:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 84%, #000000);
+  box-shadow: none;
+}
+
+.btn-danger,
+.btn-danger:hover:not(:disabled) {
+  background: #c42b1c;
+  border-color: rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.btn-ghost,
+.btn-ghost:hover:not(:disabled) {
+  box-shadow: none;
+  border-color: transparent;
+}
+
+[data-theme="dark"] .btn-primary,
+[data-theme="dark"] .btn-primary:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+[data-theme="light"] .btn:not(.btn-primary):not(.btn-danger):not(.btn-ghost) {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+/* Keep the first-run dialog complete in the default 1280×820 window:
+   place the logo beside the title so the added spacing does not push 材质风格 below the fold. */
+.setup-dialog .setup-header {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: center;
+}
+.setup-dialog .setup-logo {
+  grid-row: 1 / span 2;
+  margin: 0;
+  width: 48px;
+  height: 48px;
+}
+.setup-dialog .setup-header h2 {
+  grid-column: 2;
+}
+.setup-dialog .setup-header p {
+  grid-column: 2;
+}
+
+/* Default window is 1280×820. Keep generous side padding, but tighten only the
+   vertical rhythm there so 材质风格 stays fully visible instead of being sliced by the footer. */
+@media (max-height: 900px) {
+  .setup-scroll {
+    padding: 22px 32px 6px;
+  }
+  .setup-dialog .setup-logo {
+    width: 42px;
+    height: 42px;
+  }
+  .setup-dialog .setup-header {
+    grid-template-columns: 42px minmax(0, 1fr);
+    column-gap: 12px;
+  }
+  .setup-section,
+  .setup-dialog .setup-section {
+    margin-top: 10px;
+  }
+  .setup-label {
+    margin-bottom: 7px;
+  }
+  .setup-option,
+  .setup-dialog .setup-option {
+    padding: 9px 14px;
+    gap: 3px;
+  }
+  .setup-dialog .setup-theme-preview {
+    height: 22px;
+    margin-bottom: 3px;
+  }
+  .setup-dialog .material-preview {
+    height: 28px;
+  }
+  .setup-accent {
+    padding: 6px 10px 6px 8px;
+  }
+  .setup-dialog .setup-footer {
+    padding: 10px 32px 12px;
+  }
+}

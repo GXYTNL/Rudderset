@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import appIcon from "../assets/app-icon.png";
 import type { AppMode } from "../types";
 import type { AccentId, DensityMode, MaterialStyle, ThemePreference } from "../uiPrefs";
@@ -29,6 +29,11 @@ export const SetupDialog: React.FC<Props> = ({
   onCancel,
 }) => {
   const [choices, setChoices] = useState<SetupChoices>(initial);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, []);
 
   const update = (patch: Partial<SetupChoices>) => {
     setChoices((prev) => {
@@ -41,7 +46,7 @@ export const SetupDialog: React.FC<Props> = ({
   return (
     <div className="modal-backdrop setup-backdrop">
       <div className="modal-panel setup-dialog" role="dialog" aria-modal="true" aria-labelledby="setup-title">
-        <div className="setup-scroll">
+        <div className="setup-scroll" ref={scrollRef}>
         <div className="setup-header">
           <img className="setup-logo" src={appIcon} alt="" width={56} height={56} draggable={false} />
           <h2 id="setup-title">{firstRun ? "欢迎使用 Rudderset" : "初始化设置"}</h2>
