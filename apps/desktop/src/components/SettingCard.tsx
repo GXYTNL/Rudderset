@@ -1596,7 +1596,7 @@ const DnsProfileControl: React.FC<{
               应用自定义 DNS
             </button>
             <span className="endpoint-hint" style={{ marginTop: 0 }}>
-              经预览确认后写入；可快照恢复。不会在开发环境改真实系统 DNS。
+              经预览确认后写入，支持快照恢复。
             </span>
           </div>
         </div>

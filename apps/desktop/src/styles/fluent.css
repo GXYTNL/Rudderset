@@ -4966,3 +4966,43 @@ input[type="number"]:focus {
     inset 0 -2px 0 var(--accent),
     0 0 0 2px rgba(var(--accent-rgb), 0.16) !important;
 }
+
+/* ========== 0.1.3c FluentSelect: one border, one chevron ========== */
+/* The wrapper still carries the legacy .fluent-select class, which paints
+   the old native-select border, padding and chevron background. Strip that
+   chrome from the wrapper so only the inner trigger draws the control. */
+.fluent-select-wrap,
+.fluent-select-wrap.fluent-select,
+.fluent-select-wrap.split-pane-select,
+.fluent-select-wrap.fluent-select-compact,
+[data-theme="light"] .fluent-select-wrap,
+[data-theme="light"] .fluent-select-wrap.fluent-select,
+[data-theme="dark"] .fluent-select-wrap,
+[data-theme="dark"] .fluent-select-wrap.fluent-select,
+.fluent-select-wrap:hover,
+.fluent-select-wrap.fluent-select:hover,
+.fluent-select-wrap:focus,
+.fluent-select-wrap:focus-within,
+.setting-control .fluent-select-wrap,
+.toolbar-row .fluent-select-wrap,
+.dns-control > .fluent-select-wrap {
+  border: 0 !important;
+  border-color: transparent !important;
+  background: none !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  background-repeat: no-repeat !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  outline: none !important;
+  transform: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  min-height: 0 !important;
+  height: auto !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+}
+.fluent-select-wrap .fluent-select-trigger {
+  background-repeat: no-repeat !important;
+}
