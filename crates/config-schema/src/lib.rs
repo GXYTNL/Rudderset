@@ -35,6 +35,10 @@ pub fn validate_setting_value(item: &SettingItem, value: &SettingValue) -> Resul
         (SettingControl::Select { options }, SettingValue::String(s)) => {
             if options.iter().any(|o| o.value == *s) {
                 Ok(())
+            } else if (item.id == "network.dns_profile" || item.id == "network.dns_custom")
+                && (s.starts_with("custom:") || s.starts_with("custom;"))
+            {
+                validate_dns_custom_payload(s)
             } else {
                 Err(DomainError::ValidationFailed(format!(
                     "值 '{}' 不在允许的选项范围内（{}）",
@@ -64,6 +68,71 @@ pub fn validate_setting_value(item: &SettingItem, value: &SettingValue) -> Resul
             "值类型与设置项 '{}' 的控件定义不匹配",
             item.id
         ))),
+    }
+}
+
+
+fn validate_dns_custom_payload(raw: &str) -> Result<(), DomainError> {
+    let mut saw = false;
+    for seg in raw.split(';') {
+        let seg = seg.trim();
+        if seg.is_empty() {
+            continue;
+        }
+        if let Some(rest) = seg.strip_prefix("custom:") {
+            for part in rest.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+                if !is_ipv4(part) {
+                    return Err(DomainError::ValidationFailed(format!("无效 IPv4 DNS: {part}")));
+                }
+                saw = true;
+            }
+        } else if let Some(rest) = seg.strip_prefix("v6:").or_else(|| seg.strip_prefix("V6:")) {
+            for part in rest.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+                if !is_ipv6_light(part) {
+                    return Err(DomainError::ValidationFailed(format!("无效 IPv6 DNS: {part}")));
+                }
+                saw = true;
+            }
+        } else {
+            return Err(DomainError::ValidationFailed(format!(
+                "无法解析自定义 DNS 段 '{seg}'"
+            )));
+        }
+    }
+    if !saw {
+        return Err(DomainError::ValidationFailed(
+            "自定义 DNS 至少需要一个 IPv4 或 IPv6 地址".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn is_ipv4(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('.').collect();
+    if parts.len() != 4 {
+        return false;
+    }
+    parts.iter().all(|p| p.parse::<u32>().ok().is_some_and(|n| n <= 255))
+}
+
+fn is_ipv6_light(s: &str) -> bool {
+    if s.is_empty() || s.contains(' ') || !s.contains(':') {
+        return false;
+    }
+    if s.matches("::").count() > 1 {
+        return false;
+    }
+    let check = |side: &str| {
+        side.is_empty()
+            || side.split(':').all(|g| {
+                !g.is_empty() && g.len() <= 4 && g.chars().all(|c| c.is_ascii_hexdigit())
+            })
+    };
+    if let Some((a, b)) = s.split_once("::") {
+        check(a) && check(b)
+    } else {
+        let groups: Vec<&str> = s.split(':').collect();
+        groups.len() == 8 && groups.iter().all(|g| check(g))
     }
 }
 
@@ -116,5 +185,53 @@ mod tests {
 
         item.status = ImplementationStatus::ReadOnly;
         assert!(validate_setting_value(&item, &SettingValue::Int(10)).is_err());
+    }
+
+    #[test]
+    fn accepts_custom_dns_payload_for_dns_settings() {
+        let item = SettingItem {
+            id: "network.dns_profile".into(),
+            title_zh: "DNS".into(),
+            title_en: "DNS".into(),
+            description_zh: "".into(),
+            category: SettingCategory::NetworkAndInternet,
+            subcategory_zh: "".into(),
+            subcategory_en: "".into(),
+            pinyin: "dns".into(),
+            pinyin_initials: "dns".into(),
+            aliases: vec![],
+            tags: vec![],
+            ms_settings_uri: None,
+            status: ImplementationStatus::Managed,
+            risk_level: RiskLevel::High,
+            permission_scope: PermissionScope::Admin,
+            recoverable: true,
+            advanced_only: false,
+            control: SettingControl::Select {
+                options: vec![new_settings_domain::SelectOption {
+                    value: "dhcp".into(),
+                    label_zh: "DHCP".into(),
+                    label_en: "DHCP".into(),
+                }],
+            },
+            default_value: SettingValue::String("dhcp".into()),
+            registry_or_api_hint: "".into(),
+            notes_zh: None,
+            value_source_hint_zh: None,
+            requires_restart: false,
+            policy_may_lock: false,
+        };
+        assert!(validate_setting_value(
+            &item,
+            &SettingValue::String("custom:1.1.1.1,1.0.0.1".into())
+        )
+        .is_ok());
+        assert!(validate_setting_value(
+            &item,
+            &SettingValue::String("custom:1.1.1.1;v6:2606:4700:4700::1111".into())
+        )
+        .is_ok());
+        assert!(validate_setting_value(&item, &SettingValue::String("custom:".into())).is_err());
+        assert!(validate_setting_value(&item, &SettingValue::String("custom:999.1.1.1".into())).is_err());
     }
 }

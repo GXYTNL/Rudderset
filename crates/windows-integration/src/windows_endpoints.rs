@@ -2198,72 +2198,117 @@ pub fn apply_ethernet_command(cmd: &str) -> Result<(), DomainError> {
     )))
 }
 
-/// Apply DNS profile to known IPv4 interfaces via netsh.
+/// Apply DNS profile to known IPv4/IPv6 interfaces via netsh.
 pub fn apply_dns_profile(profile: &str) -> Result<(), DomainError> {
-    let p = profile.trim().to_ascii_lowercase();
-    let servers: Option<(&str, Option<&str>)> = match p.as_str() {
-        "dhcp" => None,
-        "alidns" | "aliyun" => Some(("223.5.5.5", Some("223.6.6.6"))),
-        "cloudflare" => Some(("1.1.1.1", Some("1.0.0.1"))),
-        "google" => Some(("8.8.8.8", Some("8.8.4.4"))),
-        other => {
-            return Err(DomainError::ValidationFailed(format!(
-                "未知 DNS 方案 '{other}'（dhcp|alidns|aliyun|cloudflare|google）"
-            )));
-        }
-    };
+    use crate::dns_profile::{parse_dns_profile, DnsProfileSpec};
+
+    let spec = parse_dns_profile(profile)?;
     let names = ethernet_iface_names();
     if names.is_empty() {
         return Err(DomainError::ProviderError(
-            "未找到可用的 IPv4 接口，无法设置 DNS".into(),
+            "未找到可用的网络接口，无法设置 DNS".into(),
         ));
     }
+
     let mut errors = Vec::new();
-    for name in &names {
-        if let Some((primary, secondary)) = servers {
-            match run_netsh(&[
-                "interface",
-                "ipv4",
-                "set",
-                "dnsservers",
-                &format!("name={name}"),
-                "source=static",
-                &format!("address={primary}"),
-                "register=primary",
-                "validate=no",
-            ]) {
-                Ok(_) => {
-                    if let Some(sec) = secondary {
-                        let _ = run_netsh(&[
-                            "interface",
-                            "ipv4",
-                            "add",
-                            "dnsservers",
-                            &format!("name={name}"),
-                            &format!("address={sec}"),
-                            "index=2",
-                            "validate=no",
-                        ]);
+    match spec {
+        DnsProfileSpec::Dhcp => {
+            for name in &names {
+                let e4 = run_netsh(&[
+                    "interface",
+                    "ipv4",
+                    "set",
+                    "dnsservers",
+                    &format!("name={name}"),
+                    "source=dhcp",
+                ]);
+                let e6 = run_netsh(&[
+                    "interface",
+                    "ipv6",
+                    "set",
+                    "dnsservers",
+                    &format!("name={name}"),
+                    "source=dhcp",
+                ]);
+                if e4.is_err() && e6.is_err() {
+                    errors.push(format!("{name}: ipv4={} ipv6={}", e4.unwrap_err(), e6.unwrap_err()));
+                }
+            }
+        }
+        DnsProfileSpec::Preset {
+            primary_v4,
+            secondary_v4,
+            primary_v6,
+            secondary_v6,
+        } => {
+            for name in &names {
+                if let Err(e) = set_static_dns(name, "ipv4", primary_v4, secondary_v4) {
+                    errors.push(format!("{name}/v4: {e}"));
+                }
+                if let Some(p6) = primary_v6 {
+                    let _ = set_static_dns(name, "ipv6", p6, secondary_v6);
+                }
+            }
+        }
+        DnsProfileSpec::Custom {
+            primary_v4,
+            secondary_v4,
+            primary_v6,
+            secondary_v6,
+        } => {
+            for name in &names {
+                if let Some(ref p4) = primary_v4 {
+                    if let Err(e) = set_static_dns(name, "ipv4", p4, secondary_v4.as_deref()) {
+                        errors.push(format!("{name}/v4: {e}"));
                     }
                 }
-                Err(e) => errors.push(format!("{name}: {e}")),
+                if let Some(ref p6) = primary_v6 {
+                    if let Err(e) = set_static_dns(name, "ipv6", p6, secondary_v6.as_deref()) {
+                        errors.push(format!("{name}/v6: {e}"));
+                    }
+                }
             }
-        } else if let Err(e) = run_netsh(&[
-            "interface",
-            "ipv4",
-            "set",
-            "dnsservers",
-            &format!("name={name}"),
-            "source=dhcp",
-        ]) {
-            errors.push(format!("{name}: {e}"));
         }
     }
-    if errors.len() == names.len() {
+
+    // Only fail when every interface attempt failed.
+    if !errors.is_empty() && errors.len() >= names.len() {
         return Err(DomainError::ProviderError(format!(
             "所有接口 DNS 设置失败: {}",
             errors.join(" || ")
         )));
+    }
+    Ok(())
+}
+
+fn set_static_dns(
+    name: &str,
+    family: &str, // "ipv4" | "ipv6"
+    primary: &str,
+    secondary: Option<&str>,
+) -> Result<(), DomainError> {
+    run_netsh(&[
+        "interface",
+        family,
+        "set",
+        "dnsservers",
+        &format!("name={name}"),
+        "source=static",
+        &format!("address={primary}"),
+        "register=primary",
+        "validate=no",
+    ])?;
+    if let Some(sec) = secondary {
+        let _ = run_netsh(&[
+            "interface",
+            family,
+            "add",
+            "dnsservers",
+            &format!("name={name}"),
+            &format!("address={sec}"),
+            "index=2",
+            "validate=no",
+        ]);
     }
     Ok(())
 }
@@ -2275,12 +2320,16 @@ pub fn dns_profile_summary() -> String {
     }
     let mut parts = Vec::new();
     for name in names.iter().take(6) {
-        let cfg =
+        let cfg4 =
             run_netsh(&["interface", "ipv4", "show", "dnsservers", name]).unwrap_or_default();
+        let cfg6 =
+            run_netsh(&["interface", "ipv6", "show", "dnsservers", name]).unwrap_or_default();
         let mut dns = Vec::new();
-        for line in cfg.lines() {
+        for line in cfg4.lines().chain(cfg6.lines()) {
             for token in line.split_whitespace() {
-                if validate_ipv4(token).is_ok() {
+                if validate_ipv4(token).is_ok()
+                    || crate::dns_profile::validate_ipv6(token).is_ok()
+                {
                     dns.push(token.to_string());
                 }
             }

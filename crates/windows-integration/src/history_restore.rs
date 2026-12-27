@@ -60,6 +60,7 @@ pub fn plan_history_restore(
         "network.metered_connection" => restore_metered(prev, &cmd),
         "system.battery_saver" => restore_battery_saver(prev, &cmd),
         "network.ethernet_uri" => restore_ethernet(prev, &cmd),
+        "network.dns_profile" | "network.dns_custom" => restore_dns(setting_id, prev, &cmd),
         "network.dialup_uri" => restore_dialup(prev, &cmd),
         "devices.connected_devices" => restore_device_connected(prev, &cmd),
         "system.computer_name" => restore_computer_name(prev, &cmd),
@@ -825,6 +826,36 @@ fn restore_battery_saver(prev: &str, cmd: &str) -> HistoryRestore {
 }
 
 
+
+fn restore_dns(setting_id: &str, prev: &str, cmd: &str) -> HistoryRestore {
+    let c = cmd.trim();
+    if c.eq_ignore_ascii_case("refresh") || c.eq_ignore_ascii_case("idle") {
+        return HistoryRestore::Unavailable("刷新 DNS 摘要没有可恢复的写入。".into());
+    }
+    if let Some(profile) = crate::dns_profile::profile_from_summary(prev) {
+        return HistoryRestore::Commands(vec![(setting_id.to_string(), profile)]);
+    }
+    // Fall back: if previous looked like a profile token itself.
+    if matches!(
+        c,
+        "dhcp" | "alidns" | "aliyun" | "cloudflare" | "google"
+    ) || c.starts_with("custom:")
+    {
+        if prev.starts_with("dhcp")
+            || prev.starts_with("alidns")
+            || prev.starts_with("aliyun")
+            || prev.starts_with("cloudflare")
+            || prev.starts_with("google")
+            || prev.starts_with("custom:")
+        {
+            return HistoryRestore::Commands(vec![(setting_id.to_string(), prev.trim().to_string())]);
+        }
+    }
+    HistoryRestore::Unavailable(
+        "操作前 DNS 摘要不足以可靠还原全部网卡的自定义服务器。".into(),
+    )
+}
+
 fn restore_ethernet(prev: &str, cmd: &str) -> HistoryRestore {
     if is_refresh(cmd) {
         return HistoryRestore::Unavailable("刷新以太网列表没有改变配置。".into());
@@ -1036,6 +1067,35 @@ mod tests {
                 "enable:SANDBOX/DEV/1".into()
             )])
         );
+    }
+
+    #[test]
+    fn dns_profile_restores_from_summary_preset() {
+        assert_eq!(
+            plan_history_restore(
+                "network.dns_profile",
+                &s("dns_profile: WLAN:[8.8.8.8,8.8.4.4]"),
+                &s("alidns"),
+            ),
+            HistoryRestore::Commands(vec![("network.dns_profile".into(), "google".into())])
+        );
+    }
+
+    #[test]
+    fn dns_custom_payload_restore_prefers_summary() {
+        let got = plan_history_restore(
+            "network.dns_custom",
+            &s("dns_profile: 以太网:[114.114.114.114]"),
+            &s("custom:1.1.1.1,1.0.0.1"),
+        );
+        match got {
+            HistoryRestore::Commands(cmds) => {
+                assert_eq!(cmds.len(), 1);
+                assert_eq!(cmds[0].0, "network.dns_custom");
+                assert!(cmds[0].1.starts_with("custom:"));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
     }
 
     #[test]

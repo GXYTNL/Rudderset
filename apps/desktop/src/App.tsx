@@ -36,6 +36,7 @@ import { SafetyWorkflowModal } from "./components/SafetyWorkflowModal";
 import { CommandPalette } from "./components/CommandPalette";
 import { SetupDialog, type SetupChoices } from "./components/SetupDialog";
 import { CloseConfirmDialog } from "./components/CloseConfirmDialog";
+import { FluentSelect } from "./components/FluentSelect";
 import { HomeDashboard } from "./pages/HomeDashboard";
 import { IntegrationCenter } from "./pages/IntegrationCenter";
 import { AdvancedManagement } from "./pages/AdvancedManagement";
@@ -1043,18 +1044,16 @@ export const App: React.FC = () => {
                 <div className="split-pane split-pane-secondary" data-split-pane="secondary">
                   <div className="split-pane-header">
                     <span className="split-pane-badge">并排对照</span>
-                    <select
+                    <FluentSelect
                       className="fluent-select split-pane-select"
-                      aria-label="选择并排对照分类"
+                      ariaLabel="选择并排对照分类"
                       value={effectiveSecondaryCategory}
-                      onChange={(e) => setSecondaryCategory(e.target.value as SettingCategory)}
-                    >
-                      {regularCategories.map((cat) => (
-                        <option key={cat.category} value={cat.category}>
-                          {cat.title_zh}（{cat.total_count} 项）
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(v) => setSecondaryCategory(v as SettingCategory)}
+                      options={regularCategories.map((cat) => ({
+                        value: cat.category,
+                        label: cat.title_zh + "（" + cat.total_count + " 项）",
+                      }))}
+                    />
                     <button
                       type="button"
                       className="btn btn-sm"

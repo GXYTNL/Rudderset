@@ -2191,7 +2191,7 @@ fn push_catalog_chunk_4(items: &mut Vec<SettingItem>) {
             "network.dns_profile",
             "首选 DNS 解析策略",
             "Preferred DNS Profile",
-            "选择常见公共 DNS 方案或恢复 DHCP 自动获取（修改网卡 DNS 需管理员权限）",
+            "选择常见公共 DNS、自定义首选/备用（IPv4/IPv6），或恢复 DHCP 自动获取（修改网卡 DNS 需管理员权限）",
             NetworkAndInternet, "DNS", "DNS",
         )
         .pinyin("dns jiexi celue wangluo", "dns")
@@ -2206,11 +2206,12 @@ fn push_catalog_chunk_4(items: &mut Vec<SettingItem>) {
                     opt("alidns", "阿里 DNS (223.5.5.5 / 223.6.6.6)", "AliDNS"),
                     opt("cloudflare", "Cloudflare (1.1.1.1 / 1.0.0.1)", "Cloudflare"),
                     opt("google", "Google DNS (8.8.8.8 / 8.8.4.4)", "Google DNS"),
+                    opt("custom", "自定义 DNS…", "Custom DNS"),
                 ],
             },
             SettingValue::String("dhcp".to_string()),
         )
-        .hint("Netsh / IP Helper API (SetInterfaceDnsSettings) + Backup previous DNS")
+        .hint("Netsh / IP Helper API (SetInterfaceDnsSettings) + Backup previous DNS; custom:v4[,v4];v6:v6[,v6]")
         .build(),
 
         ItemBuilder::new(
@@ -4059,9 +4060,10 @@ fn push_catalog_chunk_7(items: &mut Vec<SettingItem>) {
                 opt("cloudflare", "Cloudflare 1.1.1.1", "Cloudflare"),
                 opt("google", "Google 8.8.8.8", "Google"),
                 opt("aliyun", "阿里 DoH/公共 DNS", "Aliyun"),
+                opt("custom", "自定义 DNS…", "Custom DNS"),
             ],
         }, SettingValue::String("dhcp".into()))
-        .hint("Set-DnsClientServerAddress / iphlpapi")
+        .hint("Set-DnsClientServerAddress / iphlpapi; custom:v4[,v4];v6:v6[,v6]")
         .source_hint("适配器配置；策略可锁定")
         .policy_may_lock()
         .build(),

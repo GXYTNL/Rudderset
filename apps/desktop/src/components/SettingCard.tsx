@@ -1,10 +1,21 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   formatSettingValue,
   type SettingDetail,
   type SettingValue,
+  type SelectOption,
 } from "../types";
 import { IconExternal, IconStar } from "./Icons";
+import { FluentSelect } from "./FluentSelect";
+import {
+  dnsFieldsFromSummary,
+  encodeDnsCustom,
+  parseDnsCustom,
+  selectControlValue,
+  validateDnsCustomFields,
+  EMPTY_DNS_CUSTOM,
+  type DnsCustomFields,
+} from "../dnsProfile";
 import { actionCommandFor, parseDeviceSummary, parseTraySummary, parseOtherUsersSummary, parseVideoPlayback, parseMetered, parseMixerSummary, parseDisplayTopology } from "../actionCommands";
 
 interface Props {
@@ -33,13 +44,6 @@ function parsePipeList(raw: string | undefined): string[] {
     .filter(Boolean);
 }
 
-function selectControlValue(raw: string, options: { value: string }[]): string {
-  if (options.some((o) => o.value === raw)) return raw;
-  const mode = raw.split("|")[0] ?? raw;
-  if (options.some((o) => o.value === mode)) return mode;
-  return raw;
-}
-
 function takeField(blob: string, key: string): string | undefined {
   const re = new RegExp("(?:^|[\s;])" + key + "=([^;]+)");
   const m = blob.match(re);
@@ -58,6 +62,11 @@ function friendlyCurrent(detail: SettingDetail): string {
     const ram = takeField(s, "ram_gb");
     const bits = [host && "主机 " + host, os, build && "内部版本 " + build, ram && "内存 " + ram + " GB"].filter(Boolean);
     return bits.length ? bits.join(" · ") : s;
+  }
+  if (id === "network.dns_profile" || id === "network.dns_custom") {
+    if (s.startsWith("custom:")) return "自定义 " + s;
+    if (s.startsWith("dns_profile:")) return s.replace(/^dns_profile:\s*/, "");
+    return s;
   }
   if (id === "network.wifi_uri") {
     const state = takeField(s, "state") ?? "unknown";
@@ -373,16 +382,18 @@ const EndpointPanel: React.FC<{
               value={vpnNewServer}
               onChange={(e) => setVpnNewServer(e.target.value)}
             />
-            <select
-              className="input"
+            <FluentSelect
+              className="fluent-select-compact"
+              ariaLabel="VPN 类型"
               value={vpnNewType}
-              onChange={(e) => setVpnNewType(e.target.value)}
-            >
-              <option value="sstp">SSTP</option>
-              <option value="ikev2">IKEv2</option>
-              <option value="l2tp">L2TP</option>
-              <option value="pptp">PPTP</option>
-            </select>
+              onChange={setVpnNewType}
+              options={[
+                { value: "sstp", label: "SSTP" },
+                { value: "ikev2", label: "IKEv2" },
+                { value: "l2tp", label: "L2TP" },
+                { value: "pptp", label: "PPTP" },
+              ]}
+            />
             <button
               className="btn btn-primary"
               disabled={!vpnNewName.trim() || !vpnNewServer.trim()}
@@ -1440,17 +1451,18 @@ const EndpointPanel: React.FC<{
                     <button className="btn" onClick={() => send("place:" + row.device + ":below:" + primary.device)}>下方</button>
                   </>
                 )}
-                <select
-                  className="fluent-select"
+                <FluentSelect
+                  className="fluent-select-compact"
+                  ariaLabel="显示器方向"
                   value={String(row.orientation)}
-                  onChange={(e) => send("orient:" + row.device + ":" + e.target.value)}
-                  aria-label="显示器方向"
-                >
-                  <option value="0">0°</option>
-                  <option value="90">90°</option>
-                  <option value="180">180°</option>
-                  <option value="270">270°</option>
-                </select>
+                  onChange={(v) => send("orient:" + row.device + ":" + v)}
+                  options={[
+                    { value: "0", label: "0°" },
+                    { value: "90", label: "90°" },
+                    { value: "180", label: "180°" },
+                    { value: "270", label: "270°" },
+                  ]}
+                />
               </span>
             </div>
           ))
@@ -1464,6 +1476,133 @@ const EndpointPanel: React.FC<{
 
 
     return null;
+};
+
+
+function ensureCustomOption(options: SelectOption[]): SelectOption[] {
+  if (options.some((o) => o.value === "custom")) return options;
+  return [
+    ...options,
+    { value: "custom", label_zh: "自定义 DNS…", label_en: "Custom DNS" },
+  ];
+}
+
+const DnsProfileControl: React.FC<{
+  settingId: string;
+  options: SelectOption[];
+  currentValue: string;
+  onProposeChange: (settingId: string, value: SettingValue, simulateFailure?: boolean) => void;
+}> = ({ settingId, options, currentValue, onProposeChange }) => {
+  const opts = useMemo(() => ensureCustomOption(options), [options]);
+  const selected = selectControlValue(currentValue, opts, "dhcp");
+  const [mode, setMode] = useState(selected);
+  const [fields, setFields] = useState<DnsCustomFields>(() => {
+    const parsed = parseDnsCustom(currentValue);
+    if (parsed) return parsed;
+    if (selected === "custom") return dnsFieldsFromSummary(currentValue);
+    return { ...EMPTY_DNS_CUSTOM };
+  });
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const next = selectControlValue(currentValue, opts, "dhcp");
+    setMode(next);
+    const parsed = parseDnsCustom(currentValue);
+    if (parsed) setFields(parsed);
+    else if (next === "custom") setFields(dnsFieldsFromSummary(currentValue));
+  }, [currentValue, opts]);
+
+  const selectOptions = opts.map((o) => ({ value: o.value, label: o.label_zh }));
+
+  return (
+    <div className="dns-control">
+      <FluentSelect
+        className="fluent-select"
+        ariaLabel="DNS 方案"
+        value={mode}
+        onChange={(v) => {
+          setMode(v);
+          setError(null);
+          if (v === "custom") {
+            if (!fields.v4Primary && !fields.v6Primary) {
+              setFields(dnsFieldsFromSummary(currentValue));
+            }
+            return;
+          }
+          onProposeChange(settingId, { type: "string", value: v });
+        }}
+        options={selectOptions}
+      />
+      {mode === "custom" && (
+        <div className="dns-custom-panel">
+          <div className="dns-custom-grid">
+            <label className="dns-field">
+              <span>IPv4 首选</span>
+              <input
+                className="fluent-input"
+                inputMode="decimal"
+                placeholder="例如 1.1.1.1"
+                value={fields.v4Primary}
+                onChange={(e) => setFields({ ...fields, v4Primary: e.target.value })}
+              />
+            </label>
+            <label className="dns-field">
+              <span>IPv4 备用</span>
+              <input
+                className="fluent-input"
+                inputMode="decimal"
+                placeholder="例如 1.0.0.1"
+                value={fields.v4Secondary}
+                onChange={(e) => setFields({ ...fields, v4Secondary: e.target.value })}
+              />
+            </label>
+            <label className="dns-field">
+              <span>IPv6 首选</span>
+              <input
+                className="fluent-input"
+                placeholder="例如 2606:4700:4700::1111"
+                value={fields.v6Primary}
+                onChange={(e) => setFields({ ...fields, v6Primary: e.target.value })}
+              />
+            </label>
+            <label className="dns-field">
+              <span>IPv6 备用</span>
+              <input
+                className="fluent-input"
+                placeholder="例如 2606:4700:4700::1001"
+                value={fields.v6Secondary}
+                onChange={(e) => setFields({ ...fields, v6Secondary: e.target.value })}
+              />
+            </label>
+          </div>
+          {error ? <div className="dns-custom-error">{error}</div> : null}
+          <div className="dns-custom-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                const err = validateDnsCustomFields(fields);
+                if (err) {
+                  setError(err);
+                  return;
+                }
+                setError(null);
+                onProposeChange(settingId, {
+                  type: "string",
+                  value: encodeDnsCustom(fields),
+                });
+              }}
+            >
+              应用自定义 DNS
+            </button>
+            <span className="endpoint-hint" style={{ marginTop: 0 }}>
+              经预览确认后写入；可快照恢复。不会在开发环境改真实系统 DNS。
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 };
 
 const ENDPOINT_IDS = new Set([
@@ -1589,23 +1728,31 @@ export const SettingCard: React.FC<Props> = ({
         )}
 
         {item.control.kind === "select" && (
-          <select
-            className="fluent-select"
-            value={
-              current_value.type === "string"
-                ? selectControlValue(current_value.value, item.control.options)
-                : ""
-            }
-            onChange={(e) =>
-              onProposeChange(item.id, { type: "string", value: e.target.value })
-            }
-          >
-            {item.control.options.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label_zh}
-              </option>
-            ))}
-          </select>
+          item.id === "network.dns_profile" || item.id === "network.dns_custom" ? (
+            <DnsProfileControl
+              settingId={item.id}
+              options={item.control.options}
+              currentValue={current_value.type === "string" ? current_value.value : ""}
+              onProposeChange={onProposeChange}
+            />
+          ) : (
+            <FluentSelect
+              className="fluent-select"
+              ariaLabel={item.title_zh}
+              value={
+                current_value.type === "string"
+                  ? selectControlValue(current_value.value, item.control.options)
+                  : item.control.options[0]?.value ?? ""
+              }
+              onChange={(v) =>
+                onProposeChange(item.id, { type: "string", value: v })
+              }
+              options={item.control.options.map((opt) => ({
+                value: opt.value,
+                label: opt.label_zh,
+              }))}
+            />
+          )
         )}
 
         {item.control.kind === "range" && (() => {

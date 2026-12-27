@@ -8,6 +8,7 @@ import {
   SettingCategory,
 } from "../types";
 import { needsAdminPermission, statusBadgeMeta } from "../uiPrefs";
+import { FluentSelect } from "../components/FluentSelect";
 
 interface Props {
   searchHistory: string[];
@@ -62,29 +63,33 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateSet
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
-          <select
+          <FluentSelect
             className="fluent-select"
+            ariaLabel="实现状态筛选"
             value={status}
-            onChange={(e) => setStatus(e.target.value as ImplementationStatus | "")}
-          >
-            <option value="">全部实现状态</option>
-            <option value="NATIVE">仅 NATIVE 原生</option>
-            <option value="APP_PREFERENCE">仅 APP 应用偏好</option>
-            <option value="MANAGED">仅 MANAGED 受控</option>
-            <option value="URI">仅 URI 跳转</option>
-            <option value="READ_ONLY">仅 READ_ONLY 只读</option>
-            <option value="UNSUPPORTED">仅 UNSUPPORTED</option>
-          </select>
-          <select
+            onChange={(v) => setStatus(v as ImplementationStatus | "")}
+            options={[
+              { value: "", label: "全部实现状态" },
+              { value: "NATIVE", label: "仅 NATIVE 原生" },
+              { value: "APP_PREFERENCE", label: "仅 APP 应用偏好" },
+              { value: "MANAGED", label: "仅 MANAGED 受控" },
+              { value: "URI", label: "仅 URI 跳转" },
+              { value: "READ_ONLY", label: "仅 READ_ONLY 只读" },
+              { value: "UNSUPPORTED", label: "仅 UNSUPPORTED" },
+            ]}
+          />
+          <FluentSelect
             className="fluent-select"
+            ariaLabel="风险级别筛选"
             value={maxRisk}
-            onChange={(e) => setMaxRisk(e.target.value as RiskLevel | "")}
-          >
-            <option value="">全部风险级别</option>
-            <option value="LOW">仅 LOW 低风险</option>
-            <option value="MEDIUM">MEDIUM 及以下</option>
-            <option value="HIGH">HIGH 及以下</option>
-          </select>
+            onChange={(v) => setMaxRisk(v as RiskLevel | "")}
+            options={[
+              { value: "", label: "全部风险级别" },
+              { value: "LOW", label: "仅 LOW 低风险" },
+              { value: "MEDIUM", label: "MEDIUM 及以下" },
+              { value: "HIGH", label: "HIGH 及以下" },
+            ]}
+          />
           <span className="kbd-chip">
             离线耗时 {(elapsedUs / 1000).toFixed(2)} ms · 命中 {hits.length} 项
           </span>

@@ -1,4 +1,6 @@
 pub mod sandbox;
+mod dns_profile;
+pub use dns_profile::{parse_dns_profile, profile_from_summary, validate_ipv4 as validate_dns_ipv4, DnsProfileSpec};
 pub mod history_restore;
 mod fonts_format;
 mod search_format;
@@ -115,6 +117,8 @@ pub fn is_command_setting(setting_id: &str) -> bool {
             | "network.metered_connection"
             | "system.battery_saver"
             | "network.ethernet_uri"
+            | "network.dns_profile"
+            | "network.dns_custom"
             | "network.dialup_uri"
             | "devices.connected_devices"
             | "time.language_features"
