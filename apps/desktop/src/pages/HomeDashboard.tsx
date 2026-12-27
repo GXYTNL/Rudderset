@@ -77,7 +77,7 @@ export const HomeDashboard: React.FC<Props> = ({
         </div>
         <div className="hero-actions">
           <button
-            className="btn btn-primary"
+            className="btn btn-primary btn-confirm"
             onClick={() => onOneClickReplace(!integrated)}
           >
             {integrated ? "一键还原 Win11 默认设置" : "一键替代 Win11 设置"}

@@ -189,7 +189,7 @@ export const SetupDialog: React.FC<Props> = ({
               取消
             </button>
           )}
-          <button type="button" className="btn btn-primary" onClick={() => onFinish(choices)}>
+          <button type="button" className="btn btn-primary btn-confirm" onClick={() => onFinish(choices)}>
             {firstRun ? "完成设置并开始使用" : "保存"}
           </button>
         </div>

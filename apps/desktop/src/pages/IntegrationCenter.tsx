@@ -40,7 +40,7 @@ export const IntegrationCenter: React.FC<Props> = ({
         </div>
         <div className="hero-actions">
           <button
-            className="btn btn-primary"
+            className="btn btn-primary btn-confirm"
             disabled={allEnabled}
             onClick={() => onOneClickReplace(true)}
           >

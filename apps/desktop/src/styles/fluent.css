@@ -4431,43 +4431,161 @@ input[type="range"]:active::-webkit-slider-thumb {
   grid-column: 2;
 }
 
-/* Default window is 1280×820. Keep generous side padding, but tighten only the
-   vertical rhythm there so 材质风格 stays fully visible instead of being sliced by the footer. */
-@media (max-height: 900px) {
-  .setup-scroll {
-    padding: 22px 32px 6px;
-  }
-  .setup-dialog .setup-logo {
-    width: 42px;
-    height: 42px;
-  }
-  .setup-dialog .setup-header {
-    grid-template-columns: 42px minmax(0, 1fr);
-    column-gap: 12px;
-  }
-  .setup-section,
-  .setup-dialog .setup-section {
-    margin-top: 10px;
-  }
-  .setup-label {
-    margin-bottom: 7px;
-  }
-  .setup-option,
-  .setup-dialog .setup-option {
-    padding: 9px 14px;
-    gap: 3px;
-  }
-  .setup-dialog .setup-theme-preview {
-    height: 22px;
-    margin-bottom: 3px;
-  }
-  .setup-dialog .material-preview {
-    height: 28px;
-  }
-  .setup-accent {
-    padding: 6px 10px 6px 8px;
-  }
-  .setup-dialog .setup-footer {
-    padding: 10px 32px 12px;
-  }
+/* =====================================================================
+   0.1.2 follow-up: comfortable setup rhythm + quiet action buttons
+   Do not compress vertical gaps to fit the 820px window; the body scrolls.
+   ===================================================================== */
+
+.setup-dialog {
+  width: min(720px, calc(100vw - 56px));
+  max-width: 720px;
+  max-height: calc(100vh - 28px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.setup-scroll {
+  padding: 32px 40px 24px;
+  scroll-padding-top: 32px;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.setup-dialog .setup-header {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  column-gap: 16px;
+  align-items: center;
+  padding-top: 2px;
+}
+
+.setup-dialog .setup-logo {
+  grid-row: 1 / span 2;
+  width: 52px;
+  height: 52px;
+  margin: 0;
+}
+
+.setup-dialog .setup-header h2 {
+  grid-column: 2;
+  margin: 0 0 8px;
+}
+
+.setup-dialog .setup-header p {
+  grid-column: 2;
+  margin: 0;
+  line-height: 1.6;
+}
+
+.setup-section,
+.setup-dialog .setup-section {
+  margin-top: 26px;
+}
+
+.setup-label {
+  margin-bottom: 12px;
+}
+
+.setup-options {
+  gap: 14px;
+}
+
+.setup-option,
+.setup-dialog .setup-option {
+  padding: 14px 16px;
+  gap: 6px;
+}
+
+.setup-dialog .setup-theme-preview {
+  height: 28px;
+  margin-bottom: 6px;
+}
+
+.setup-dialog .material-preview {
+  height: 42px;
+}
+
+.setup-accents {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.setup-accent {
+  padding: 9px 12px 9px 10px;
+}
+
+.setup-note {
+  margin-top: 10px;
+}
+
+.setup-dialog .setup-footer {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 12px 40px 14px;
+  border-top: 1px solid var(--glass-border);
+}
+.setup-dialog {
+  max-height: calc(100vh - 20px);
+}
+
+/* Quiet action buttons: tinted wash, accent text, thin edge. Not a solid blue block. */
+.btn-primary,
+.btn-primary:hover:not(:disabled),
+.btn-primary:active:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background-image: none;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  box-shadow: none;
+  filter: none;
+  text-shadow: none;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+.btn-primary:active:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+[data-theme="dark"] .btn-primary,
+[data-theme="dark"] .btn-primary:hover:not(:disabled),
+[data-theme="dark"] .btn-primary:active:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: color-mix(in srgb, var(--accent) 42%, #ffffff);
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+}
+
+[data-theme="dark"] .btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* Confirmation buttons stay filled, but flat: no gloss, no colored halo. */
+.btn-primary.btn-confirm,
+.btn-primary.btn-confirm:hover:not(:disabled),
+.btn-primary.btn-confirm:active:not(:disabled),
+[data-theme="dark"] .btn-primary.btn-confirm,
+[data-theme="dark"] .btn-primary.btn-confirm:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 62%, #c5d8ee);
+  background-image: none;
+  color: var(--accent-text);
+  border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: none;
+  filter: none;
+  text-shadow: none;
+}
+
+.btn-primary.btn-confirm:hover:not(:disabled),
+[data-theme="dark"] .btn-primary.btn-confirm:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 56%, #c5d8ee);
+}
+
+[data-theme="light"] .btn-primary.btn-confirm,
+[data-theme="light"] .btn-primary.btn-confirm:hover:not(:disabled) {
+  color: #ffffff;
 }
