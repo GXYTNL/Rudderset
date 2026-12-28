@@ -75,7 +75,18 @@ export const SetupDialog: React.FC<Props> = ({
                 className={"setup-option" + (choices.theme === id ? " selected" : "")}
                 onClick={() => update({ theme: id })}
               >
-                <span className={"setup-theme-preview theme-preview-" + id} aria-hidden="true" />
+                <span className={"setup-theme-preview theme-preview-" + id} aria-hidden="true">
+                  {id !== "dark" && (
+                    <span className="theme-preview-pane is-light">
+                      <span className="theme-preview-card" />
+                    </span>
+                  )}
+                  {id !== "light" && (
+                    <span className="theme-preview-pane is-dark">
+                      <span className="theme-preview-card" />
+                    </span>
+                  )}
+                </span>
                 <span className="setup-option-title">{label}</span>
                 <span className="setup-option-hint">{hint}</span>
               </button>

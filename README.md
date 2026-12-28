@@ -25,12 +25,12 @@
 
 ## 下载
 
-当前版本 **0.1.3**，安装包来自 `main` 分支的最新构建。
+当前版本 **0.1.4**，安装包来自 `main` 分支的最新构建。
 
 | 文件 | 说明 | 大小 |
 | --- | --- | --- |
-| [**Rudderset-Setup-0.1.3.exe**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.3/Rudderset-Setup-0.1.3.exe) | NSIS 安装程序，安装到当前用户目录，不需要管理员权限 | 7,097,335 字节 |
-| [**Rudderset-0.1.3-portable-win-x64.zip**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.3/Rudderset-0.1.3-portable-win-x64.zip) | 便携版，解压后直接运行 `Rudderset.exe` | 9,950,708 字节 |
+| [**Rudderset-Setup-0.1.4.exe**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.4/Rudderset-Setup-0.1.4.exe) | NSIS 安装程序，安装到当前用户目录，不需要管理员权限 | 7,055,484 字节 |
+| [**Rudderset-0.1.4-portable-win-x64.zip**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.4/Rudderset-0.1.4-portable-win-x64.zip) | 便携版，解压后直接运行 `Rudderset.exe` | 9,926,980 字节 |
 
 所有版本见 [Releases](https://github.com/GXYTNL/Rudderset/releases)。
 
@@ -38,14 +38,14 @@
 <summary>SHA-256 校验值</summary>
 
 ```text
-Rudderset-Setup-0.1.3.exe              7e76253bd3164293dd9015cd203e82a6032517733b0bef373893d0144fedad97
-Rudderset-0.1.3-portable-win-x64.zip   db124d5d70d6393f3dda1ba99a54128749327ecc7f759a33729ba802c1f2c77a
+Rudderset-Setup-0.1.4.exe              828b349d094f82a0244c502f54d48cc66f61c3222601f255fcd37d4a945a6ffa
+Rudderset-0.1.4-portable-win-x64.zip   b037ea9f944686c56aad2c462eeda7831a632eb263ebd5aafb70316a4fc0a60f
 ```
 
 在 PowerShell 中校验：
 
 ```powershell
-Get-FileHash .\Rudderset-Setup-0.1.3.exe -Algorithm SHA256
+Get-FileHash .\Rudderset-Setup-0.1.4.exe -Algorithm SHA256
 ```
 
 </details>
@@ -102,13 +102,13 @@ Rudderset 不会把“跳转到系统设置页”写成“已在应用内实现�
 
 ### 安装程序
 
-1. 下载并运行 `Rudderset-Setup-0.1.3.exe`。
+1. 下载并运行 `Rudderset-Setup-0.1.4.exe`。
 2. 默认安装到 `%LOCALAPPDATA%\Rudderset`，同时创建开始菜单和桌面快捷方式。
 3. 卸载可以在“设置 → 应用 → 已安装的应用”中进行，或使用开始菜单里的卸载快捷方式。
 
 ### 便携版
 
-1. 下载 `Rudderset-0.1.3-portable-win-x64.zip` 并解压到任意文件夹。
+1. 下载 `Rudderset-0.1.4-portable-win-x64.zip` 并解压到任意文件夹。
 2. 运行 `Rudderset.exe`。请把 `WebView2Loader.dll` 保留在同一目录。
 3. 压缩包中的 `rudderset-server.exe` 是命令行后端，日常使用不需要单独打开。
 
