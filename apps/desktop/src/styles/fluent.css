@@ -1235,7 +1235,7 @@ html, body, #root {
 
 /* Win11-style level 2 subcategory hub and level 3 expanders */
 .category-browser {
-  max-width: 920px;
+  max-width: 1000px;
 }
 .category-hub-toolbar {
   display: flex;
@@ -3116,14 +3116,11 @@ button.setting-card,
 
 /* ---------- 6. CategoryBrowser & SettingCard Alignment ---------- */
 .subcategory-hub {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-@media (max-width: 860px) {
-  .subcategory-hub {
-    grid-template-columns: 1fr;
-  }
+  display: flex;
+  flex-direction: column;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
 }
 .subcategory-hub-card {
   display: flex;
@@ -5006,3 +5003,33 @@ input[type="number"]:focus {
 .fluent-select-wrap .fluent-select-trigger {
   background-repeat: no-repeat !important;
 }
+
+/* ========== 0.1.3d subcategory hub: one Win11-style row per item ========== */
+/* Later alignment rules had turned the hub into a 2-column grid. Keep every
+   category menu as a single vertical list, including inside 并排对照 panes. */
+.category-browser {
+  max-width: 1000px;
+  width: 100%;
+}
+.subcategory-hub,
+.compact-pane .subcategory-hub,
+.split-pane .subcategory-hub {
+  display: flex !important;
+  flex-direction: column !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 8px !important;
+  width: 100%;
+}
+.subcategory-hub-card {
+  width: 100%;
+  min-height: 68px;
+  box-sizing: border-box;
+  padding: 14px 18px;
+}
+.subcategory-hub-examples {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  line-height: 1.4;
+}
+
