@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTION_COMMANDS, actionCommandFor, parseDeviceSummary, parseMixerSummary, parseDisplayTopology } from "../actionCommands";
+import { ACTION_COMMANDS, actionCommandFor, parseDeviceSummary, parseMixerSummary, parseDisplayTopology, parseWindowsUpdateSummary, parseUpdateHistorySummary, windowsUpdateStateLabel, updateHistoryResultLabel } from "../actionCommands";
 
 describe("action commands", () => {
   it("sends create for the restore point button", () => {
@@ -86,5 +86,43 @@ describe("mixer and display topology parsing", () => {
   it("maps refresh for mixer and topology", () => {
     expect(actionCommandFor("system.sound_volume_mixer")).toBe("refresh");
     expect(actionCommandFor("system.display_topology")).toBe("refresh");
+  });
+});
+
+describe("windows update summary parsing", () => {
+  it("maps check for the main Windows Update action", () => {
+    expect(actionCommandFor("update.windows_update_uri")).toBe("check");
+  });
+
+  it("parses updates_available with items", () => {
+    const s = parseWindowsUpdateSummary(
+      "windows_update: state=updates_available; count=2; last_check=2026-12-28T14:00:00Z; items=Cumulative Update|abc-1|2048||Security Update|abc-2|512; note=wua_com_all_pending"
+    );
+    expect(s.state).toBe("updates_available");
+    expect(s.count).toBe(2);
+    expect(s.items).toEqual([
+      { title: "Cumulative Update", updateId: "abc-1", sizeKb: 2048 },
+      { title: "Security Update", updateId: "abc-2", sizeKb: 512 },
+    ]);
+    expect(windowsUpdateStateLabel(s.state, s.count)).toBe("有 2 个更新");
+  });
+
+  it("parses idle and up_to_date", () => {
+    expect(parseWindowsUpdateSummary("windows_update: state=idle; count=0; last_check=never; items=(none); note=not_checked_yet").state).toBe("idle");
+    expect(windowsUpdateStateLabel("up_to_date", 0)).toBe("已是最新");
+    expect(windowsUpdateStateLabel("idle", 0)).toBe("未检查");
+  });
+
+  it("parses update history rows", () => {
+    const h = parseUpdateHistorySummary(
+      "update_history: total=10; recent=2026-01-01|2|Cumulative Update||2026-01-02|4|Failed Patch; note=wua_queryhistory_readonly"
+    );
+    expect(h.total).toBe(10);
+    expect(h.items).toEqual([
+      { date: "2026-01-01", result: "2", title: "Cumulative Update" },
+      { date: "2026-01-02", result: "4", title: "Failed Patch" },
+    ]);
+    expect(updateHistoryResultLabel("2")).toBe("成功");
+    expect(updateHistoryResultLabel("4")).toBe("失败");
   });
 });

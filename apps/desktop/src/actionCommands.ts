@@ -15,7 +15,7 @@ export const ACTION_COMMANDS: Record<string, string> = {
   "accessibility.voice_uri": "start",
   "accessibility.eye_control": "start",
   "privacy.windows_security_uri": "refresh",
-  "update.windows_update_uri": "refresh",
+  "update.windows_update_uri": "check",
   "update.pause_restore": "resume",
   "update.optional_updates": "scan",
   "system.recovery_reset": "open",
@@ -227,3 +227,140 @@ export function parseDisplayTopology(raw: string): DisplayTopoRow[] {
     });
 }
 
+
+export type WindowsUpdateState = "idle" | "up_to_date" | "updates_available" | "error" | "unknown";
+
+export interface WindowsUpdateRow {
+  title: string;
+  updateId: string;
+  sizeKb: number;
+}
+
+export interface WindowsUpdateSummary {
+  state: WindowsUpdateState;
+  count: number;
+  lastCheck: string;
+  items: WindowsUpdateRow[];
+  note: string;
+  raw: string;
+}
+
+/** Parse windows_update: state=... count=... last_check=... items=title|id|size || ... ; note=... */
+export function parseWindowsUpdateSummary(raw: string): WindowsUpdateSummary {
+  const s = (raw || "").trim();
+  const take = (key: string): string => {
+    const re = new RegExp("(?:^|[\\s;])" + key + "=([^;]+)");
+    const m = s.match(re);
+    return (m?.[1] ?? "").trim();
+  };
+  const takeScalar = (key: string): string => {
+    let v = take(key);
+    if (key !== "note" && /\s[a-z_]+=/.test(v)) {
+      v = v.split(/\s+[a-z_]+=/)[0].trim();
+    }
+    return v;
+  };
+  const stateRaw = takeScalar("state") || (s === "idle" ? "idle" : "unknown");
+  const state = (
+    ["idle", "up_to_date", "updates_available", "error"].includes(stateRaw)
+      ? stateRaw
+      : "unknown"
+  ) as WindowsUpdateState;
+  const count = Number(takeScalar("count") || "0") || 0;
+  const lastCheck = takeScalar("last_check") || "never";
+  const note = take("note") || "";
+  const itemsRaw = take("items");
+  const items: WindowsUpdateRow[] = [];
+  if (itemsRaw && itemsRaw !== "(none)") {
+    for (const row of itemsRaw.split("||").map((x) => x.trim()).filter(Boolean)) {
+      const parts = row.split("|");
+      if (parts.length < 2) continue;
+      const title = parts[0]?.trim() || "";
+      const updateId = parts[1]?.trim() || "";
+      const sizeKb = Number(parts[2]?.trim() || "0") || 0;
+      if (!title || !updateId) continue;
+      items.push({ title, updateId, sizeKb });
+    }
+  }
+  return { state, count: items.length ? items.length : count, lastCheck, items, note, raw: s };
+}
+
+export interface UpdateHistoryRow {
+  date: string;
+  result: string;
+  title: string;
+}
+
+export interface UpdateHistorySummary {
+  total: number;
+  items: UpdateHistoryRow[];
+  note: string;
+  raw: string;
+}
+
+/** Parse update_history: total=N recent=date|result|title || ... ; note=... */
+export function parseUpdateHistorySummary(raw: string): UpdateHistorySummary {
+  const s = (raw || "").trim();
+  const take = (key: string): string => {
+    const re = new RegExp("(?:^|[\\s;])" + key + "=([^;]+)");
+    const m = s.match(re);
+    return (m?.[1] ?? "").trim();
+  };
+  const takeScalar = (key: string): string => {
+    let v = take(key);
+    if (key !== "note" && key !== "recent" && /\s[a-z_]+=/.test(v)) {
+      v = v.split(/\s+[a-z_]+=/)[0].trim();
+    }
+    return v;
+  };
+  const total = Number(takeScalar("total") || "0") || 0;
+  const note = take("note") || "";
+  const recent = take("recent");
+  const items: UpdateHistoryRow[] = [];
+  if (recent && recent !== "(none)") {
+    for (const row of recent.split("||").map((x) => x.trim()).filter(Boolean)) {
+      const parts = row.split("|");
+      if (parts.length < 3) continue;
+      const date = parts[0]?.trim() || "";
+      const result = parts[1]?.trim() || "";
+      const title = parts.slice(2).join("|").trim();
+      if (!title) continue;
+      items.push({ date, result, title });
+    }
+  }
+  return { total, items, note, raw: s };
+}
+
+export function windowsUpdateStateLabel(state: WindowsUpdateState, count: number): string {
+  switch (state) {
+    case "up_to_date":
+      return "已是最新";
+    case "updates_available":
+      return "有 " + count + " 个更新";
+    case "idle":
+      return "未检查";
+    case "error":
+      return "错误";
+    default:
+      return "未知";
+  }
+}
+
+export function updateHistoryResultLabel(code: string): string {
+  switch (String(code).trim()) {
+    case "2":
+      return "成功";
+    case "3":
+      return "成功（需重启）";
+    case "4":
+      return "失败";
+    case "5":
+      return "已中止";
+    case "1":
+      return "进行中";
+    case "0":
+      return "未开始";
+    default:
+      return code || "?";
+  }
+}

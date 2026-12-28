@@ -1,5 +1,16 @@
 ## Unreleased — real-Windows fix (Zero CMD popups + Instant non-blocking startup + Modern HiDPI Installer, 2026-12-26 Asia/Shanghai)
 
+## 0.1.6 — 2026-12-28
+
+### Added
+- In-app Windows Update status panel for `update.windows_update_uri`: WUA COM check/list/install for all pending updates (`IsInstalled=0 and IsHidden=0`), with status chips (已是最新 / 有 N 个更新 / 未检查 / 错误), per-update Install, and Install all.
+- Readable in-app update history panel for `update.history_uri` (WUA QueryHistory).
+
+### Changed
+- `update.windows_update_uri` is no longer UsoClient / System Settings as the primary UX; system page remains a labeled fallback only.
+- Version bump to 0.1.6.
+
+
 - **Zero CMD/PowerShell console popups**:
   - Added `hidden_command()` (`CREATE_NO_WINDOW = 0x0800_0000` on Windows) in `crates/windows-integration/src/lib.rs`.
   - Replaced all 50 `std::process::Command::new` calls across `windows_native.rs` (11), `windows_managed_ops.rs` (37), and `windows_endpoints.rs` (2) so background CLI invocations never flash console windows.

@@ -25,12 +25,12 @@
 
 ## 下载
 
-当前版本 **0.1.5**，安装包来自 `main` 分支的最新构建（不含开发用 `rudderset-server.exe`）。
+当前版本 **0.1.6**，安装包来自 `main` 分支的最新构建（不含开发用 `rudderset-server.exe`）。
 
 | 文件 | 说明 | 大小 |
 | --- | --- | --- |
-| [**Rudderset-Setup-0.1.5.exe**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.5/Rudderset-Setup-0.1.5.exe) | NSIS 安装程序，安装到当前用户目录，不需要管理员权限 | 5,477,819 字节 |
-| [**Rudderset-0.1.5-portable-win-x64.zip**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.5/Rudderset-0.1.5-portable-win-x64.zip) | 便携版，解压后直接运行 `Rudderset.exe` | 7,682,154 字节 |
+| [**Rudderset-Setup-0.1.6.exe**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.6/Rudderset-Setup-0.1.6.exe) | NSIS 安装程序，安装到当前用户目录，不需要管理员权限 | 5,487,686 字节 |
+| [**Rudderset-0.1.6-portable-win-x64.zip**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.6/Rudderset-0.1.6-portable-win-x64.zip) | 便携版，解压后直接运行 `Rudderset.exe` | 7,689,912 字节 |
 
 所有版本见 [Releases](https://github.com/GXYTNL/Rudderset/releases)。
 
@@ -38,20 +38,21 @@
 <summary>SHA-256 校验值</summary>
 
 ```text
-Rudderset-Setup-0.1.5.exe              d1bef9e13c37ea8d619278af771d9a0e331ba361a9bedb1e0ef1e55be34a8478
-Rudderset-0.1.5-portable-win-x64.zip   e258f85731719616cec25539f20c8e62356f589ed9a3dfcdd1c7197ec2050cb1
+Rudderset-Setup-0.1.6.exe              affa48b6a829f3304547e37dab6aaafb5c148862e37a07c0e5e1e8c1769ec683
+Rudderset-0.1.6-portable-win-x64.zip   bd6c67d216edb8050656dfbfbb05de6b9cccf71c530b9cb3d8eeaa2137b056fe
 ```
 
 在 PowerShell 中校验：
 
 ```powershell
-Get-FileHash .\Rudderset-Setup-0.1.5.exe -Algorithm SHA256
+Get-FileHash .\Rudderset-Setup-0.1.6.exe -Algorithm SHA256
 ```
 
 </details>
 
 ## 功能概览
 
+- **应用内 Windows 更新**：在 Rudderset 内检查、列出并安装待装更新（WUA），不只打开系统更新页。
 - **按 Windows 11 的分类浏览设置**：系统、蓝牙和设备、网络和 Internet、个性化、应用、账户、时间和语言、游戏、辅助功能、隐私和安全、Windows 更新，共 11 个分类。
 - **离线智能搜索（Ctrl+K）**：支持中文、英文、全拼和拼音首字母（如 `rwldq`），也能处理少量拼写错误，不依赖任何在线服务。
 - **修改前先确认**：写操作会先生成变更计划，确认后才执行，执行后回读校验；失败时自动回滚。高风险操作需要额外输入确认。
@@ -102,13 +103,13 @@ Rudderset 不会把“跳转到系统设置页”写成“已在应用内实现�
 
 ### 安装程序
 
-1. 下载并运行 `Rudderset-Setup-0.1.5.exe`。
+1. 下载并运行 `Rudderset-Setup-0.1.6.exe`。
 2. 默认安装到 `%LOCALAPPDATA%\Rudderset`，同时创建开始菜单和桌面快捷方式。
 3. 卸载可以在“设置 → 应用 → 已安装的应用”中进行，或使用开始菜单里的卸载快捷方式。
 
 ### 便携版
 
-1. 下载 `Rudderset-0.1.5-portable-win-x64.zip` 并解压到任意文件夹。
+1. 下载 `Rudderset-0.1.6-portable-win-x64.zip` 并解压到任意文件夹。
 2. 运行 `Rudderset.exe`。请把 `WebView2Loader.dll` 保留在同一目录。
 
 > [!TIP]

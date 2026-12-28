@@ -16,7 +16,7 @@ import {
   EMPTY_DNS_CUSTOM,
   type DnsCustomFields,
 } from "../dnsProfile";
-import { actionCommandFor, parseDeviceSummary, parseTraySummary, parseOtherUsersSummary, parseVideoPlayback, parseMetered, parseMixerSummary, parseDisplayTopology } from "../actionCommands";
+import { actionCommandFor, parseDeviceSummary, parseTraySummary, parseOtherUsersSummary, parseVideoPlayback, parseMetered, parseMixerSummary, parseDisplayTopology, parseWindowsUpdateSummary, parseUpdateHistorySummary, windowsUpdateStateLabel, updateHistoryResultLabel } from "../actionCommands";
 
 interface Props {
   detail: SettingDetail;
@@ -131,6 +131,18 @@ function friendlyCurrent(detail: SettingDetail): string {
       const off = rows.filter((r) => !r.enabled).length;
       return "设备 " + rows.length + " · 已禁用 " + off;
     }
+  }
+  if (id === "update.windows_update_uri") {
+    const wu = parseWindowsUpdateSummary(s);
+    return windowsUpdateStateLabel(wu.state, wu.count) + (wu.lastCheck && wu.lastCheck !== "never" ? " · 检查于 " + wu.lastCheck : "");
+  }
+  if (id === "update.history_uri") {
+    const hist = parseUpdateHistorySummary(s);
+    return hist.items.length
+      ? "最近 " + hist.items.length + " 条" + (hist.total ? " · 共 " + hist.total + " 条" : "")
+      : hist.total
+        ? "共 " + hist.total + " 条"
+        : "暂无记录";
   }
   if (id === "devices.printers_uri") {
     const m = s.match(/printers \((\d+)\):/);
@@ -905,6 +917,115 @@ const EndpointPanel: React.FC<{
     );
   }
 
+  if (id === "update.windows_update_uri") {
+    const wu = parseWindowsUpdateSummary(raw);
+    const statusText = windowsUpdateStateLabel(wu.state, wu.count);
+    const statusCls =
+      wu.state === "up_to_date"
+        ? "ok"
+        : wu.state === "updates_available"
+          ? "warn"
+          : wu.state === "error"
+            ? "warn"
+            : "";
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <span className={"meta-chip" + (statusCls ? " " + statusCls : "")}>{statusText}</span>
+          {wu.lastCheck && wu.lastCheck !== "never" ? (
+            <span className="meta-chip">上次检查 {wu.lastCheck}</span>
+          ) : null}
+          <button className="btn btn-primary" onClick={() => send("check")}>
+            检查更新
+          </button>
+          <button className="btn" onClick={() => send("refresh")}>
+            刷新摘要
+          </button>
+          {wu.items.length > 0 ? (
+            <button className="btn btn-primary" onClick={() => send("install_all")}>
+              全部安装
+            </button>
+          ) : null}
+          <button className="btn" onClick={() => send("open")}>
+            系统更新页（后备） <IconExternal size={14} />
+          </button>
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">待安装的更新（Windows Update Agent）</div>
+          {wu.state === "idle" && wu.items.length === 0 ? (
+            <div className="endpoint-empty">尚未检查。点击“检查更新”在应用内查询。</div>
+          ) : wu.state === "up_to_date" && wu.items.length === 0 ? (
+            <div className="endpoint-empty">已是最新，没有待安装的更新。</div>
+          ) : wu.state === "error" && wu.items.length === 0 ? (
+            <div className="endpoint-empty">检查失败{wu.note ? "：" + wu.note : ""}</div>
+          ) : wu.items.length === 0 ? (
+            <div className="endpoint-empty">暂无列表</div>
+          ) : (
+            wu.items.map((row) => (
+              <div className="endpoint-row" key={row.updateId}>
+                <span>
+                  {row.title}
+                  {row.sizeKb > 0 ? (
+                    <span className="meta-chip">
+                      {row.sizeKb >= 1024
+                        ? (row.sizeKb / 1024).toFixed(1) + " MB"
+                        : row.sizeKb + " KB"}
+                    </span>
+                  ) : null}
+                </span>
+                <div className="endpoint-actions">
+                  <button
+                    className="btn btn-primary"
+                    onClick={() => send("install:" + row.updateId)}
+                  >
+                    安装
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+        <div className="endpoint-hint">
+          通过 Microsoft.Update.Session 搜索全部待装更新（IsInstalled=0 且 IsHidden=0），并在确认后下载安装。系统更新页仅作后备，不是主路径。
+        </div>
+      </div>
+    );
+  }
+
+  if (id === "update.history_uri") {
+    const hist = parseUpdateHistorySummary(raw);
+    return (
+      <div className="endpoint-panel">
+        <div className="endpoint-toolbar">
+          <span className="meta-chip">共 {hist.total} 条</span>
+          <span className="meta-chip">显示最近 {hist.items.length} 条</span>
+          {detail.item.ms_settings_uri ? (
+            <button className="btn" onClick={() => onOpenUri(detail.item.ms_settings_uri!)}>
+              系统更新历史（后备） <IconExternal size={14} />
+            </button>
+          ) : null}
+        </div>
+        <div className="endpoint-section">
+          <div className="endpoint-section-title">最近安装的更新（只读）</div>
+          {hist.items.length === 0 ? (
+            <div className="endpoint-empty">暂无历史记录</div>
+          ) : (
+            hist.items.map((row, idx) => (
+              <div className="endpoint-row" key={row.date + "-" + idx + "-" + row.title}>
+                <span>
+                  <span className="meta-chip">{row.date || "?"}</span>
+                  <span className="meta-chip">{updateHistoryResultLabel(row.result)}</span>
+                  {row.title}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+        <div className="endpoint-hint">只读展示 WUA QueryHistory；卸载更新等破坏性操作不在此执行。</div>
+      </div>
+    );
+  }
+
   if (id === "update.optional_updates") {
     const count = takeField(raw, "count") ?? "0";
     const itemsRaw = takeField(raw, "items") ?? "";
@@ -1618,6 +1739,8 @@ const ENDPOINT_IDS = new Set([
   "apps.default_apps_uri",
   "devices.device_manager",
   "update.optional_updates",
+  "update.windows_update_uri",
+  "update.history_uri",
   "personalization.taskbar_corner_overflow",
   "apps.video_playback",
   "accounts.other_users",

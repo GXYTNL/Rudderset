@@ -2665,19 +2665,19 @@ fn push_catalog_chunk_5(items: &mut Vec<SettingItem>) {
     items.extend([
         ItemBuilder::new(
             "update.windows_update_uri",
-            "检查 Windows 更新与安全补丁",
-            "Check for Windows Updates",
-            "打开 Windows 原生更新中心查看补丁状态、可选更新与更新历史",
+            "Windows 更新",
+            "Windows Update",
+            "在应用内检查是否有更新、列出待装补丁，并下载安装（Windows Update Agent）",
             WindowsUpdate, "Windows 更新", "Windows Update",
         )
-        .pinyin("jiancha windows gengxin buding", "jcgx")
-        .aliases(&["系统更新", "检查更新", "关更新", "windows update"])
+        .pinyin("windows gengxin jiancha anzhuang", "wsgx")
+        .aliases(&["系统更新", "检查更新", "关更新", "windows update", "安全补丁"])
         .uri("ms-settings:windowsupdate")
-        .status(Managed).risk(Low).perm(User)
-        .control(SettingControl::Action { action_label: "立即检查更新".into() }, SettingValue::String("idle".into()))
-        .hint(r"UsoClient StartInteractiveScan / Windows Update Agent; 不伪造更新结果")
-        .note("应用内触发检查；下载/安装进度仍以系统更新栈为准")
-        .source_hint("WU / UsoClient")
+        .status(Managed).risk(Medium).perm(Admin).recoverable(false)
+        .control(SettingControl::Action { action_label: "检查更新".into() }, SettingValue::String("windows_update: state=idle; count=0; last_check=never; items=(none); note=not_checked_yet".into()))
+        .hint(r"Microsoft.Update.Session Search/Download/Install — IsInstalled=0 and IsHidden=0")
+        .note("Managed：应用内 WUA 检查/列表/安装；open 才打开系统更新页（后备）。安装需确认。")
+        .source_hint("Windows Update Agent (WUA COM)")
         .build(),
 
         // ======================== 12. ADVANCED MANAGEMENT ========================
@@ -5394,16 +5394,16 @@ fn push_catalog_chunk_10(items: &mut Vec<SettingItem>) {
             "update.history_uri",
             "更新历史记录",
             "Update history",
-            "已安装的更新列表",
+            "在应用内只读显示最近已安装的更新（WUA QueryHistory）",
             WindowsUpdate, "更新历史记录", "Update history",
         )
         .pinyin("gengxin lishi", "gxls")
         .aliases(&["更新历史"])
         .uri("ms-settings:windowsupdate-history")
         .status(StatusReadOnly).risk(Low).perm(PermReadOnly).recoverable(false)
-        .control(SettingControl::ReadOnly, SettingValue::String("update_history: probing".into()))
+        .control(SettingControl::ReadOnly, SettingValue::String("update_history: total=0; recent=(none); note=wua_queryhistory_readonly".into()))
         .hint(r"Microsoft.Update.Session QueryHistory — 只读")
-        .note("ReadOnly：WUA QueryHistory 最近更新记录；卸载等破坏性操作不在此执行")
+        .note("ReadOnly：应用内展示 WUA QueryHistory；卸载等破坏性操作不在此执行；系统页仅作后备")
         .source_hint("Microsoft.Update.Session QueryHistory")
         .build(),
 

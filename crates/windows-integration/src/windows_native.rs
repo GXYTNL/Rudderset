@@ -3815,7 +3815,7 @@ impl SystemProvider for WindowsNativeProvider {
                     _ => "default",
                 }.into())
             }
-            "update.windows_update_uri" => SettingValue::String("idle".into()),
+            "update.windows_update_uri" => SettingValue::String(crate::windows_managed_ops::windows_update_summary()),
             "system.projecting_uri" => {
                 let v = Self::read_hklm_dword(r"SOFTWARE\Microsoft\MiracastReceiver", "EnabledOn", 0);
                 SettingValue::String(match v {
@@ -5810,9 +5810,8 @@ impl SystemProvider for WindowsNativeProvider {
                     Self::write_hklm_dword(r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", v)?;
                 }
             }
-            ("update.windows_update_uri", SettingValue::String(_)) => {
-                // Trigger interactive scan; ignore failure if UsoClient missing
-                let _ = crate::hidden_command("UsoClient").arg("StartInteractiveScan").spawn();
+            ("update.windows_update_uri", SettingValue::String(cmd)) => {
+                let _ = crate::windows_managed_ops::windows_update_apply(cmd)?;
             }
             ("system.projecting_uri", SettingValue::String(mode)) => {
                 let v = match mode.as_str() {

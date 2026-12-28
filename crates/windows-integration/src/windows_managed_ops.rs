@@ -1713,20 +1713,20 @@ if ($n -gt 0) {
   }
 }
 $list = if ($rows.Count -eq 0) { '(none)' } else { ($rows -join '||') }
-[Console]::Out.Write(('update_history: total=' + $total + ' recent=' + $list + ' ; note=wua_queryhistory_readonly'))
+[Console]::Out.Write(('update_history: total=' + $total + '; recent=' + $list + '; note=wua_queryhistory_readonly'))
 "#;
         match run_powershell(script) {
             Ok(out) if !out.trim().is_empty() => out.trim().to_string(),
-            Ok(_) => "update_history: total=0 recent=(none) ; note=wua_queryhistory_readonly".into(),
+            Ok(_) => "update_history: total=0; recent=(none); note=wua_queryhistory_readonly".into(),
             Err(e) => format!(
-                "update_history: unavailable err={} ; note=wua_queryhistory_readonly",
+                "update_history: total=0; recent=(none); note=unavailable err={}",
                 e
             ),
         }
     }
     #[cfg(not(windows))]
     {
-        "update_history: total=1 recent=2026-01-01|2|Sandbox Cumulative Update ; note=wua_queryhistory_readonly".into()
+        "update_history: total=1; recent=2026-01-01|2|Sandbox Cumulative Update; note=wua_queryhistory_readonly".into()
     }
 }
 
@@ -1958,6 +1958,336 @@ pub fn optional_updates_scan(cmd: &str) -> Result<String, DomainError> {
     Err(DomainError::ValidationFailed(format!(
         "未知可选更新命令 '{cmd}'（支持 scan / list / install:<UpdateID> / refresh / open）"
     )))
+}
+
+
+#[derive(Clone, Debug)]
+struct WindowsUpdateItem {
+    id: String,
+    title: String,
+    size_kb: u64,
+}
+
+#[derive(Clone, Debug)]
+struct WindowsUpdateCache {
+    state: String,
+    last_check: String,
+    items: Vec<WindowsUpdateItem>,
+    note: String,
+}
+
+impl Default for WindowsUpdateCache {
+    fn default() -> Self {
+        Self {
+            state: "idle".into(),
+            last_check: "never".into(),
+            items: Vec::new(),
+            note: "not_checked_yet".into(),
+        }
+    }
+}
+
+fn windows_update_cache() -> &'static std::sync::Mutex<WindowsUpdateCache> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<WindowsUpdateCache>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(WindowsUpdateCache::default()))
+}
+
+fn format_windows_update_summary(cache: &WindowsUpdateCache) -> String {
+    let list = if cache.items.is_empty() {
+        "(none)".to_string()
+    } else {
+        cache
+            .items
+            .iter()
+            .map(|it| {
+                let title = it.title.replace('|', "/").replace(';', ",");
+                format!("{}|{}|{}", title, it.id, it.size_kb)
+            })
+            .collect::<Vec<_>>()
+            .join("||")
+    };
+    format!(
+        "windows_update: state={}; count={}; last_check={}; items={}; note={}",
+        cache.state,
+        cache.items.len(),
+        cache.last_check,
+        list,
+        cache.note
+    )
+}
+
+pub fn windows_update_summary() -> String {
+    let cache = windows_update_cache()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    format_windows_update_summary(&cache)
+}
+
+fn windows_update_now_stamp() -> String {
+    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+/// Search ALL pending (not installed, not hidden) updates via WUA COM.
+fn windows_update_wua_search() -> Result<Vec<WindowsUpdateItem>, DomainError> {
+    #[cfg(windows)]
+    {
+        let script = r#"
+$ErrorActionPreference = 'Stop'
+$session = New-Object -ComObject Microsoft.Update.Session
+$searcher = $session.CreateUpdateSearcher()
+$searcher.Online = $true
+$result = $searcher.Search('IsInstalled=0 and IsHidden=0')
+$rows = New-Object System.Collections.Generic.List[string]
+for ($i = 0; $i -lt $result.Updates.Count; $i++) {
+  $u = $result.Updates.Item($i)
+  $id = [string]$u.Identity.UpdateID
+  $title = (([string]$u.Title) -replace '[\x00-\x1f\|;]+',' ').Trim()
+  if ([string]::IsNullOrWhiteSpace($id) -or [string]::IsNullOrWhiteSpace($title)) { continue }
+  $sizeKb = 0
+  try {
+    $bytes = [int64]$u.MaxDownloadSize
+    if ($bytes -gt 0) { $sizeKb = [int64][Math]::Ceiling($bytes / 1024.0) }
+  } catch {}
+  $rows.Add(($id + [char]9 + $title + [char]9 + [string]$sizeKb))
+}
+[Console]::Out.Write(($rows -join [char]10))
+"#;
+        let out = run_powershell(script)?;
+        let mut items: Vec<WindowsUpdateItem> = Vec::new();
+        for line in out.lines() {
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
+            }
+            let parts: Vec<&str> = line.splitn(3, '\t').collect();
+            if parts.len() < 2 {
+                continue;
+            }
+            let id = parts[0].trim().to_string();
+            let title = parts[1].trim().to_string();
+            if id.is_empty() || title.is_empty() {
+                continue;
+            }
+            let size_kb = parts
+                .get(2)
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .unwrap_or(0);
+            items.push(WindowsUpdateItem { id, title, size_kb });
+        }
+        Ok(items)
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(vec![
+            WindowsUpdateItem {
+                id: "sandbox-wu-1".into(),
+                title: "Sandbox Cumulative Update (Demo)".into(),
+                size_kb: 2048,
+            },
+            WindowsUpdateItem {
+                id: "sandbox-wu-2".into(),
+                title: "Sandbox Security Update (Demo)".into(),
+                size_kb: 512,
+            },
+        ])
+    }
+}
+
+fn windows_update_wua_install(update_id: &str) -> Result<String, DomainError> {
+    let update_id = update_id.trim();
+    if update_id.is_empty() {
+        return Err(DomainError::ValidationFailed(
+            "install: 后需要 UpdateID".into(),
+        ));
+    }
+    if let Ok(g) = windows_update_cache().lock() {
+        if !g.items.is_empty() && !g.items.iter().any(|it| it.id == update_id) {
+            return Err(DomainError::ValidationFailed(format!(
+                "UpdateID '{update_id}' 不在最近一次检查结果中；请先 check"
+            )));
+        }
+    }
+    #[cfg(windows)]
+    {
+        let safe_id = update_id
+            .replace(char::from_u32(0x27).unwrap(), "")
+            .replace(char::from_u32(0x22).unwrap(), "");
+        let script = format!(
+            r#"$ErrorActionPreference = 'Stop'
+$want = '{id}'
+$session = New-Object -ComObject Microsoft.Update.Session
+$searcher = $session.CreateUpdateSearcher()
+$searcher.Online = $true
+$result = $searcher.Search('IsInstalled=0 and IsHidden=0')
+$coll = New-Object -ComObject Microsoft.Update.UpdateColl
+$found = $false
+for ($i = 0; $i -lt $result.Updates.Count; $i++) {{
+  $u = $result.Updates.Item($i)
+  if ([string]$u.Identity.UpdateID -eq $want) {{
+    if (-not $u.EulaAccepted) {{ $u.AcceptEula() | Out-Null }}
+    [void]$coll.Add($u)
+    $found = $true
+    break
+  }}
+}}
+if (-not $found) {{ throw "update_not_found:$want" }}
+$downloader = $session.CreateUpdateDownloader()
+$downloader.Updates = $coll
+$dl = $downloader.Download()
+if ($dl.ResultCode -gt 3) {{ throw "download_failed:$($dl.ResultCode)" }}
+$installer = $session.CreateUpdateInstaller()
+$installer.Updates = $coll
+$inst = $installer.Install()
+Write-Output ("installed id=$want result=$($inst.ResultCode) reboot=$($inst.RebootRequired)")
+"#,
+            id = safe_id
+        );
+        let out = run_powershell(&script)?;
+        Ok(out)
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(format!(
+            "installed id={update_id} result=2 reboot=False (sandbox)"
+        ))
+    }
+}
+
+fn windows_update_wua_install_all(ids: &[String]) -> Result<String, DomainError> {
+    if ids.is_empty() {
+        return Err(DomainError::ValidationFailed(
+            "没有可安装的更新；请先 check".into(),
+        ));
+    }
+    #[cfg(windows)]
+    {
+        let safe_ids: Vec<String> = ids
+            .iter()
+            .map(|id| {
+                id.replace(char::from_u32(0x27).unwrap(), "")
+                    .replace(char::from_u32(0x22).unwrap(), "")
+            })
+            .filter(|id| !id.is_empty())
+            .collect();
+        if safe_ids.is_empty() {
+            return Err(DomainError::ValidationFailed(
+                "没有可安装的更新；请先 check".into(),
+            ));
+        }
+        let id_list = safe_ids
+            .iter()
+            .map(|id| format!("'{id}'"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let script = format!(
+            r#"$ErrorActionPreference = 'Stop'
+$want = @({ids})
+$session = New-Object -ComObject Microsoft.Update.Session
+$searcher = $session.CreateUpdateSearcher()
+$searcher.Online = $true
+$result = $searcher.Search('IsInstalled=0 and IsHidden=0')
+$coll = New-Object -ComObject Microsoft.Update.UpdateColl
+for ($i = 0; $i -lt $result.Updates.Count; $i++) {{
+  $u = $result.Updates.Item($i)
+  $id = [string]$u.Identity.UpdateID
+  if ($want -contains $id) {{
+    if (-not $u.EulaAccepted) {{ $u.AcceptEula() | Out-Null }}
+    [void]$coll.Add($u)
+  }}
+}}
+if ($coll.Count -eq 0) {{ throw "updates_not_found" }}
+$downloader = $session.CreateUpdateDownloader()
+$downloader.Updates = $coll
+$dl = $downloader.Download()
+if ($dl.ResultCode -gt 3) {{ throw "download_failed:$($dl.ResultCode)" }}
+$installer = $session.CreateUpdateInstaller()
+$installer.Updates = $coll
+$inst = $installer.Install()
+Write-Output ("installed_all count=$($coll.Count) result=$($inst.ResultCode) reboot=$($inst.RebootRequired)")
+"#,
+            ids = id_list
+        );
+        let out = run_powershell(&script)?;
+        Ok(out)
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(format!(
+            "installed_all count={} result=2 reboot=False (sandbox)",
+            ids.len()
+        ))
+    }
+}
+
+/// In-app Windows Update: check / list / install via WUA (not UsoClient as primary UX).
+pub fn windows_update_apply(cmd: &str) -> Result<String, DomainError> {
+    let raw = cmd.trim();
+    let c = raw.to_ascii_lowercase();
+    if c.is_empty() || c == "refresh" || c == "idle" || c == "ready" {
+        return Ok(windows_update_summary());
+    }
+    if c == "check" || c == "scan" || c == "startscan" || c == "list" {
+        match windows_update_wua_search() {
+            Ok(items) => {
+                let state = if items.is_empty() {
+                    "up_to_date"
+                } else {
+                    "updates_available"
+                };
+                let mut guard = windows_update_cache()
+                    .lock()
+                    .map_err(|_| DomainError::ProviderError("windows_update cache lock".into()))?;
+                guard.state = state.into();
+                guard.last_check = windows_update_now_stamp();
+                guard.items = items;
+                guard.note = "wua_com_all_pending".into();
+                Ok(format_windows_update_summary(&guard))
+            }
+            Err(e) => {
+                let mut guard = windows_update_cache()
+                    .lock()
+                    .map_err(|_| DomainError::ProviderError("windows_update cache lock".into()))?;
+                guard.state = "error".into();
+                guard.last_check = windows_update_now_stamp();
+                guard.note = format!(
+                    "err={}",
+                    e.to_string().replace(';', ",").replace('|', "/")
+                );
+                // Keep previous items so the UI still shows last known list.
+                Ok(format_windows_update_summary(&guard))
+            }
+        }
+    } else if let Some(id) = raw.strip_prefix("install:") {
+        let msg = windows_update_wua_install(id)?;
+        // Refresh list after install.
+        let _ = windows_update_apply("check");
+        Ok(format!("{msg} ; {}", windows_update_summary()))
+    } else if c == "install_all" {
+        let ids = windows_update_cache()
+            .lock()
+            .map(|g| g.items.iter().map(|it| it.id.clone()).collect::<Vec<_>>())
+            .unwrap_or_default();
+        let msg = windows_update_wua_install_all(&ids)?;
+        let _ = windows_update_apply("check");
+        Ok(format!("{msg} ; {}", windows_update_summary()))
+    } else if c == "open" {
+        #[cfg(windows)]
+        {
+            let _ = crate::hidden_command("cmd")
+                .args(["/C", "start", "", "ms-settings:windowsupdate"])
+                .status();
+        }
+        Ok(format!(
+            "opened_system_windows_update_page ; {}",
+            windows_update_summary()
+        ))
+    } else {
+        Err(DomainError::ValidationFailed(format!(
+            "未知 Windows 更新命令 '{cmd}'（支持 check / scan / install:<UpdateID> / install_all / refresh / open）"
+        )))
+    }
 }
 
 
@@ -4141,6 +4471,47 @@ if ((Test-Path -LiteralPath $full) -and ($full -like (Join-Path $fontsDir '*')))
 }
 
 
+
+#[cfg(test)]
+mod windows_update_summary_tests {
+    use super::{format_windows_update_summary, WindowsUpdateCache, WindowsUpdateItem};
+
+    #[test]
+    fn formats_idle_and_available() {
+        let idle = WindowsUpdateCache::default();
+        let s = format_windows_update_summary(&idle);
+        assert!(s.contains("state=idle"));
+        assert!(s.contains("count=0"));
+        assert!(s.contains("items=(none)"));
+
+        let avail = WindowsUpdateCache {
+            state: "updates_available".into(),
+            last_check: "2026-12-28T14:00:00Z".into(),
+            items: vec![WindowsUpdateItem {
+                id: "abc".into(),
+                title: "Demo Update".into(),
+                size_kb: 1024,
+            }],
+            note: "wua_com_all_pending".into(),
+        };
+        let s2 = format_windows_update_summary(&avail);
+        assert!(s2.contains("state=updates_available"));
+        assert!(s2.contains("count=1"));
+        assert!(s2.contains("Demo Update|abc|1024"));
+    }
+
+    #[test]
+    fn sandbox_check_populates_cache() {
+        let summary = super::windows_update_apply("check").expect("check");
+        assert!(summary.contains("windows_update:"));
+        assert!(
+            summary.contains("state=updates_available") || summary.contains("state=up_to_date"),
+            "unexpected: {summary}"
+        );
+        let refresh = super::windows_update_apply("refresh").expect("refresh");
+        assert!(refresh.contains("windows_update:"));
+    }
+}
 
 #[cfg(test)]
 mod power_helper_tests {

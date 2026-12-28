@@ -241,6 +241,64 @@ impl SystemProvider for SandboxProvider {
             return sandbox_command(self, setting_id, value, &["restart"], "explorer: restarted (sandbox)");
         }
         
+        if setting_id == "update.windows_update_uri" {
+            if let SettingValue::String(cmd) = value {
+                let raw = cmd.trim();
+                let lower = raw.to_ascii_lowercase();
+                if lower.is_empty()
+                    || lower == "refresh"
+                    || lower == "idle"
+                    || lower == "ready"
+                {
+                    // Keep whatever was last written; default handled by catalog/init.
+                    return Ok(());
+                }
+                if lower == "check"
+                    || lower == "scan"
+                    || lower == "startscan"
+                    || lower == "list"
+                {
+                    let summary = "windows_update: state=updates_available; count=2; last_check=sandbox_scanned; items=Sandbox Cumulative Update (Demo)|sandbox-wu-1|2048||Sandbox Security Update (Demo)|sandbox-wu-2|512; note=wua_com_all_pending";
+                    let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                    guard.values.insert(
+                        setting_id.to_string(),
+                        SettingValue::String(summary.into()),
+                    );
+                    self.persist(&guard)?;
+                    return Ok(());
+                }
+                if lower == "install_all" {
+                    let summary = "installed_all count=2 result=2 reboot=False (sandbox) ; windows_update: state=up_to_date; count=0; last_check=sandbox_scanned; items=(none); note=wua_com_all_pending";
+                    let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                    guard.values.insert(setting_id.to_string(), SettingValue::String(summary.into()));
+                    self.persist(&guard)?;
+                    return Ok(());
+                }
+                if let Some(id) = raw.strip_prefix("install:") {
+                    let summary = format!(
+                        "installed id={id} result=2 reboot=False (sandbox) ; windows_update: state=up_to_date; count=0; last_check=sandbox_scanned; items=(none); note=wua_com_all_pending"
+                    );
+                    let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                    guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                    self.persist(&guard)?;
+                    return Ok(());
+                }
+                if lower == "open" {
+                    let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                    let prev = match guard.values.get(setting_id) {
+                        Some(SettingValue::String(s)) => s.clone(),
+                        _ => "windows_update: state=idle; count=0; last_check=never; items=(none); note=not_checked_yet".into(),
+                    };
+                    let summary = format!("opened_system_windows_update_page ; {prev}");
+                    guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                    self.persist(&guard)?;
+                    return Ok(());
+                }
+            }
+            return Err(DomainError::ValidationFailed(
+                "未知 Windows 更新命令（sandbox 支持 check / scan / install:<id> / install_all / refresh / open）".into(),
+            ));
+        }
         if setting_id == "update.optional_updates" {
             if let SettingValue::String(cmd) = value {
                 let raw = cmd.trim();
@@ -1169,6 +1227,24 @@ mod tests {
     use super::*;
     use new_settings_domain::SettingValue;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    
+    #[test]
+    fn windows_update_check_lists_demo_items() {
+        let dir = std::env::temp_dir().join(format!("rudderset-wu-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let catalog = SettingsCatalog::new();
+        let provider = SandboxProvider::new(&dir, &catalog).unwrap();
+        provider
+            .write_setting("update.windows_update_uri", &SettingValue::String("check".into()))
+            .unwrap();
+        let after = provider.read_setting("update.windows_update_uri").unwrap();
+        let SettingValue::String(s) = after else { panic!("expected string") };
+        assert!(s.contains("state=updates_available"), "{s}");
+        assert!(s.contains("sandbox-wu-1"), "{s}");
+        assert!(s.contains("count=2"), "{s}");
+    }
 
     #[test]
     fn restore_create_command_is_accepted_and_placeholder_is_rejected() {
