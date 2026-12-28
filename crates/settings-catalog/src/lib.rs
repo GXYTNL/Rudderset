@@ -2741,18 +2741,18 @@ fn push_catalog_chunk_5(items: &mut Vec<SettingItem>) {
         // ======================== 13. INTEGRATION CENTER (ONE-CLICK WIN11 REPLACEMENT) ========================
         ItemBuilder::new(
             "integration.win_i_hotkey",
-            "Win+I 快捷键接管（系统保留，暂不支持）",
-            "Win+I Hotkey Takeover (Reserved by Windows)",
-            "Windows 资源管理器保留 Win+I 快捷键。为避免安装侵入式全局键盘钩子（WH_KEYBOARD_LL），Rudderset 暂不接管 Win+I；请通过开始菜单快捷方式、桌面图标、系统托盘或 rudderset:// 协议快速启动。",
+            "接管 Win+I 快捷键打开 Rudderset",
+            "Intercept Win+I Hotkey",
+            "开启后，Rudderset 在运行期间通过可逆的低级键盘钩子（WH_KEYBOARD_LL）拦截 Win+I，把 Rudderset 窗口带到前台，而不是打开 Windows 设置。关闭开关即卸载钩子；偏好会保存，下次启动时自动恢复。绝不破坏、删除或篡改 SystemSettings.exe。",
             IntegrationCenter, "快捷键接管", "Hotkey Integration",
         )
         .pinyin("yijian jieguan wini kuaijiejian tidai win11 shezhi", "yjtd")
         .aliases(&["一键替代", "Win+I", "替代系统设置", "快捷键接管", "replace settings", "hotkey"])
-        .tags(&["integration"])
-        .status(Unsupported).risk(Low).perm(User).recoverable(false)
+        .tags(&["integration", "quick"])
+        .status(Managed).risk(Medium).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
-        .hint("Reserved by Windows Explorer (no global WH_KEYBOARD_LL hook installed)")
-        .note("Windows 11 资源管理器保留 Win+I；Rudderset 不安装全局键盘钩子，请使用开始菜单快捷方式、托盘驻留或 rudderset:// 协议呼出。")
+        .hint("WH_KEYBOARD_LL low-level keyboard hook in the Rudderset desktop process; HKCU\\Software\\NewSettings\\WinIHotkeyEnabled")
+        .note("仅在 Rudderset 桌面程序运行期间生效；Rudderset 退出后 Win+I 恢复打开 Windows 设置。只有钩子确实安装成功时才显示已接管，安装失败会报错。")
         .build(),
 
         ItemBuilder::new(
@@ -5279,28 +5279,30 @@ fn push_catalog_chunk_10(items: &mut Vec<SettingItem>) {
         // --- Windows Update: custom / indefinite pause (suggestion #71) ---
         ItemBuilder::new(
             "update.pause_updates",
-            "暂停 Windows 更新（最长 35 天）",
-            "Pause Windows updates (up to 35 days)",
-            "使用 Windows 11 原生非策略暂停窗口（7 / 14 / 35 天），不写入组策略 NoAutoUpdate，不会触发「由你的组织管理」或永久禁用安全更新。",
+            "暂停 Windows 更新",
+            "Pause Windows updates",
+            "自定义暂停时长，含永久暂停（直到手动恢复）。可恢复：关闭暂停即恢复更新检查",
             WindowsUpdate, "其他选项", "More options",
         )
-        .pinyin("zanting gengxin", "ztgx")
-        .aliases(&["暂停更新", "停止更新", "pause updates"])
+        .pinyin("zanting gengxin yongjiu zanting", "ztgx")
+        .aliases(&["暂停更新", "永久暂停更新", "停止更新", "pause updates", "永远不更新"])
         .tags(&["update", "quick"])
         .uri("ms-settings:windowsupdate")
-        .status(Managed).risk(Medium).perm(Admin)
+        .status(Managed).risk(High).perm(Admin)
         .control(SettingControl::Select {
             options: vec![
                 opt("off", "不暂停（正常更新）", "Not paused"),
                 opt("7d", "暂停 7 天", "Pause 7 days"),
                 opt("14d", "暂停 14 天", "Pause 14 days"),
-                opt("35d", "暂停 35 天（Windows 原生上限）", "Pause 35 days (Windows limit)"),
+                opt("35d", "暂停 35 天", "Pause 35 days"),
+                opt("90d", "暂停 90 天", "Pause 90 days"),
+                opt("indefinite", "永久暂停（直到手动恢复）", "Pause indefinitely"),
             ],
         }, SettingValue::String("off".into()))
-        .hint(r"HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings (Pause*StartTime / Pause*EndTime)")
-        .source_hint("WindowsUpdate\\UX\\Settings（非组策略键）")
+        .hint(r"HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings Pause* + AU policy; indefinite uses recoverable local policy overlay")
+        .source_hint("用户/本地策略；企业 MDM 可能强制")
         .policy_may_lock()
-        .note("仅写入 Windows 原生 UX 暂停时间窗口（最长 35 天），不再写入 Policies\\WindowsUpdate\\AU\\NoAutoUpdate；恢复或关闭暂停时会一并清理旧版残留策略。")
+        .note("建议 #71：可自定义暂停时间；永久暂停=长窗口 Pause* + 可恢复的本地 AU\\NoAutoUpdate 覆盖；历史按 until= 恢复原结束时间")
         .build(),
 
         ItemBuilder::new(

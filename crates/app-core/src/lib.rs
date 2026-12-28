@@ -261,6 +261,7 @@ impl AppCore {
     /// One-click Win11 Settings safe replacement plan (or one-click restore to default).
     pub fn create_one_click_integration_plan(&self, enable_all: bool) -> Result<OperationPlan, DomainError> {
         let ids = [
+            "integration.win_i_hotkey",
             "integration.protocol_handler",
             "integration.auto_start_tray",
             "integration.start_menu_pin",
@@ -628,21 +629,28 @@ mod tests {
         let state = core.get_app_state().unwrap();
         assert_eq!(state.snapshot_count, 1); // auto baseline snapshot
 
-        // Create one-click integration plan & execute (3 real items; Win+I is Unsupported)
+        // Create one-click integration plan & execute (4 items, including Win+I takeover)
         let plan = core.create_one_click_integration_plan(true).unwrap();
-        assert_eq!(plan.changes.len(), 3);
+        assert_eq!(plan.changes.len(), 4);
         let res = core.confirm_and_execute_plan(&plan.plan_id, true, None).unwrap();
         assert!(res.success);
         let integ_after = core.get_app_state().unwrap().integration_status;
-        assert!(!integ_after.win_i_hotkey_enabled);
+        assert!(integ_after.win_i_hotkey_enabled);
         assert!(integ_after.protocol_registered);
         assert!(integ_after.auto_start_tray);
         assert!(integ_after.start_menu_pinned);
 
-        // Attempting to write integration.win_i_hotkey must be rejected as Unsupported
-        assert!(core
+        // Win+I takeover can be turned off again (sandbox simulates the switch)
+        let off_plan = core
+            .create_operation_plan("integration.win_i_hotkey", SettingValue::Bool(false), false)
+            .unwrap();
+        assert!(core.confirm_and_execute_plan(&off_plan.plan_id, true, None).unwrap().success);
+        assert!(!core.get_app_state().unwrap().integration_status.win_i_hotkey_enabled);
+        let on_plan = core
             .create_operation_plan("integration.win_i_hotkey", SettingValue::Bool(true), false)
-            .is_err());
+            .unwrap();
+        assert!(core.confirm_and_execute_plan(&on_plan.plan_id, true, None).unwrap().success);
+        assert!(core.get_app_state().unwrap().integration_status.win_i_hotkey_enabled);
 
         let history = core.list_operation_history(50).unwrap();
         assert!(
@@ -651,11 +659,11 @@ mod tests {
         );
         assert_eq!(history[0].setting_id.is_empty(), false);
 
-        // Diff against baseline snapshot should show 3 changes
+        // Diff against baseline snapshot should show 4 changes
         let snaps = core.list_snapshots().unwrap();
         let baseline = snaps.last().unwrap();
         let diff = core.diff_snapshot(&baseline.id).unwrap();
-        assert_eq!(diff.changed_entries.len(), 3);
+        assert_eq!(diff.changed_entries.len(), 4);
 
         // Restore from baseline
         let restore_plan = core.plan_snapshot_restore(&baseline.id, None).unwrap();
@@ -663,14 +671,11 @@ mod tests {
         assert!(restore_res.success);
         assert!(!core.get_app_state().unwrap().integration_status.protocol_registered);
 
-        // Pause updates: indefinite is rejected, 35d works and restores to off
-        assert!(core
-            .create_operation_plan("update.pause_updates", SettingValue::String("indefinite".into()), false)
-            .is_err());
+        // Dedicated history restore for a single setting (pause updates style)
         let pause_plan = core
             .create_operation_plan(
                 "update.pause_updates",
-                SettingValue::String("35d".into()),
+                SettingValue::String("indefinite".into()),
                 false,
             )
             .unwrap();

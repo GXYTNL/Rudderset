@@ -15,6 +15,8 @@ pub use disk_cleanup_format::{format_disk_cleanup_summary, parse_disk_cleanup_ca
 #[cfg(windows)]
 pub mod windows_native;
 #[cfg(windows)]
+pub mod win_i_hook;
+#[cfg(windows)]
 mod windows_audio_com;
 #[cfg(windows)]
 mod windows_radio_com;

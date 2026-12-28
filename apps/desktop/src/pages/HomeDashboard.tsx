@@ -44,7 +44,8 @@ export const HomeDashboard: React.FC<Props> = ({
   onCreateSnapshot,
 }) => {
   const integ = appState.integration_status;
-  const integrated = integ.protocol_registered && integ.auto_start_tray && integ.start_menu_pinned;
+  const integrated =
+    integ.win_i_hotkey_enabled && integ.protocol_registered && integ.auto_start_tray && integ.start_menu_pinned;
   const totals = appState.categories.reduce(
     (acc, c) => ({
       total: acc.total + c.total_count,
@@ -64,7 +65,7 @@ export const HomeDashboard: React.FC<Props> = ({
           <div className="hero-badges">
             <span className="badge badge-native">Your Windows, Your Control.</span>
             <span className="badge badge-managed">
-              {integrated ? "已启用快捷集成入口（协议 / 托盘 / 开始菜单）" : "快捷集成入口未全部启用（不接管 Win+I）"}
+              {integrated ? "已启用快捷集成入口（Win+I / 协议 / 托盘 / 开始菜单）" : "快捷集成入口未全部启用"}
             </span>
           </div>
           <h2>欢迎使用 Rudderset</h2>

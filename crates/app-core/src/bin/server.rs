@@ -270,12 +270,12 @@ fn handle_request(mut req: Request, core: &AppCore, port: u16, token: &str) {
                     .map_err(|e| e.to_string())
                     .and_then(|r| core.create_manual_snapshot(r.name, r.description).map(|v| json!(v)).map_err(|e| e.to_string()))
             }
-            (Method::Post, "/api/snapshots/restore") => {
+            (Method::Post, "/api/snapshots/restore-plan") => {
                 serde_json::from_str::<RestoreReq>(&body_str)
                     .map_err(|e| e.to_string())
                     .and_then(|r| core.plan_snapshot_restore(&r.snapshot_id, r.selected_ids).map(|v| json!(v)).map_err(|e| e.to_string()))
             }
-            (Method::Post, "/api/history/restore") => {
+            (Method::Post, "/api/history/restore-plan") => {
                 serde_json::from_str::<HistRestoreReq>(&body_str)
                     .map_err(|e| e.to_string())
                     .and_then(|r| core.plan_restore_from_history(&r.history_id).map(|v| json!(v)).map_err(|e| e.to_string()))

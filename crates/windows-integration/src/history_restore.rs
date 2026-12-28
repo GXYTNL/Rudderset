@@ -677,6 +677,9 @@ fn restore_pause(previous: &SettingValue, cmd: &str) -> HistoryRestore {
     if prev == "7d"
         || prev == "14d"
         || prev == "35d"
+        || prev == "90d"
+        || prev == "indefinite"
+        || prev == "paused"
         || prev.contains("|until=")
     {
         return HistoryRestore::Commands(vec![("update.pause_updates".into(), prev.to_string())]);

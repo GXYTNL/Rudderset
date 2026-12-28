@@ -2864,9 +2864,18 @@ impl WindowsNativeProvider {
         if end.is_empty() {
             return "off".into();
         }
+        let owned = Self::read_hklm_dword(
+            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+            "RuddersetAuNoAutoOwned",
+            0,
+        ) != 0;
         let mode = if let Ok(end_t) = chrono::DateTime::parse_from_rfc3339(&end.replace('Z', "+00:00")) {
             let days = (end_t.with_timezone(&chrono::Utc) - chrono::Utc::now()).num_days();
-            if days > 20 {
+            if owned || days > 1000 {
+                "indefinite"
+            } else if days > 60 {
+                "90d"
+            } else if days > 20 {
                 "35d"
             } else if days > 10 {
                 "14d"
@@ -2876,7 +2885,7 @@ impl WindowsNativeProvider {
                 "off"
             }
         } else {
-            "off"
+            "paused"
         };
         if mode == "off" {
             "off".into()
@@ -2937,9 +2946,48 @@ impl WindowsNativeProvider {
         Ok(())
     }
 
-    // Note: apply_au_noauto_overlay intentionally removed in 0.1.5 so Rudderset
-    // never writes Policies\WindowsUpdate\AU\NoAutoUpdate (which disables automatic
-    // updates and triggers "managed by your organization").
+    fn apply_au_noauto_overlay() -> Result<(), DomainError> {
+        let owned = Self::read_hklm_dword(
+            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+            "RuddersetAuNoAutoOwned",
+            0,
+        );
+        if owned != 0 {
+            Self::write_hklm_dword(
+                r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU",
+                "NoAutoUpdate",
+                1,
+            )?;
+            return Ok(());
+        }
+        let existing = {
+            let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+            match hklm.open_subkey(r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU") {
+                Ok(key) => key.get_value::<u32, _>("NoAutoUpdate").ok(),
+                Err(_) => None,
+            }
+        };
+        let prev = match existing {
+            Some(v) => v.to_string(),
+            None => "missing".to_string(),
+        };
+        Self::write_hklm_string(
+            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+            "RuddersetAuNoAutoPrev",
+            &prev,
+        )?;
+        Self::write_hklm_dword(
+            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
+            "RuddersetAuNoAutoOwned",
+            1,
+        )?;
+        Self::write_hklm_dword(
+            r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU",
+            "NoAutoUpdate",
+            1,
+        )?;
+        Ok(())
+    }
 
     fn write_pause_window(
         start: &chrono::DateTime<chrono::Utc>,
@@ -2990,9 +3038,11 @@ impl WindowsNativeProvider {
                 "7d" => 7,
                 "14d" => 14,
                 "35d" => 35,
+                "90d" => 90,
+                "indefinite" | "paused" => 36500,
                 _ => {
                     return Err(DomainError::ValidationFailed(format!(
-                        "仅支持 Windows 原生非策略暂停时长（off/7d/14d/35d），不支持 '{mode}'"
+                        "未知暂停模式 '{mode}'"
                     )));
                 }
             };
@@ -3016,8 +3066,11 @@ impl WindowsNativeProvider {
 
         Self::write_pause_window(&start, &end)?;
 
-        // Always clean up any legacy 0.1.4 AU policy overlay; never write NoAutoUpdate=1.
-        Self::restore_au_noauto_overlay()?;
+        if mode == "indefinite" || mode == "paused" {
+            Self::apply_au_noauto_overlay()?;
+        } else {
+            Self::restore_au_noauto_overlay()?;
+        }
         Ok(())
     }
 
@@ -3498,7 +3551,7 @@ impl SystemProvider for WindowsNativeProvider {
                     .is_ok();
                 SettingValue::Bool(exists)
             }
-            "integration.win_i_hotkey" => SettingValue::Bool(false),
+            "integration.win_i_hotkey" => SettingValue::Bool(crate::win_i_hook::is_active()),
             "integration.start_menu_pin" => {
                 SettingValue::Bool(Self::start_menu_shortcut_path().map(|p| p.exists()).unwrap_or(false))
             }
@@ -4882,11 +4935,12 @@ impl SystemProvider for WindowsNativeProvider {
                     let _ = run_key.delete_value("NewSettings");
                 }
             }
-            ("integration.win_i_hotkey", SettingValue::Bool(_)) => {
-                return Err(DomainError::OperationNotPermitted(
-                    "integration.win_i_hotkey".into(),
-                    "Windows 资源管理器保留 Win+I 快捷键，Rudderset 不安装全局键盘钩子。请通过开始菜单、托盘或 rudderset:// 协议启动。".into(),
-                ));
+            ("integration.win_i_hotkey", SettingValue::Bool(enable)) => {
+                // Installs or removes the real WH_KEYBOARD_LL hook; fails loudly if the
+                // hook cannot be installed so the UI never reports a fake takeover.
+                crate::win_i_hook::set_enabled(*enable).map_err(|e| {
+                    DomainError::ProviderError(format!("Win+I 接管失败: {e}"))
+                })?;
             }
             ("integration.start_menu_pin", SettingValue::Bool(enable)) => {
                 Self::set_start_menu_shortcut(*enable)?;
@@ -6806,6 +6860,8 @@ impl SystemProvider for WindowsNativeProvider {
                     "ConsentPromptBehaviorAdmin",
                 )
             }
+            "integration.win_i_hotkey" => crate::win_i_hook::delete_preference()
+                .map_err(DomainError::ProviderError),
             "integration.start_menu_pin" => Self::set_start_menu_shortcut(false),
             "integration.protocol_handler" => {
                 let _ = hkcu.delete_subkey_all(r"Software\Classes\rudderset");
@@ -6829,14 +6885,26 @@ impl SystemProvider for WindowsNativeProvider {
             .map(|p| std::path::PathBuf::from(p).join("Desktop").join("Rudderset.lnk").exists())
             .unwrap_or(false);
         IntegrationStatus {
-            win_i_hotkey_enabled: false,
+            win_i_hotkey_enabled: crate::win_i_hook::is_active(),
             protocol_registered: read_bool("integration.protocol_handler"),
             start_menu_pinned: read_bool("integration.start_menu_pin"),
             taskbar_pinned: false,
             desktop_shortcut,
             auto_start_tray: read_bool("integration.auto_start_tray"),
             system_settings_intact: true,
-            explanation_zh: "Windows 11 通过 TrustedInstaller 保护 SystemSettings.exe 并保留 Win+I 快捷键。Rudderset 绝不修改系统受保护文件，也不安装全局键盘钩子，而是通过安全可逆的 rudderset:// 协议注册、托盘驻留（--minimized）与开始菜单快捷方式提供快速入口，随时可一键还原默认。".to_string(),
+            explanation_zh: {
+                let base = if crate::win_i_hook::is_active() {
+                    "Win+I 已由 Rudderset 的低级键盘钩子接管：按下 Win+I 会把 Rudderset 带到前台，而不是打开 Windows 设置。"
+                } else if crate::win_i_hook::preference_enabled() {
+                    "Win+I 接管已开启偏好，但键盘钩子当前未生效，因此 Win+I 仍会打开 Windows 设置。"
+                } else {
+                    "Win+I 接管未开启。开启后 Rudderset 通过可逆的低级键盘钩子拦截 Win+I 并显示自身窗口。"
+                };
+                let err = crate::win_i_hook::last_error()
+                    .map(|e| format!(" 最近一次失败：{e}。"))
+                    .unwrap_or_default();
+                format!("{base}{err}Rudderset 绝不修改系统受保护的 SystemSettings.exe，关闭开关即卸载钩子，随时可一键还原默认。")
+            },
         }
     }
 

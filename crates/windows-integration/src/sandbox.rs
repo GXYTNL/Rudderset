@@ -899,12 +899,6 @@ if setting_id == "advanced.cleanmgr" {
             }
         }
 
-        if setting_id == "integration.win_i_hotkey" {
-            return Err(DomainError::OperationNotPermitted(
-                setting_id.to_string(),
-                "Windows 资源管理器保留 Win+I 快捷键，Rudderset 不安装全局键盘钩子。".into(),
-            ));
-        }
 
         let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
         guard.values.insert(setting_id.to_string(), value.clone());
@@ -963,14 +957,15 @@ if setting_id == "advanced.cleanmgr" {
             matches!(self.read_setting(id), Ok(SettingValue::Bool(true)))
         };
         IntegrationStatus {
-            win_i_hotkey_enabled: false,
+            // Sandbox has no keyboard hook; report the simulated switch state only.
+            win_i_hotkey_enabled: read_bool("integration.win_i_hotkey"),
             protocol_registered: read_bool("integration.protocol_handler"),
             start_menu_pinned: read_bool("integration.start_menu_pin"),
             taskbar_pinned: false,
             desktop_shortcut: false,
             auto_start_tray: read_bool("integration.auto_start_tray"),
             system_settings_intact: true,
-            explanation_zh: "Windows 11 通过 TrustedInstaller 保护 SystemSettings.exe 并保留 Win+I 快捷键。Rudderset 绝不修改系统受保护文件，也不安装全局键盘钩子，而是通过完全可逆的 rudderset:// 协议注册、托盘驻留（--minimized）与开始菜单快捷方式提供快速入口，随时可一键还原默认。".to_string(),
+            explanation_zh: "沙箱模拟：Win+I 接管开关只模拟状态，不会安装键盘钩子。在 Windows 桌面版中，开启后 Rudderset 通过可逆的低级键盘钩子拦截 Win+I 并显示自身窗口；绝不修改系统受保护的 SystemSettings.exe，随时可一键还原默认。".to_string(),
         }
     }
 

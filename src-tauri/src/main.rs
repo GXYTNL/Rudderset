@@ -52,6 +52,35 @@ fn show_main_window(app: &AppHandle) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+        // Foreground-lock rules can stop set_focus from raising the window when
+        // another app (e.g. right after Win+I) owns the foreground.
+        #[cfg(windows)]
+        if let Ok(hwnd) = window.hwnd() {
+            unsafe {
+                new_settings_windows_integration::win_i_hook::force_foreground(hwnd.0);
+            }
+        }
+    }
+}
+
+/// Register the Win+I activation callback and reinstall the keyboard hook if
+/// the user enabled takeover in a previous session.
+fn setup_win_i_takeover(app: &AppHandle) {
+    #[cfg(windows)]
+    {
+        let handle = app.clone();
+        new_settings_windows_integration::win_i_hook::set_activation_handler(Box::new(move || {
+            let inner = handle.clone();
+            let _ = handle.run_on_main_thread(move || show_main_window(&inner));
+        }));
+        match new_settings_windows_integration::win_i_hook::restore_on_startup() {
+            Ok(_) => {}
+            Err(e) => eprintln!("Win+I takeover could not be restored: {e}"),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
     }
 }
 
@@ -450,6 +479,8 @@ fn main() {
             }
 
             tray_builder.build(app)?;
+
+            setup_win_i_takeover(app.handle());
 
             if start_minimized {
                 if let Some(window) = app.get_webview_window("main") {
