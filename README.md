@@ -29,8 +29,8 @@
 
 | 文件 | 说明 | 大小 |
 | --- | --- | --- |
-| [**Rudderset-Setup-0.1.6.exe**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.6/Rudderset-Setup-0.1.6.exe) | NSIS 安装程序，安装到当前用户目录，不需要管理员权限 | 5,487,686 字节 |
-| [**Rudderset-0.1.6-portable-win-x64.zip**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.6/Rudderset-0.1.6-portable-win-x64.zip) | 便携版，解压后直接运行 `Rudderset.exe` | 7,689,912 字节 |
+| [**Rudderset-Setup-0.1.6.exe**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.6/Rudderset-Setup-0.1.6.exe) | NSIS 安装程序，安装到当前用户目录，不需要管理员权限 | 5,591,917 字节 |
+| [**Rudderset-0.1.6-portable-win-x64.zip**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.6/Rudderset-0.1.6-portable-win-x64.zip) | 便携版，解压后直接运行 `Rudderset.exe` | 7,854,340 字节 |
 
 所有版本见 [Releases](https://github.com/GXYTNL/Rudderset/releases)。
 
@@ -38,8 +38,8 @@
 <summary>SHA-256 校验值</summary>
 
 ```text
-Rudderset-Setup-0.1.6.exe              affa48b6a829f3304547e37dab6aaafb5c148862e37a07c0e5e1e8c1769ec683
-Rudderset-0.1.6-portable-win-x64.zip   bd6c67d216edb8050656dfbfbb05de6b9cccf71c530b9cb3d8eeaa2137b056fe
+Rudderset-Setup-0.1.6.exe              c88c75247592158b659a0a562849f74d36b8c14dc16ee0b2f644b3f65c8e533b
+Rudderset-0.1.6-portable-win-x64.zip   3677e8e0dbd9a9ac3eb2ae7a371ff7beed70c5fdf7893e2fdccb3ea6702ddecf
 ```
 
 在 PowerShell 中校验：

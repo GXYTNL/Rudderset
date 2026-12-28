@@ -7,6 +7,7 @@ import type {
   SettingDetail,
   SettingValue,
 } from "./types";
+import { tx, txValue } from "./locale";
 
 export type DensityMode = "standard" | "compact";
 export type HistoryFilterStatus = "all" | "restorable" | "rolled_back" | "failed";
@@ -68,8 +69,9 @@ export function formatHistoryValue(v: SettingValue): string {
   if ("type" in v) {
     const t = (v as { type: string; value?: unknown }).type;
     const val = (v as { type: string; value?: unknown }).value;
-    if (t === "bool") return val ? "开启" : "关闭";
-    if (t === "none") return "未设置";
+    if (t === "bool") return val ? tx("开启") : tx("关闭");
+    if (t === "none") return tx("未设置");
+    if (t === "string") return txValue(String(val ?? ""));
     return String(val ?? "");
   }
   return JSON.stringify(v);
@@ -113,15 +115,15 @@ export function filterOperationHistory(
 export function statusBadgeMeta(status: ImplementationStatus): { label: string; cls: string } {
   switch (status) {
     case "NATIVE":
-      return { label: "NATIVE 原生", cls: "badge-native" };
+      return { label: tx("NATIVE 原生"), cls: "badge-native" };
     case "MANAGED":
-      return { label: "MANAGED 受控", cls: "badge-managed" };
+      return { label: tx("MANAGED 受控"), cls: "badge-managed" };
     case "URI":
-      return { label: "URI 跳转", cls: "badge-uri" };
+      return { label: tx("URI 跳转"), cls: "badge-uri" };
     case "APP_PREFERENCE":
-      return { label: "APP 偏好", cls: "badge-apppref" };
+      return { label: tx("APP 偏好"), cls: "badge-apppref" };
     case "READ_ONLY":
-      return { label: "READ ONLY 只读", cls: "badge-readonly" };
+      return { label: tx("READ ONLY 只读"), cls: "badge-readonly" };
     default:
       return { label: status, cls: "badge-readonly" };
   }

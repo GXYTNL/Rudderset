@@ -83,6 +83,7 @@ import {
   type MaterialStyle,
   type ThemePreference,
 } from "./uiPrefs";
+import { setUiLanguage, rememberTitles, rememberSubcategories, tx, txBackend, locCategoryTitle, locCategoryDescription, isEnglishUi } from "./locale";
 
 const ACCENTS = [
   { id: "windows", color: FALLBACK_WINDOWS_ACCENT, label: "跟随 Windows" },
@@ -138,8 +139,8 @@ const AppTitleBar: React.FC<AppTitleBarProps> = ({
         <button
           type="button"
           className="titlebar-btn"
-          aria-label={en ? "Minimize" : "最小化"}
-          title={en ? "Minimize" : "最小化"}
+          aria-label={en ? "Minimize" : tx("最小化")}
+          title={en ? "Minimize" : tx("最小化")}
           onClick={onMinimize}
         >
           <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
@@ -149,8 +150,8 @@ const AppTitleBar: React.FC<AppTitleBarProps> = ({
         <button
           type="button"
           className="titlebar-btn"
-          aria-label={maximized ? (en ? "Restore" : "还原") : en ? "Maximize" : "最大化"}
-          title={maximized ? (en ? "Restore" : "还原") : en ? "Maximize" : "最大化"}
+          aria-label={maximized ? (en ? "Restore" : tx("还原")) : en ? "Maximize" : tx("最大化")}
+          title={maximized ? (en ? "Restore" : tx("还原")) : en ? "Maximize" : tx("最大化")}
           onClick={onToggleMaximize}
         >
           {maximized ? (
@@ -167,8 +168,8 @@ const AppTitleBar: React.FC<AppTitleBarProps> = ({
         <button
           type="button"
           className="titlebar-btn titlebar-btn-close"
-          aria-label={en ? "Close" : "关闭"}
-          title={en ? "Close" : "关闭"}
+          aria-label={en ? "Close" : tx("关闭")}
+          title={en ? "Close" : tx("关闭")}
           onClick={onClose}
         >
           <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
@@ -196,6 +197,8 @@ export const App: React.FC = () => {
   const [fontFamily, setFontFamily] = useState<FontFamilyId>(() => loadFontFamily());
   const [fontScale, setFontScale] = useState<FontScale>(() => loadFontScale());
   const [language, setLanguage] = useState<AppLanguage>(() => loadLanguage());
+  // Keep the module-level translator in sync before children render.
+  setUiLanguage(language);
   const [closeDialogOpen, setCloseDialogOpen] = useState<boolean>(() => {
     try {
       return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("previewCloseDialog") === "1";
@@ -234,6 +237,8 @@ export const App: React.FC = () => {
   const [advancedError, setAdvancedError] = useState<string | null>(null);
   const [advancedReloadKey, setAdvancedReloadKey] = useState(0);
   const [allSettings, setAllSettings] = useState<SettingDetail[]>([]);
+  rememberTitles(allSettings);
+  rememberSubcategories(allSettings);
   const [snapshots, setSnapshots] = useState<SnapshotSummary[]>([]);
   const [activeDiff, setActiveDiff] = useState<SnapshotDiff | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
@@ -492,6 +497,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     document.documentElement.lang = language;
     saveLanguage(language);
+    void api.setTrayLanguage(language);
   }, [language]);
 
   useEffect(() => {
@@ -620,7 +626,7 @@ export const App: React.FC = () => {
       setExecResult(null);
       setPendingPlan(plan);
     } catch (e) {
-      showToast(`无法创建操作计划：${e instanceof Error ? e.message : String(e)}`);
+      showToast(`${tx("无法创建操作计划：")}${txBackend(e instanceof Error ? e.message : String(e))}`);
     }
   };
 
@@ -630,7 +636,7 @@ export const App: React.FC = () => {
       setExecResult(null);
       setPendingPlan(plan);
     } catch (e) {
-      showToast(`操作失败：${e instanceof Error ? e.message : String(e)}`);
+      showToast(`${tx("操作失败：")}${txBackend(e instanceof Error ? e.message : String(e))}`);
     }
   };
 
@@ -650,7 +656,7 @@ export const App: React.FC = () => {
         : (res.applied_changes ?? []).map((c) => c.setting_id);
       await refreshAfterChange(touched);
     } catch (e) {
-      showToast(`确认被拒绝：${e instanceof Error ? e.message : String(e)}`);
+      showToast(`${tx("确认被拒绝：")}${txBackend(e instanceof Error ? e.message : String(e))}`);
     } finally {
       setExecuting(false);
     }
@@ -659,9 +665,9 @@ export const App: React.FC = () => {
   const handleOpenUri = async (uri: string) => {
     try {
       const msg = await api.openSettingsUri(uri);
-      showToast(msg);
+      showToast(txBackend(msg));
     } catch (e) {
-      showToast(`URI 打开失败：${e instanceof Error ? e.message : String(e)}`);
+      showToast(`${tx("URI 打开失败：")}${txBackend(e instanceof Error ? e.message : String(e))}`);
     }
   };
 
@@ -682,8 +688,8 @@ export const App: React.FC = () => {
       await refreshAll();
       showToast(
         mode === "ADVANCED"
-          ? "已切换至高级模式（权限不变，安全确认仍完整生效）"
-          : "已切换至标准模式"
+          ? tx("已切换至高级模式（权限不变，安全确认仍完整生效）")
+          : tx("已切换至标准模式")
       );
     } catch {}
   };
@@ -692,9 +698,9 @@ export const App: React.FC = () => {
     try {
       const snap = await api.createManualSnapshot(name, desc);
       await refreshAll();
-      showToast(`已创建快照「${snap.name}」（SHA-256 校验通过）`);
+      showToast(`${tx("已创建快照「")}${txBackend(snap.name)}${tx("」（SHA-256 校验通过）")}`);
     } catch (e) {
-      showToast(`创建快照失败：${e instanceof Error ? e.message : String(e)}`);
+      showToast(`${tx("创建快照失败：")}${txBackend(e instanceof Error ? e.message : String(e))}`);
     }
   };
 
@@ -703,7 +709,7 @@ export const App: React.FC = () => {
       const diff = await api.diffSnapshot(id);
       setActiveDiff(diff);
     } catch (e) {
-      showToast(`对比失败：${e instanceof Error ? e.message : String(e)}`);
+      showToast(`${tx("对比失败：")}${txBackend(e instanceof Error ? e.message : String(e))}`);
     }
   };
 
@@ -713,7 +719,7 @@ export const App: React.FC = () => {
       setExecResult(null);
       setPendingPlan(plan);
     } catch (e) {
-      showToast(e instanceof Error ? e.message : String(e));
+      showToast(txBackend(e instanceof Error ? e.message : String(e)));
     }
   };
 
@@ -769,7 +775,7 @@ export const App: React.FC = () => {
     if (activeView === "app_settings") return { title: strings.views.appSettingsTitle, sub: strings.views.appSettingsSub };
     if (currentCategory && appState) {
       const cat = appState.categories.find((c) => c.category === currentCategory);
-      if (cat) return { title: cat.title_zh, sub: cat.description_zh };
+      if (cat) return { title: locCategoryTitle(cat), sub: locCategoryDescription(cat) };
     }
     return { title: "Rudderset", sub: "Your Windows, Your Control." };
   })();
@@ -778,11 +784,11 @@ export const App: React.FC = () => {
     return (
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", padding: 24 }}>
         <div className="metric-card" style={{ maxWidth: 520, textAlign: "center", padding: 28 }}>
-          <h2 style={{ marginBottom: 10 }}>无法连接到 Rudderset Rust 后端</h2>
+          <h2 style={{ marginBottom: 10 }}>{tx("无法连接到 Rudderset Rust 后端")}</h2>
           <p style={{ color: "var(--text-secondary)", fontSize: 13.5, marginBottom: 16 }}>
-            错误详情：{loadError}。在浏览器预览模式下，请确保已启动 <code>cargo run --bin new-settings-server</code>。
+            {tx("错误详情：")}{txBackend(loadError ?? "")}{tx("。在浏览器预览模式下，请确保已启动")} <code>cargo run --bin new-settings-server</code>。
           </p>
-          <button className="btn btn-primary" onClick={refreshAll}>重新连接</button>
+          <button className="btn btn-primary" onClick={refreshAll}>{tx("重新连接")}</button>
         </div>
       </div>
     );
@@ -809,7 +815,7 @@ export const App: React.FC = () => {
             showToast(
               language === "en-US"
                 ? "Close behavior applies in the Windows desktop app"
-                : "关闭行为在 Windows 桌面端生效"
+                : tx("关闭行为在 Windows 桌面端生效")
             );
             return;
           }
@@ -861,7 +867,7 @@ export const App: React.FC = () => {
                 }}
               >
                 <CategoryIcon id={cat.id} size={16} />
-                <span>{cat.title_zh}</span>
+                <span>{locCategoryTitle(cat)}</span>
                 <span className="nav-count">{cat.total_count}</span>
               </button>
             ))}
@@ -919,7 +925,7 @@ export const App: React.FC = () => {
             </div>
             <button
               className={`fluent-toggle ${appState?.mode === "ADVANCED" ? "checked" : ""}`}
-              aria-label="切换标准或高级模式"
+              aria-label={tx("切换标准或高级模式")}
               onClick={() =>
                 handleSetMode(appState?.mode === "ADVANCED" ? "STANDARD" : "ADVANCED")
               }
@@ -939,13 +945,13 @@ export const App: React.FC = () => {
             <span className={`env-pill ${appState?.provider_mode === "windows_native" ? "native" : "sandbox"}`}>
               ● {appState?.provider_mode === "windows_native" ? strings.topbar.envNative : strings.topbar.envSandbox}
             </span>
-            <div className="accent-dots" title="切换 Fluent 强调色">
+            <div className="accent-dots" title={tx("切换 Fluent 强调色")}>
               {ACCENTS.map((a) => (
                 <button
                   key={a.id}
                   className={`accent-dot ${accent === a.id ? "selected" : ""}`}
                   style={{ background: a.id === "windows" ? windowsAccent : a.color }}
-                  title={a.label}
+                  title={tx(a.label)}
                   onClick={() => setAccent(a.id)}
                 />
               ))}
@@ -962,7 +968,7 @@ export const App: React.FC = () => {
                     return next;
                   });
                 }}
-                title="在同一窗口内并排对照两个设置分类"
+                title={tx("在同一窗口内并排对照两个设置分类")}
               >
                 <span>{splitView ? strings.topbar.splitExit : strings.topbar.splitEnter}</span>
               </button>
@@ -970,7 +976,7 @@ export const App: React.FC = () => {
             <button
               className={density === "compact" ? "btn btn-primary" : "btn"}
               onClick={() => setDensity((d) => (d === "compact" ? "standard" : "compact"))}
-              title="切换标准 / 紧凑桌面信息密度"
+              title={tx("切换标准 / 紧凑桌面信息密度")}
             >
               <span>{density === "compact" ? strings.topbar.densityCompact : strings.topbar.densityStandard}</span>
             </button>
@@ -979,8 +985,8 @@ export const App: React.FC = () => {
               onClick={() => setThemePref(theme === "dark" ? "light" : "dark")}
               title={
                 themePref === "system"
-                  ? "当前跟随系统，点击改为" + (theme === "dark" ? "浅色" : "深色")
-                  : "切换浅色/深色主题"
+                  ? tx("当前跟随系统，点击改为") + (theme === "dark" ? tx("浅色") : tx("深色"))
+                  : tx("切换浅色/深色主题")
               }
             >
               {theme === "dark" ? <IconSun size={15} /> : <IconMoon size={15} />}
@@ -993,7 +999,7 @@ export const App: React.FC = () => {
                 setSetupFirstRun(false);
                 setSetupOpen(true);
               }}
-              title="重新打开初始化设置：主题、强调色、模式与界面密度"
+              title={tx("重新打开初始化设置：主题、强调色、模式与界面密度")}
             >
               <span>{strings.topbar.initialSetup}</span>
             </button>
@@ -1014,8 +1020,8 @@ export const App: React.FC = () => {
               onOneClickReplace={handleOneClickReplace}
               onCreateSnapshot={() =>
                 handleCreateSnapshot(
-                  `快速快照 ${new Date().toLocaleTimeString()}`,
-                  "从系统概览一键创建的配置快照"
+                  `${tx("快速快照 ")}${new Date().toLocaleTimeString()}`,
+                  tx("从系统概览一键创建的配置快照")
                 )
               }
             />
@@ -1053,9 +1059,9 @@ export const App: React.FC = () => {
               <div className={splitView ? "split-pane split-pane-primary" : "settings-list win11-category"}>
                 {splitView && (
                   <div className="split-pane-header">
-                    <span className="split-pane-badge">主分类</span>
+                    <span className="split-pane-badge">{tx("主分类")}</span>
                     <strong>{pageTitle.title}</strong>
-                    <span className="settings-subcategory-count">{categorySettings.length} 项</span>
+                    <span className="settings-subcategory-count">{categorySettings.length}  {tx("项")}</span>
                   </div>
                 )}
                 {currentCategory && (
@@ -1083,15 +1089,15 @@ export const App: React.FC = () => {
               {splitView && effectiveSecondaryCategory && (
                 <div className="split-pane split-pane-secondary" data-split-pane="secondary">
                   <div className="split-pane-header">
-                    <span className="split-pane-badge">并排对照</span>
+                    <span className="split-pane-badge">{tx("并排对照")}</span>
                     <FluentSelect
                       className="fluent-select split-pane-select"
-                      ariaLabel="选择并排对照分类"
+                      ariaLabel={tx("选择并排对照分类")}
                       value={effectiveSecondaryCategory}
                       onChange={(v) => setSecondaryCategory(v as SettingCategory)}
                       options={regularCategories.map((cat) => ({
                         value: cat.category,
-                        label: cat.title_zh + "（" + cat.total_count + " 项）",
+                        label: locCategoryTitle(cat) + (isEnglishUi() ? " (" : "（") + cat.total_count + tx(" 项）"),
                       }))}
                     />
                     <button
@@ -1099,13 +1105,12 @@ export const App: React.FC = () => {
                       className="btn btn-sm"
                       onClick={() => setSplitView(false)}
                     >
-                      关闭
-                    </button>
+                      {tx("关闭")}</button>
                   </div>
                   <CategoryBrowser
                     category={effectiveSecondaryCategory}
                     categoryTitle={
-                      regularCategories.find((c) => c.category === effectiveSecondaryCategory)?.title_zh ??
+                      (() => { const c = regularCategories.find((c) => c.category === effectiveSecondaryCategory); return c ? locCategoryTitle(c) : undefined; })() ??
                       effectiveSecondaryCategory
                     }
                     settings={secondarySettings}
@@ -1155,7 +1160,7 @@ export const App: React.FC = () => {
                   setPendingPlan(plan);
                   setExecResult(null);
                 } catch (e) {
-                  showToast(e instanceof Error ? e.message : String(e));
+                  showToast(txBackend(e instanceof Error ? e.message : String(e)));
                 }
               }}
             />
@@ -1226,7 +1231,7 @@ export const App: React.FC = () => {
       {setupOpen && (
         <SetupDialog
           firstRun={setupFirstRun}
-          accents={ACCENTS.map((a) => (a.id === "windows" ? { ...a, color: windowsAccent } : a))}
+          accents={ACCENTS.map((a) => ({ ...a, color: a.id === "windows" ? windowsAccent : a.color, label: tx(a.label) }))}
           initial={{ theme: themePref, accent, density, material, mode: appState?.mode ?? "STANDARD" }}
           onPreview={(c: SetupChoices) => {
             setThemePref(c.theme);
@@ -1260,7 +1265,7 @@ export const App: React.FC = () => {
               await api.setAppMode(c.mode);
               await refreshAll();
             } catch (e) {
-              showToast(`模式保存失败：${e instanceof Error ? e.message : String(e)}`);
+              showToast(`${tx("模式保存失败：")}${txBackend(e instanceof Error ? e.message : String(e))}`);
             }
           }}
         />
@@ -1278,7 +1283,7 @@ export const App: React.FC = () => {
               showToast(
                 language === "en-US"
                   ? "Minimized to system tray (Windows desktop)"
-                  : "已选择最小化到系统托盘（Windows 桌面端生效）"
+                  : tx("已选择最小化到系统托盘（Windows 桌面端生效）")
               );
             }
           }}
@@ -1291,7 +1296,7 @@ export const App: React.FC = () => {
               showToast(
                 language === "en-US"
                   ? "Quit Rudderset (Windows desktop)"
-                  : "已选择彻底退出 Rudderset（Windows 桌面端生效）"
+                  : tx("已选择彻底退出 Rudderset（Windows 桌面端生效）")
               );
             }
           }}

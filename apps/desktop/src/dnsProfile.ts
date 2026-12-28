@@ -1,3 +1,4 @@
+import { tx } from "./locale";
 /** DNS profile helpers shared by SettingCard and tests. */
 
 export const DNS_PRESET_IDS = ["dhcp", "alidns", "aliyun", "cloudflare", "google"] as const;
@@ -94,13 +95,13 @@ export function validateDnsCustomFields(fields: DnsCustomFields): string | null 
   const v4s = fields.v4Secondary.trim();
   const v6p = fields.v6Primary.trim();
   const v6s = fields.v6Secondary.trim();
-  if (!v4p && !v6p) return "请至少填写一个 IPv4 或 IPv6 首选 DNS";
-  if (v4p && !isIpv4(v4p)) return "IPv4 首选地址无效";
-  if (v4s && !isIpv4(v4s)) return "IPv4 备用地址无效";
-  if (v4s && !v4p) return "填写 IPv4 备用前请先填写首选";
-  if (v6p && !isIpv6(v6p)) return "IPv6 首选地址无效";
-  if (v6s && !isIpv6(v6s)) return "IPv6 备用地址无效";
-  if (v6s && !v6p) return "填写 IPv6 备用前请先填写首选";
+  if (!v4p && !v6p) return tx("请至少填写一个 IPv4 或 IPv6 首选 DNS");
+  if (v4p && !isIpv4(v4p)) return tx("IPv4 首选地址无效");
+  if (v4s && !isIpv4(v4s)) return tx("IPv4 备用地址无效");
+  if (v4s && !v4p) return tx("填写 IPv4 备用前请先填写首选");
+  if (v6p && !isIpv6(v6p)) return tx("IPv6 首选地址无效");
+  if (v6s && !isIpv6(v6s)) return tx("IPv6 备用地址无效");
+  if (v6s && !v6p) return tx("填写 IPv6 备用前请先填写首选");
   return null;
 }
 

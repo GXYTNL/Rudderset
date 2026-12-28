@@ -15,6 +15,7 @@ import {
   type MaterialStyle,
   type ThemePreference,
 } from "../uiPrefs";
+import { tx, txBackend } from "../locale";
 
 export const APP_VERSION = "0.1.6";
 export const REPO_URL = "https://github.com/GXYTNL/Rudderset";
@@ -85,12 +86,12 @@ export type UpdateCheckState =
   | { status: "error"; message: string };
 
 const ACCENT_OPTIONS: Array<{ id: AccentId; color: string; zh: string; en: string }> = [
-  { id: "windows", color: "#0067c0", zh: "跟随 Windows", en: "Follow Windows" },
-  { id: "blue", color: "#4cc2ff", zh: "Windows 蓝", en: "Windows Blue" },
-  { id: "emerald", color: "#57d18c", zh: "翡翠绿", en: "Emerald" },
-  { id: "violet", color: "#b49cff", zh: "极光紫", en: "Aurora Violet" },
-  { id: "coral", color: "#ff8e88", zh: "珊瑚红", en: "Coral Red" },
-  { id: "amber", color: "#f7c948", zh: "琥珀金", en: "Amber Gold" },
+  { id: "windows", color: "#0067c0", zh: "跟随 Windows" , en: "Follow Windows" },
+  { id: "blue", color: "#4cc2ff", zh: "Windows 蓝" , en: "Windows Blue" },
+  { id: "emerald", color: "#57d18c", zh: "翡翠绿" , en: "Emerald" },
+  { id: "violet", color: "#b49cff", zh: "极光紫" , en: "Aurora Violet" },
+  { id: "coral", color: "#ff8e88", zh: "珊瑚红" , en: "Coral Red" },
+  { id: "amber", color: "#f7c948", zh: "琥珀金" , en: "Amber Gold" },
 ];
 
 export interface AppSettingsProps {
@@ -173,7 +174,7 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
       };
       const tag = (data.tag_name || "").trim();
       if (!tag) {
-        throw new Error(language === "en-US" ? "Empty release tag" : "未获取到有效版本标签");
+        throw new Error(language === "en-US" ? "Empty release tag" : tx("未获取到有效版本标签"));
       }
       const url = data.html_url || RELEASES_URL;
       const cmp = compareVersions(APP_VERSION, tag);
@@ -201,7 +202,7 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
         raw.includes("AbortError") || raw.toLowerCase().includes("abort")
           ? language === "en-US"
             ? "Request timed out (10s). Please check your network or proxy."
-            : "请求超时（10 秒），请检查网络连接或代理设置。"
+            : tx("请求超时（10 秒），请检查网络连接或代理设置。")
           : raw;
       setUpdateState({ status: "error", message: friendly });
     } finally {
@@ -240,7 +241,7 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
       setUninstallMsg(
         language === "en-US"
           ? "Uninstaller started. Confirm there to remove Rudderset and all of its data."
-          : "已启动卸载程序。请在卸载向导中确认，卸载会同时清除本软件的设置、缓存与注册表。",
+          : tx("已启动卸载程序。请在卸载向导中确认，卸载会同时清除本软件的设置、缓存与注册表。"),
       );
     } catch (err) {
       setUninstallMsg(err instanceof Error ? err.message : String(err));
@@ -573,8 +574,7 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
                     className={`segmented-btn ${language === "zh-CN" ? "active" : ""}`}
                     onClick={() => onChangeLanguage("zh-CN")}
                   >
-                    简体中文
-                  </button>
+                    {tx("简体中文")}</button>
                   <button
                     type="button"
                     role="radio"
@@ -675,10 +675,10 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
                           {selfUpdate.phase === "downloading"
                             ? language === "en-US"
                               ? "Downloading installer…"
-                              : "正在下载安装包…"
+                              : tx("正在下载安装包…")
                             : language === "en-US"
                               ? "Download update"
-                              : "下载更新"}
+                              : tx("下载更新")}
                         </span>
                       </button>
                     )}
@@ -688,7 +688,7 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
                         className="btn btn-sm btn-primary"
                         onClick={handleInstallNow}
                       >
-                        <span>{language === "en-US" ? "Install and restart" : "安装并重启"}</span>
+                        <span>{language === "en-US" ? "Install and restart" : tx("安装并重启")}</span>
                       </button>
                     )}
                     <button
@@ -707,7 +707,7 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
                         {updateState.setup
                           ? language === "en-US"
                             ? "Download installer manually"
-                            : "手动下载安装包"
+                            : tx("手动下载安装包")
                           : t.openReleasePage}
                       </span>
                     </button>
@@ -721,20 +721,20 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
                 {selfUpdate.phase === "ready"
                   ? language === "en-US"
                     ? "Installer downloaded and verified. Installing closes Rudderset, upgrades in place and keeps your Rudderset settings, snapshots and history."
-                    : "安装包已下载并通过校验。安装时 Rudderset 会先退出，然后在原位置升级，保留本软件的设置、快照与历史记录。"
+                    : tx("安装包已下载并通过校验。安装时 Rudderset 会先退出，然后在原位置升级，保留本软件的设置、快照与历史记录。")
                   : selfUpdate.phase === "installing"
                     ? language === "en-US"
                       ? "Rudderset will close and the installer will start."
-                      : "Rudderset 即将退出，随后启动安装程序。"
+                      : tx("Rudderset 即将退出，随后启动安装程序。")
                     : selfUpdate.phase === "error"
-                      ? (language === "en-US" ? "Update failed: " : "更新失败：") + selfUpdate.message
+                      ? (language === "en-US" ? "Update failed: " : tx("更新失败：")) + txBackend(selfUpdate.message)
                       : language === "en-US"
                         ? "This checks Rudderset releases on GitHub (not Windows Update). Upgrading keeps your Rudderset data; protocol and startup paths are refreshed automatically."
-                        : "这里检查的是 Rudderset 自身在 GitHub 上的新版本（不是 Windows 更新）。升级会保留本软件数据，并自动修正协议与开机启动路径。"}
+                        : tx("这里检查的是 Rudderset 自身在 GitHub 上的新版本（不是 Windows 更新）。升级会保留本软件数据，并自动修正协议与开机启动路径。")}
                 {!updateState.setup &&
                   (language === "en-US"
                     ? " No installer asset was found in this release; please use the release page."
-                    : " 该版本没有找到安装包附件，请前往发布页下载。")}
+                    : tx(" 该版本没有找到安装包附件，请前往发布页下载。"))}
               </p>
             )}
 
@@ -774,10 +774,10 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
 
             <div className="app-about-uninstall" style={{ marginTop: 12 }}>
               <button type="button" className="btn btn-sm" onClick={handleLaunchUninstaller}>
-                <span>{language === "en-US" ? "Uninstall and remove all data" : "卸载并清除全部数据"}</span>
+                <span>{language === "en-US" ? "Uninstall and remove all data" : tx("卸载并清除全部数据")}</span>
               </button>
               {uninstallMsg && (
-                <p style={{ margin: "6px 0 0", fontSize: 12, opacity: 0.8 }}>{uninstallMsg}</p>
+                <p style={{ margin: "6px 0 0", fontSize: 12, opacity: 0.8 }}>{txBackend(uninstallMsg)}</p>
               )}
             </div>
           </div>

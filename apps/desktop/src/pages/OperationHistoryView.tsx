@@ -6,6 +6,7 @@ import {
   isEntryRestorable,
   type HistoryFilterStatus,
 } from "../uiPrefs";
+import { tx, txBackend, locTitleById } from "../locale";
 
 function fmtTime(iso: string): string {
   try {
@@ -43,17 +44,16 @@ export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) =>
     <div className="page-stack">
       <div className="metric-card">
         <p style={{ fontSize: 12.5, color: "var(--text-secondary)", marginBottom: 12, lineHeight: 1.5 }}>
-          每一次设置变更都会单独记录变更前/后的值。误操作时可一键恢复到变更前状态（经安全确认流程）。
-        </p>
+          {tx("每一次设置变更都会单独记录变更前/后的值。误操作时可一键恢复到变更前状态（经安全确认流程）。")}</p>
         <div className="history-toolbar">
         <input
           className="fluent-input"
           style={{ flex: "1 1 240px" }}
-          placeholder="按名称、设置 ID、变更前/后的值筛选…"
+          placeholder={tx("按名称、设置 ID、变更前/后的值筛选…")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <div className="history-status-pills" role="group" aria-label="按恢复状态筛选">
+        <div className="history-status-pills" role="group" aria-label={tx("按恢复状态筛选")}>
           {STATUS_TABS.map((tab) => (
             <button
               key={tab.id}
@@ -61,7 +61,7 @@ export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) =>
               className={"btn btn-sm " + (status === tab.id ? "btn-primary" : "")}
               onClick={() => setStatus(tab.id)}
             >
-              {tab.label}
+              {tx(tab.label)}
             </button>
           ))}
         </div>
@@ -71,8 +71,7 @@ export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) =>
             checked={onlyRestorable}
             onChange={(e) => setOnlyRestorable(e.target.checked)}
           />
-          仅显示可恢复
-        </label>
+          {tx("仅显示可恢复")}</label>
         {hasActiveFilters && (
           <button
             type="button"
@@ -83,8 +82,7 @@ export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) =>
               setStatus("all");
             }}
           >
-            清除筛选
-          </button>
+            {tx("清除筛选")}</button>
         )}
         <span className="kbd-chip">
           {filtered.length}/{entries.length}
@@ -93,9 +91,9 @@ export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) =>
       </div>
 
       {entries.length === 0 ? (
-        <div className="empty-state">还没有操作记录。修改任意设置后会出现在这里；可恢复项可一键还原变更前的值。</div>
+        <div className="empty-state">{tx("还没有操作记录。修改任意设置后会出现在这里；可恢复项可一键还原变更前的值。")}</div>
       ) : filtered.length === 0 ? (
-        <div className="empty-state">没有符合筛选条件的记录。</div>
+        <div className="empty-state">{tx("没有符合筛选条件的记录。")}</div>
       ) : (
         <div className="history-list">
           {filtered.map((e) => {
@@ -103,30 +101,29 @@ export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) =>
             return (
               <div className="history-card" key={e.id}>
                 <div className="history-card-main">
-                  <div className="history-title">{e.title_zh}</div>
+                  <div className="history-title">{locTitleById(e.setting_id, e.title_zh)}</div>
                   <div className="history-meta">
                     <span>{fmtTime(e.timestamp)}</span>
                     <span className={"risk-pill risk-" + e.risk_level.toLowerCase()}>{e.risk_level}</span>
-                    {!e.success ? <span className="tag warn">执行失败</span> : null}
-                    {e.restored_from_history ? <span className="tag">来自历史恢复</span> : null}
-                    {e.rolled_back ? <span className="tag warn">已回滚</span> : null}
-                    {canRestore ? <span className="tag tag-ok">可恢复</span> : null}
+                    {!e.success ? <span className="tag warn">{tx("执行失败")}</span> : null}
+                    {e.restored_from_history ? <span className="tag">{tx("来自历史恢复")}</span> : null}
+                    {e.rolled_back ? <span className="tag warn">{tx("已回滚")}</span> : null}
+                    {canRestore ? <span className="tag tag-ok">{tx("可恢复")}</span> : null}
                   </div>
                   <div className="history-diff">
-                    <span className="diff-label">变更前</span>
+                    <span className="diff-label">{tx("变更前")}</span>
                     <span className="diff-before">{formatHistoryValue(e.previous_value)}</span>
                     <span className="diff-arrow">→</span>
-                    <span className="diff-label">变更后</span>
+                    <span className="diff-label">{tx("变更后")}</span>
                     <span className="diff-after">{formatHistoryValue(e.new_value)}</span>
                   </div>
-                  <div className="history-details">{e.details_zh}</div>
+                  <div className="history-details">{txBackend(e.details_zh)}</div>
                   <div className="history-id">{e.setting_id}</div>
                 </div>
                 <div className="history-actions">
                   {e.restore_available === false ? (
-                    <span className="badge badge-readonly" title={e.restore_unavailable_reason_zh ?? "此操作无法从历史恢复"}>
-                      无法恢复
-                    </span>
+                    <span className="badge badge-readonly" title={e.restore_unavailable_reason_zh ? txBackend(e.restore_unavailable_reason_zh) : tx("此操作无法从历史恢复")}>
+                      {tx("无法恢复")}</span>
                   ) : (
                     <button
                       className="btn btn-secondary"
@@ -134,17 +131,17 @@ export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) =>
                       onClick={() => onRestore(e.id)}
                       title={
                         e.rolled_back
-                          ? "该记录已回滚"
+                          ? tx("该记录已回滚")
                           : !e.success
-                            ? "未成功执行的操作无需恢复"
-                            : "恢复到变更前的值"
+                            ? tx("未成功执行的操作无需恢复")
+                            : tx("恢复到变更前的值")
                       }
                     >
-                      {e.rolled_back ? "已恢复" : "恢复此项"}
+                      {e.rolled_back ? tx("已恢复") : tx("恢复此项")}
                     </button>
                   )}
                   {e.restore_available === false && e.restore_unavailable_reason_zh ? (
-                    <div className="history-details">{e.restore_unavailable_reason_zh}</div>
+                    <div className="history-details">{txBackend(e.restore_unavailable_reason_zh)}</div>
                   ) : null}
                 </div>
               </div>

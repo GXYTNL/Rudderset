@@ -146,7 +146,7 @@ describe("AppSettings & CloseConfirmDialog render smoke", () => {
     expect(html).toContain("General &amp; Window Behavior");
     expect(html).toContain("Appearance &amp; Typography");
     expect(html).toContain("Check for Updates");
-    expect(html).toContain("Simplified Chinese");
+    expect(html).toContain("switches to English");
   });
 
   it("renders CloseConfirmDialog in both zh-CN and en-US", () => {

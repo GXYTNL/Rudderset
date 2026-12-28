@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { tx } from "../locale";
 
 export interface FluentSelectOption {
   value: string;
@@ -29,7 +30,7 @@ export const FluentSelect: React.FC<FluentSelectProps> = ({
   className = "",
   ariaLabel,
   disabled = false,
-  placeholder = "请选择",
+  placeholder = tx("请选择"),
 }) => {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);

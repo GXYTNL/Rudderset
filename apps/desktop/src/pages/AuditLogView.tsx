@@ -1,5 +1,6 @@
 import React from "react";
 import type { AuditEntry } from "../types";
+import { tx, txBackend } from "../locale";
 
 interface Props {
   logs: AuditEntry[];
@@ -10,15 +11,13 @@ export const AuditLogView: React.FC<Props> = ({ logs }) => {
     <div className="page-stack">
       <div className="section-header" style={{ marginTop: 0 }}>
         <h3>
-          结构化不可篡改审计日志
-          <span className="advanced-count">JSONL 追加写入 · 共 {logs.length} 条</span>
+          {tx("结构化不可篡改审计日志")}<span className="advanced-count">{tx("JSONL 追加写入 · 共")} {logs.length}  {tx("条")}</span>
         </h3>
       </div>
 
       {logs.length === 0 ? (
         <div className="metric-card empty-state-card">
-          尚无系统变更记录。当你通过安全工作流修改设置、启用一键替代或恢复快照时，所有操作都会在此留痕。
-        </div>
+          {tx("尚无系统变更记录。当你通过安全工作流修改设置、启用一键替代或恢复快照时，所有操作都会在此留痕。")}</div>
       ) : (
         <div className="table-wrap">
           <table className="data-table">
@@ -32,12 +31,12 @@ export const AuditLogView: React.FC<Props> = ({ logs }) => {
             </colgroup>
             <thead>
               <tr>
-                <th>时间</th>
-                <th>动作</th>
-                <th className="col-badge">风险</th>
-                <th className="col-badge">结果</th>
-                <th>关联快照</th>
-                <th>详情</th>
+                <th>{tx("时间")}</th>
+                <th>{tx("动作")}</th>
+                <th className="col-badge">{tx("风险")}</th>
+                <th className="col-badge">{tx("结果")}</th>
+                <th>{tx("关联快照")}</th>
+                <th>{tx("详情")}</th>
               </tr>
             </thead>
             <tbody>
@@ -54,18 +53,18 @@ export const AuditLogView: React.FC<Props> = ({ logs }) => {
                   </td>
                   <td className="col-badge">
                     {entry.success ? (
-                      <span className="badge badge-native">已验证提交</span>
+                      <span className="badge badge-native">{tx("已验证提交")}</span>
                     ) : entry.rolled_back ? (
-                      <span className="badge badge-uri">已自动回滚</span>
+                      <span className="badge badge-uri">{tx("已自动回滚")}</span>
                     ) : (
-                      <span className="badge risk-critical">失败</span>
+                      <span className="badge risk-critical">{tx("失败")}</span>
                     )}
                   </td>
                   <td className="col-mono col-muted col-ellipsis" title={entry.snapshot_id ?? "—"}>
                     {entry.snapshot_id ?? "—"}
                   </td>
-                  <td className="col-muted col-ellipsis" title={entry.details}>
-                    {entry.details}
+                  <td className="col-muted col-ellipsis" title={txBackend(entry.details)}>
+                    {txBackend(entry.details)}
                   </td>
                 </tr>
               ))}

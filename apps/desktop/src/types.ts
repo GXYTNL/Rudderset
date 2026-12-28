@@ -1,3 +1,4 @@
+import { tx, txValue } from "./locale";
 export type ImplementationStatus =
   | "NATIVE"
   | "APP_PREFERENCE"
@@ -345,16 +346,16 @@ export interface AdvancedSnapshot {
 export function formatSettingValue(val: SettingValue): string {
   switch (val.type) {
     case "bool":
-      return val.value ? "开启" : "关闭";
+      return val.value ? tx("开启") : tx("关闭");
     case "int":
       return String(val.value);
     case "string":
-      return val.value || "（空）";
+      return txValue(val.value) || tx("（空）");
     case "string_list":
       return val.value.join(", ");
     case "json":
       return JSON.stringify(val.value);
     case "none":
-      return "未设置";
+      return tx("未设置");
   }
 }

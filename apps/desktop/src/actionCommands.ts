@@ -1,3 +1,4 @@
+import { tx } from "./locale";
 /**
  * Command each generic action button sends. These are the exact strings the
  * backend apply path accepts for that setting. Unknown action settings return
@@ -334,32 +335,32 @@ export function parseUpdateHistorySummary(raw: string): UpdateHistorySummary {
 export function windowsUpdateStateLabel(state: WindowsUpdateState, count: number): string {
   switch (state) {
     case "up_to_date":
-      return "已是最新";
+      return tx("已是最新");
     case "updates_available":
-      return "有 " + count + " 个更新";
+      return tx("有 ") + count + tx(" 个更新");
     case "idle":
-      return "未检查";
+      return tx("未检查");
     case "error":
-      return "错误";
+      return tx("错误");
     default:
-      return "未知";
+      return tx("未知");
   }
 }
 
 export function updateHistoryResultLabel(code: string): string {
   switch (String(code).trim()) {
     case "2":
-      return "成功";
+      return tx("成功");
     case "3":
-      return "成功（需重启）";
+      return tx("成功（需重启）");
     case "4":
-      return "失败";
+      return tx("失败");
     case "5":
-      return "已中止";
+      return tx("已中止");
     case "1":
-      return "进行中";
+      return tx("进行中");
     case "0":
-      return "未开始";
+      return tx("未开始");
     default:
       return code || "?";
   }

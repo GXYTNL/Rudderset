@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import { formatSettingValue, type SearchHit, type SettingCategory } from "../types";
 import { needsAdminPermission, statusBadgeMeta } from "../uiPrefs";
 import { IconSearch } from "./Icons";
+import { tx, locTitle, locSubcategory, locDescription, locSourceHint } from "../locale";
 
 interface Props {
   open: boolean;
@@ -69,7 +70,7 @@ export const CommandPalette: React.FC<Props> = ({
             autoFocus
             className="fluent-input"
             style={{ flex: 1, border: "none", background: "transparent", fontSize: 15, padding: 4 }}
-            placeholder="搜索任何设置：支持中文、英文、全拼、首字母（↑↓ 选择，Enter 直达）..."
+            placeholder={tx("搜索任何设置：支持中文、英文、全拼、首字母（↑↓ 选择，Enter 直达）...")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -106,28 +107,27 @@ export const CommandPalette: React.FC<Props> = ({
                 <div className="command-hit-main">
                   <div className="command-hit-head">
                   <div className="command-hit-title-row">
-                    <span className="command-hit-title">{hit.item.title_zh}</span>
+                    <span className="command-hit-title">{locTitle(hit.item)}</span>
                     <span className={"badge " + badge.cls} style={{ fontSize: 10.5 }}>{badge.label}</span>
                     <span className={"badge risk-" + hit.item.risk_level.toLowerCase()} style={{ fontSize: 10.5 }}>
                       {hit.item.risk_level}
                     </span>
                     {isAdmin && (
                       <span className="badge badge-admin" style={{ fontSize: 10.5 }}>
-                        需管理员
-                      </span>
+                        {tx("需管理员")}</span>
                     )}
                   </div>
                   <span className="command-hit-go">
-                    {hit.item.subcategory_zh} →
+                    {locSubcategory(hit.item)} →
                   </span>
                   </div>
                   <div className="command-hit-desc">
-                    {hit.item.description_zh}
+                    {locDescription(hit.item)}
                   </div>
                   <div className="search-hit-live">
-                    当前：{hit.current_value ? formatSettingValue(hit.current_value) : "—"}
-                    {hit.requires_restart ? " · 可能需重启" : ""}
-                    {hit.value_source_hint_zh ? " · " + hit.value_source_hint_zh : ""}
+                    {tx("当前：")}{hit.current_value ? formatSettingValue(hit.current_value) : "—"}
+                    {hit.requires_restart ? tx(" · 可能需重启") : ""}
+                    {hit.value_source_hint_zh ? " · " + locSourceHint(hit.value_source_hint_zh) : ""}
                   </div>
                 </div>
               </button>
@@ -135,8 +135,7 @@ export const CommandPalette: React.FC<Props> = ({
           })}
           {hits.length === 0 && (
             <div style={{ textAlign: "center", padding: 28, color: "var(--text-muted)", fontSize: 13 }}>
-              未找到匹配设置项，可尝试切换至「高级模式」或使用中文/拼音首字母搜索。
-            </div>
+              {tx("未找到匹配设置项，可尝试切换至「高级模式」或使用中文/拼音首字母搜索。")}</div>
           )}
         </div>
       </div>

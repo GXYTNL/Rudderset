@@ -9,6 +9,7 @@ import {
 } from "../types";
 import { needsAdminPermission, statusBadgeMeta } from "../uiPrefs";
 import { FluentSelect } from "../components/FluentSelect";
+import { tx, txBackend, locTitle, locSubcategory, locDescription, locSourceHint } from "../locale";
 
 interface Props {
   searchHistory: string[];
@@ -63,40 +64,39 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, initialQuery 
           <input
             className="fluent-input"
             style={{ flex: "1 1 300px", fontSize: 13.5 }}
-            placeholder="输入中文、英文、拼音（jiantieban）、首字母（rwldq / yyssms）或自然语言（屏幕太亮了 / 一键替代）..."
+            placeholder={tx("输入中文、英文、拼音（jiantieban）、首字母（rwldq / yyssms）或自然语言（屏幕太亮了 / 一键替代）...")}
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
           <FluentSelect
             className="fluent-select"
-            ariaLabel="实现状态筛选"
+            ariaLabel={tx("实现状态筛选")}
             value={status}
             onChange={(v) => setStatus(v as ImplementationStatus | "")}
             options={[
-              { value: "", label: "全部实现状态" },
-              { value: "NATIVE", label: "仅 NATIVE 原生" },
-              { value: "APP_PREFERENCE", label: "仅 APP 应用偏好" },
-              { value: "MANAGED", label: "仅 MANAGED 受控" },
-              { value: "URI", label: "仅 URI 跳转" },
-              { value: "READ_ONLY", label: "仅 READ_ONLY 只读" },
-              { value: "UNSUPPORTED", label: "仅 UNSUPPORTED" },
+              { value: "", label: tx("全部实现状态") },
+              { value: "NATIVE", label: tx("仅 NATIVE 原生") },
+              { value: "APP_PREFERENCE", label: tx("仅 APP 应用偏好") },
+              { value: "MANAGED", label: tx("仅 MANAGED 受控") },
+              { value: "URI", label: tx("仅 URI 跳转") },
+              { value: "READ_ONLY", label: tx("仅 READ_ONLY 只读") },
+              { value: "UNSUPPORTED", label: tx("仅 UNSUPPORTED") },
             ]}
           />
           <FluentSelect
             className="fluent-select"
-            ariaLabel="风险级别筛选"
+            ariaLabel={tx("风险级别筛选")}
             value={maxRisk}
             onChange={(v) => setMaxRisk(v as RiskLevel | "")}
             options={[
-              { value: "", label: "全部风险级别" },
-              { value: "LOW", label: "仅 LOW 低风险" },
-              { value: "MEDIUM", label: "MEDIUM 及以下" },
-              { value: "HIGH", label: "HIGH 及以下" },
+              { value: "", label: tx("全部风险级别") },
+              { value: "LOW", label: tx("仅 LOW 低风险") },
+              { value: "MEDIUM", label: tx("MEDIUM 及以下") },
+              { value: "HIGH", label: tx("HIGH 及以下") },
             ]}
           />
           <span className="kbd-chip">
-            离线耗时 {(elapsedUs / 1000).toFixed(2)} ms · 命中 {hits.length} 项
-          </span>
+            {tx("离线耗时 ")}{(elapsedUs / 1000).toFixed(2)}  {tx("ms · 命中")} {hits.length} {tx(" 项")}</span>
         </div>
 
         <div className="search-chip-row">
@@ -119,7 +119,7 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, initialQuery 
                 className="tab-pill search-chip"
                 onClick={() => setText(chip)}
               >
-                {chip}
+                {tx(chip)}
               </button>
             ))}
         </div>
@@ -128,10 +128,10 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, initialQuery 
       {hits.length === 0 && (
         <div className="metric-card empty-state-card">
           {searchError
-            ? `搜索失败：${searchError}`
+            ? `${tx("搜索失败：")}${txBackend(searchError ?? "")}`
             : searched
-              ? "没有匹配的设置项。可尝试其他关键词、拼音或首字母，或切换到高级模式查看高级设置。"
-              : "正在搜索…"}
+              ? tx("没有匹配的设置项。可尝试其他关键词、拼音或首字母，或切换到高级模式查看高级设置。")
+              : tx("正在搜索…")}
         </div>
       )}
       <div className="settings-list search-results-list">
@@ -142,22 +142,22 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, initialQuery 
             <div key={hit.item.id} className="setting-card search-hit-card">
               <div className="setting-info">
                 <div className="setting-title-row">
-                  <span className="setting-title">{hit.item.title_zh}</span>
+                  <span className="setting-title">{locTitle(hit.item)}</span>
                   <span className={"badge " + badge.cls}>{badge.label}</span>
                   <span className={"badge risk-" + hit.item.risk_level.toLowerCase()}>
                     {hit.item.risk_level}
                   </span>
-                  {isAdmin && <span className="badge badge-admin">需管理员</span>}
-                  {hit.requires_restart && <span className="tag warn">可能需重启</span>}
+                  {isAdmin && <span className="badge badge-admin">{tx("需管理员")}</span>}
+                  {hit.requires_restart && <span className="tag warn">{tx("可能需重启")}</span>}
                   <span className="search-hit-match">
-                    {hit.item.subcategory_zh} · 匹配：{hit.matched_by.join(", ")} (score {hit.score})
+                    {locSubcategory(hit.item)}  {tx("· 匹配：")}{hit.matched_by.join(", ")} (score {hit.score})
                   </span>
                 </div>
                 <div className="setting-desc">
-                  {hit.item.description_zh}
+                  {locDescription(hit.item)}
                   <div className="search-hit-live">
-                    当前：{hit.current_value ? formatSettingValue(hit.current_value) : "—"}
-                    {hit.value_source_hint_zh ? " · " + hit.value_source_hint_zh : ""}
+                    {tx("当前：")}{hit.current_value ? formatSettingValue(hit.current_value) : "—"}
+                    {hit.value_source_hint_zh ? " · " + locSourceHint(hit.value_source_hint_zh) : ""}
                   </div>
                 </div>
               </div>
@@ -166,8 +166,7 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, initialQuery 
                   className="btn btn-primary"
                   onClick={() => onNavigateSetting(hit.item.category, hit.item.id)}
                 >
-                  前往配置 →
-                </button>
+                  {tx("前往配置 →")}</button>
               </div>
             </div>
           );

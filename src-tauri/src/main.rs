@@ -469,6 +469,42 @@ fn launch_app_uninstaller() -> Result<String, String> {
     new_settings_windows_integration::app_maintenance::launch_uninstaller()
 }
 
+
+struct TrayMenuItems {
+    show: MenuItem<tauri::Wry>,
+    settings: MenuItem<tauri::Wry>,
+    quit: MenuItem<tauri::Wry>,
+}
+
+/// Keep the native tray menu and tooltip in the same language as the app UI.
+#[tauri::command]
+fn set_tray_language(app: AppHandle, language: String) -> Result<(), String> {
+    let english = language == "en-US";
+    let items = app.state::<TrayMenuItems>();
+    let (show, settings, quit, tip) = if english {
+        (
+            "Show main window",
+            "App settings",
+            "Quit Rudderset",
+            "Rudderset — Windows 11 settings enhancement",
+        )
+    } else {
+        (
+            "显示主窗口",
+            "软件设置",
+            "退出 Rudderset",
+            "Rudderset — Windows 11 原生设置增强工具",
+        )
+    };
+    items.show.set_text(show).map_err(|e| e.to_string())?;
+    items.settings.set_text(settings).map_err(|e| e.to_string())?;
+    items.quit.set_text(quit).map_err(|e| e.to_string())?;
+    if let Some(tray) = app.tray_by_id("rudderset-tray") {
+        tray.set_tooltip(Some(tip)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn main() {
     if handle_maintenance_args() {
         return;
@@ -499,6 +535,11 @@ fn main() {
             let settings_item = MenuItem::with_id(app, "settings", "软件设置", true, None::<&str>)?;
             let quit_item =
                 MenuItem::with_id(app, "quit", "退出 Rudderset", true, None::<&str>)?;
+            app.manage(TrayMenuItems {
+                show: show_item.clone(),
+                settings: settings_item.clone(),
+                quit: quit_item.clone(),
+            });
             let menu = Menu::with_items(app, &[&show_item, &settings_item, &quit_item])?;
 
             let mut tray_builder = TrayIconBuilder::with_id("rudderset-tray")
@@ -582,7 +623,8 @@ fn main() {
             get_startup_deep_link,
             download_app_update,
             install_app_update,
-            launch_app_uninstaller
+            launch_app_uninstaller,
+            set_tray_language
         ])
         .run(tauri::generate_context!())
         .expect("error while running Rudderset Tauri application");

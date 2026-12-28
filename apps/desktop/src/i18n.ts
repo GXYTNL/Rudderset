@@ -365,7 +365,7 @@ const EN: AppStrings = {
     languageTitle: "Language",
     languageDesc: "Choose the display language for Rudderset",
     languageLabel: "Interface Language",
-    languageNote: "Note: App Settings, the close confirmation dialog, main sidebar navigation and topbar controls switch to English. Most Windows 11 setting catalog titles and descriptions are currently still in Simplified Chinese.",
+    languageNote: "The whole interface, including Windows setting names, descriptions, dialogs and management pages, switches to English.",
     aboutTitle: "About & Updates",
     aboutDesc: "Application version details, GitHub release update check and repository links",
     versionLabel: "Current Version",
