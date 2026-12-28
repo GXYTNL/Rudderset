@@ -59,6 +59,7 @@ BrandingText "${APP_NAME} ${APP_VERSION} — Windows 11 原生设置增强工具
 !insertmacro MUI_PAGE_FINISH
 
 ; Uninstaller pages
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "卸载将删除 ${APP_NAME} 程序文件，并同时清除本软件保存的设置、缓存、历史与快照、注册表项、快捷方式、开机启动项和 rudderset:// 协议。$\r$\n$\r$\n通过 ${APP_NAME} 修改过的 Windows 系统设置会保持现状；若曾用 ${APP_NAME} 开启“永久暂停更新”，卸载时会尽量恢复原值（可能弹出管理员授权）。"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 
@@ -72,6 +73,9 @@ Section "Rudderset 主程序（必选）" SecCore
   File /nonfatal "WebView2Loader.dll"
   File /nonfatal "README.txt"
 
+  ; Remove the dev server left behind by 0.1.3 installs so an upgrade does not keep mixed files.
+  Delete "$INSTDIR\rudderset-server.exe"
+
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   WriteRegStr HKCU "${UNINSTALL_REG_KEY}" "DisplayName" "${APP_NAME}"
@@ -82,7 +86,24 @@ Section "Rudderset 主程序（必选）" SecCore
   WriteRegStr HKCU "${UNINSTALL_REG_KEY}" "DisplayIcon" "$INSTDIR\${APP_EXE},0"
   WriteRegDWORD HKCU "${UNINSTALL_REG_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_REG_KEY}" "NoRepair" 1
+
+  ; In-place upgrade: keep existing protocol / autostart registrations working by
+  ; pointing them at this install location. Never creates them if absent.
+  ReadRegStr $0 HKCU "Software\Classes\rudderset\shell\open\command" ""
+  StrCmp $0 "" +2 0
+    WriteRegStr HKCU "Software\Classes\rudderset\shell\open\command" "" "$\"$INSTDIR\${APP_EXE}$\" $\"%1$\""
+  ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "NewSettings"
+  StrCmp $1 "" +2 0
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "NewSettings" "$\"$INSTDIR\${APP_EXE}$\" --minimized"
 SectionEnd
+
+Function .onInit
+  ; Close a running Rudderset so an upgrade can overwrite Rudderset.exe.
+  nsExec::ExecToStack 'taskkill /IM ${APP_EXE} /F'
+  Pop $0
+  Pop $1
+  Sleep 600
+FunctionEnd
 
 Section "创建桌面快捷方式" SecDesktop
   SetOutPath "$INSTDIR"
@@ -103,16 +124,47 @@ SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
+  ; Stop the running app (and its WebView2 children release data files afterwards).
+  nsExec::ExecToStack 'taskkill /IM ${APP_EXE} /F'
+  Pop $0
+  Pop $1
+  Sleep 800
+
+  ; Ask Rudderset itself to remove everything it created: HKCU\Software\Rudderset,
+  ; HKCU\Software\NewSettings, HKCU\Software\Classes\rudderset, Run\NewSettings,
+  ; shortcuts, %APPDATA%\dev.gxyt.rudderset, %LOCALAPPDATA%\dev.gxyt.rudderset and the
+  ; owned Windows Update permanent-pause overlay. Log: %TEMP%\rudderset-uninstall-cleanup.log
+  IfFileExists "$INSTDIR\${APP_EXE}" 0 fallback_cleanup
+    ExecWait '"$INSTDIR\${APP_EXE}" --uninstall-cleanup' $2
+    Goto cleanup_done
+  fallback_cleanup:
+    ; Rudderset.exe missing: still clear the per-user registry and data folders.
+    DeleteRegKey HKCU "Software\Rudderset"
+    DeleteRegKey HKCU "Software\NewSettings"
+    DeleteRegKey HKCU "Software\Classes\rudderset"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "NewSettings"
+    RMDir /r "$APPDATA\dev.gxyt.rudderset"
+    RMDir /r "$LOCALAPPDATA\dev.gxyt.rudderset"
+    Delete "$APPDATA\Microsoft\Windows\Start Menu\Programs\${APP_NAME}.lnk"
+  cleanup_done:
+
   Delete "$INSTDIR\Rudderset.exe"
   Delete "$INSTDIR\WebView2Loader.dll"
   Delete "$INSTDIR\README.txt"
+  Delete "$INSTDIR\rudderset-server.exe"
   Delete "$INSTDIR\Uninstall.exe"
-  RMDir "$INSTDIR"
+  RMDir /r "$INSTDIR"
 
   Delete "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk"
   Delete "$SMPROGRAMS\${APP_NAME}\卸载 ${APP_NAME}.lnk"
-  RMDir "$SMPROGRAMS\${APP_NAME}"
+  RMDir /r "$SMPROGRAMS\${APP_NAME}"
   Delete "$DESKTOP\${APP_NAME}.lnk"
+  Delete "$APPDATA\Microsoft\Windows\Start Menu\Programs\${APP_NAME}.lnk"
 
   DeleteRegKey HKCU "${UNINSTALL_REG_KEY}"
+  ; Belt and braces in case the helper could not run.
+  DeleteRegKey HKCU "Software\Rudderset"
+  DeleteRegKey HKCU "Software\NewSettings"
+  DeleteRegKey HKCU "Software\Classes\rudderset"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "NewSettings"
 SectionEnd

@@ -234,6 +234,33 @@ export const api = {
     }
   },
 
+  isDesktopApp(): boolean {
+    return isTauri();
+  },
+
+  /** Download a Rudderset Setup asset (validated in Rust) to the temp update folder. */
+  async downloadAppUpdate(url: string, expectedSize?: number): Promise<string> {
+    if (!isTauri()) {
+      throw new Error("应用内下载更新仅在 Rudderset 桌面程序中可用");
+    }
+    return invoke<string>("download_app_update", { url, expectedSize: expectedSize ?? null });
+  },
+
+  /** Launch the downloaded installer after Rudderset exits. */
+  async installAppUpdate(path: string): Promise<void> {
+    if (!isTauri()) {
+      throw new Error("应用内安装更新仅在 Rudderset 桌面程序中可用");
+    }
+    await invoke("install_app_update", { path });
+  },
+
+  async launchAppUninstaller(): Promise<string> {
+    if (!isTauri()) {
+      throw new Error("卸载程序仅在 Rudderset 桌面程序中可用");
+    }
+    return invoke<string>("launch_app_uninstaller");
+  },
+
   async openExternalUrl(url: string): Promise<void> {
     if (isTauri()) {
       await invoke("open_external_url", { url });

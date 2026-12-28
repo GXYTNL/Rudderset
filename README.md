@@ -115,6 +115,12 @@ Rudderset 不会把“跳转到系统设置页”写成“已在应用内实现�
 > [!TIP]
 > 安装程序目前没有代码签名。如果 Windows SmartScreen 提示“Windows 已保护你的电脑”，可以先核对上面的 SHA-256，再选择“更多信息 → 仍要运行”。
 
+## 卸载与软件自身更新
+
+- 卸载（开始菜单“卸载 Rudderset”、安装目录 `Uninstall.exe`、Windows“已安装的应用”，或软件设置 → 关于 → “卸载并清除全部数据”）会默认清除本软件留下的全部数据：`HKCU\Software\Rudderset`、`HKCU\Software\NewSettings`、`rudderset://` 协议 `HKCU\Software\Classes\rudderset`、开机启动项 `Run\NewSettings`、桌面/开始菜单快捷方式、快照/历史/审计/界面偏好与 WebView2 缓存（`%APPDATA%\dev.gxyt.rudderset`、`%LOCALAPPDATA%\dev.gxyt.rudderset`）以及安装目录。
+- 通过 Rudderset 修改过的 Windows 系统设置不会在卸载时还原；唯一例外是 Rudderset 自己写入的“永久暂停更新”策略覆盖，卸载时会恢复原值。该步骤需要管理员权限，必要时会弹出一次授权；结果记录在 `%TEMP%\rudderset-uninstall-cleanup.log`。
+- 软件设置 → 关于与更新 → “检查更新”检查的是 Rudderset 在 GitHub 上的新版本（与“Windows 更新”分类中的系统补丁无关）。发现新版本后可“下载更新”，校验通过后“安装并重启”：Rudderset 先退出，安装程序在原位置升级，保留本软件数据。升级后如 `rudderset://`、开机启动或快捷方式仍指向旧路径，启动时会自动修正。
+
 ## 从源码构建
 
 需要 Rust stable、Node.js 和 pnpm。

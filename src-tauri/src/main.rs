@@ -424,7 +424,55 @@ fn get_windows_theme_info() -> WindowsThemeInfo {
     }
 }
 
+/// Maintenance entry points used by Uninstall.exe. They run before Tauri starts,
+/// so no window or WebView is created, and then exit.
+fn handle_maintenance_args() -> bool {
+    use new_settings_windows_integration::app_maintenance as m;
+    match m::maintenance_mode(std::env::args().skip(1)) {
+        m::MaintenanceMode::None => false,
+        m::MaintenanceMode::UninstallCleanup => {
+            let report = m::uninstall_cleanup(true);
+            std::process::exit(if report.overlay_needs_admin { 2 } else { 0 });
+        }
+        m::MaintenanceMode::UninstallCleanupElevated => {
+            let report = m::uninstall_cleanup_elevated();
+            std::process::exit(if report.overlay_needs_admin { 2 } else { 0 });
+        }
+    }
+}
+
+#[tauri::command]
+async fn download_app_update(url: String, expected_size: Option<u64>) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        new_settings_windows_integration::app_maintenance::download_setup(&url, expected_size)
+            .map(|p| p.display().to_string())
+    })
+    .await
+    .map_err(|e| format!("后台任务执行失败: {e}"))?
+}
+
+#[tauri::command]
+fn install_app_update(app: AppHandle, path: String) -> Result<(), String> {
+    new_settings_windows_integration::app_maintenance::launch_setup_after_exit(std::path::Path::new(
+        &path,
+    ))?;
+    // Give the waiter a moment to start, then exit so the installer can replace files.
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        app.exit(0);
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn launch_app_uninstaller() -> Result<String, String> {
+    new_settings_windows_integration::app_maintenance::launch_uninstaller()
+}
+
 fn main() {
+    if handle_maintenance_args() {
+        return;
+    }
     let cli = parse_cli_args(std::env::args().skip(1));
     let start_minimized = cli.start_minimized && cli.deep_link.is_none();
     let initial_deep_link = cli.deep_link;
@@ -438,6 +486,13 @@ fn main() {
             let core = AppCore::new(data_dir).expect("failed to initialize AppCore");
             app.manage(ManagedCore(Arc::new(core)));
             app.manage(StartupDeepLink(Mutex::new(initial_deep_link.clone())));
+
+            // Self-heal after an upgrade or move: if the rudderset:// protocol,
+            // the tray autostart entry or Rudderset shortcuts point at another
+            // executable path, rewrite them to the running executable.
+            std::thread::spawn(|| {
+                let _ = new_settings_windows_integration::app_maintenance::heal_launch_paths();
+            });
 
             // Build system tray icon immediately on launch
             let show_item = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
@@ -524,7 +579,10 @@ fn main() {
             window_start_dragging,
             window_request_close,
             get_windows_theme_info,
-            get_startup_deep_link
+            get_startup_deep_link,
+            download_app_update,
+            install_app_update,
+            launch_app_uninstaller
         ])
         .run(tauri::generate_context!())
         .expect("error while running Rudderset Tauri application");

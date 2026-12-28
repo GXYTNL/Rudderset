@@ -16,10 +16,57 @@ import {
   type ThemePreference,
 } from "../uiPrefs";
 
-export const APP_VERSION = "0.1.5";
+export const APP_VERSION = "0.1.6";
 export const REPO_URL = "https://github.com/GXYTNL/Rudderset";
 export const RELEASES_URL = "https://github.com/GXYTNL/Rudderset/releases";
 export const LATEST_RELEASE_API = "https://api.github.com/repos/GXYTNL/Rudderset/releases/latest";
+
+export interface ReleaseAsset {
+  name?: string;
+  browser_download_url?: string;
+  size?: number;
+}
+
+export interface SetupAsset {
+  name: string;
+  url: string;
+  size?: number;
+}
+
+/**
+ * Pick the Rudderset installer asset (Rudderset-Setup-*.exe) from a GitHub release.
+ * Only assets hosted under https://github.com/GXYTNL/Rudderset/releases/download/ are accepted.
+ * Prefers the asset whose name contains the release version.
+ */
+export function pickSetupAsset(assets: ReleaseAsset[] | undefined, tag: string): SetupAsset | null {
+  if (!Array.isArray(assets)) return null;
+  const prefix = "https://github.com/GXYTNL/Rudderset/releases/download/";
+  const candidates = assets.filter((a) => {
+    const name = (a.name || "").trim();
+    const url = (a.browser_download_url || "").trim();
+    return (
+      /^rudderset-setup-.*\.exe$/i.test(name) &&
+      url.startsWith(prefix) &&
+      url.toLowerCase().endsWith("/" + name.toLowerCase())
+    );
+  });
+  if (candidates.length === 0) return null;
+  const ver = tag.trim().replace(/^v/i, "").toLowerCase();
+  const preferred =
+    (ver && candidates.find((a) => (a.name || "").toLowerCase().includes(ver))) || candidates[0];
+  return {
+    name: (preferred.name || "").trim(),
+    url: (preferred.browser_download_url || "").trim(),
+    size: typeof preferred.size === "number" ? preferred.size : undefined,
+  };
+}
+
+export type SelfUpdatePhase =
+  | { phase: "idle" }
+  | { phase: "downloading" }
+  | { phase: "ready"; path: string }
+  | { phase: "installing" }
+  | { phase: "error"; message: string };
 
 export type SettingsTab = "all" | "general" | "appearance" | "language" | "about";
 
@@ -27,7 +74,14 @@ export type UpdateCheckState =
   | { status: "idle" }
   | { status: "checking" }
   | { status: "up_to_date"; latestTag: string; url: string; publishedAt?: string }
-  | { status: "available"; latestTag: string; url: string; name?: string; publishedAt?: string }
+  | {
+      status: "available";
+      latestTag: string;
+      url: string;
+      name?: string;
+      publishedAt?: string;
+      setup: SetupAsset | null;
+    }
   | { status: "error"; message: string };
 
 const ACCENT_OPTIONS: Array<{ id: AccentId; color: string; zh: string; en: string }> = [
@@ -87,6 +141,8 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>("all");
   const [updateState, setUpdateState] = useState<UpdateCheckState>({ status: "idle" });
+  const [selfUpdate, setSelfUpdate] = useState<SelfUpdatePhase>({ phase: "idle" });
+  const [uninstallMsg, setUninstallMsg] = useState<string>("");
   const t = getStrings(language).settings;
 
   const showGeneral = activeTab === "all" || activeTab === "general";
@@ -113,6 +169,7 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
         html_url?: string;
         name?: string;
         published_at?: string;
+        assets?: ReleaseAsset[];
       };
       const tag = (data.tag_name || "").trim();
       if (!tag) {
@@ -127,7 +184,9 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
           url,
           name: data.name,
           publishedAt: data.published_at,
+          setup: pickSetupAsset(data.assets, tag),
         });
+        setSelfUpdate({ phase: "idle" });
       } else {
         setUpdateState({
           status: "up_to_date",
@@ -147,6 +206,44 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
       setUpdateState({ status: "error", message: friendly });
     } finally {
       window.clearTimeout(timeout);
+    }
+  };
+
+  const handleDownloadAndInstall = async () => {
+    if (updateState.status !== "available" || !updateState.setup) return;
+    if (!api.isDesktopApp()) {
+      await api.openExternalUrl(updateState.setup.url);
+      return;
+    }
+    setSelfUpdate({ phase: "downloading" });
+    try {
+      const path = await api.downloadAppUpdate(updateState.setup.url, updateState.setup.size);
+      setSelfUpdate({ phase: "ready", path });
+    } catch (err) {
+      setSelfUpdate({ phase: "error", message: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleInstallNow = async () => {
+    if (selfUpdate.phase !== "ready") return;
+    setSelfUpdate({ phase: "installing" });
+    try {
+      await api.installAppUpdate(selfUpdate.path);
+    } catch (err) {
+      setSelfUpdate({ phase: "error", message: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleLaunchUninstaller = async () => {
+    try {
+      await api.launchAppUninstaller();
+      setUninstallMsg(
+        language === "en-US"
+          ? "Uninstaller started. Confirm there to remove Rudderset and all of its data."
+          : "已启动卸载程序。请在卸载向导中确认，卸载会同时清除本软件的设置、缓存与注册表。",
+      );
+    } catch (err) {
+      setUninstallMsg(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -565,16 +662,80 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
                   )}
                 </div>
                 {updateState.status === "available" && (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-primary"
-                    onClick={() => api.openExternalUrl(updateState.url)}
-                  >
-                    <IconExternal size={13} />
-                    <span>{t.openReleasePage}</span>
-                  </button>
+                  <div className="app-about-update-actions">
+                    {updateState.setup && selfUpdate.phase !== "ready" && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        disabled={selfUpdate.phase === "downloading" || selfUpdate.phase === "installing"}
+                        onClick={handleDownloadAndInstall}
+                      >
+                        <IconRefresh size={13} />
+                        <span>
+                          {selfUpdate.phase === "downloading"
+                            ? language === "en-US"
+                              ? "Downloading installer…"
+                              : "正在下载安装包…"
+                            : language === "en-US"
+                              ? "Download update"
+                              : "下载更新"}
+                        </span>
+                      </button>
+                    )}
+                    {selfUpdate.phase === "ready" && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        onClick={handleInstallNow}
+                      >
+                        <span>{language === "en-US" ? "Install and restart" : "安装并重启"}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() =>
+                        api.openExternalUrl(
+                          updateState.status === "available" && updateState.setup
+                            ? updateState.setup.url
+                            : updateState.url,
+                        )
+                      }
+                    >
+                      <IconExternal size={13} />
+                      <span>
+                        {updateState.setup
+                          ? language === "en-US"
+                            ? "Download installer manually"
+                            : "手动下载安装包"
+                          : t.openReleasePage}
+                      </span>
+                    </button>
+                  </div>
                 )}
               </div>
+            )}
+
+            {updateState.status === "available" && (
+              <p className="app-about-update-note" style={{ margin: "8px 0 0", fontSize: 12, opacity: 0.8 }}>
+                {selfUpdate.phase === "ready"
+                  ? language === "en-US"
+                    ? "Installer downloaded and verified. Installing closes Rudderset, upgrades in place and keeps your Rudderset settings, snapshots and history."
+                    : "安装包已下载并通过校验。安装时 Rudderset 会先退出，然后在原位置升级，保留本软件的设置、快照与历史记录。"
+                  : selfUpdate.phase === "installing"
+                    ? language === "en-US"
+                      ? "Rudderset will close and the installer will start."
+                      : "Rudderset 即将退出，随后启动安装程序。"
+                    : selfUpdate.phase === "error"
+                      ? (language === "en-US" ? "Update failed: " : "更新失败：") + selfUpdate.message
+                      : language === "en-US"
+                        ? "This checks Rudderset releases on GitHub (not Windows Update). Upgrading keeps your Rudderset data; protocol and startup paths are refreshed automatically."
+                        : "这里检查的是 Rudderset 自身在 GitHub 上的新版本（不是 Windows 更新）。升级会保留本软件数据，并自动修正协议与开机启动路径。"}
+                {!updateState.setup &&
+                  (language === "en-US"
+                    ? " No installer asset was found in this release; please use the release page."
+                    : " 该版本没有找到安装包附件，请前往发布页下载。")}
+              </p>
             )}
 
             <div className="app-about-meta-grid">
@@ -609,6 +770,15 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
                 <IconExternal size={14} />
                 <span>{t.releasesLink}</span>
               </button>
+            </div>
+
+            <div className="app-about-uninstall" style={{ marginTop: 12 }}>
+              <button type="button" className="btn btn-sm" onClick={handleLaunchUninstaller}>
+                <span>{language === "en-US" ? "Uninstall and remove all data" : "卸载并清除全部数据"}</span>
+              </button>
+              {uninstallMsg && (
+                <p style={{ margin: "6px 0 0", fontSize: 12, opacity: 0.8 }}>{uninstallMsg}</p>
+              )}
             </div>
           </div>
         </section>

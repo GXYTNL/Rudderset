@@ -116,7 +116,7 @@ describe("AppSettings & CloseConfirmDialog render smoke", () => {
     expect(html).toContain("语言");
     expect(html).toContain("关于与更新");
     expect(html).toContain("检查更新");
-    expect(html).toContain("v0.1.5");
+    expect(html).toContain("v0.1.6");
   });
 
   it("renders AppSettings in English with honest catalog note", () => {
@@ -174,5 +174,76 @@ describe("AppSettings & CloseConfirmDialog render smoke", () => {
     expect(en).toContain("When closing the main window");
     expect(en).toContain("Minimize to System Tray");
     expect(en).toContain("Quit Rudderset Completely");
+  });
+});
+
+describe("Rudderset self-update helpers", () => {
+  it("picks the Setup exe asset for the release tag", async () => {
+    const { pickSetupAsset } = await import("../pages/AppSettings");
+    const assets = [
+      {
+        name: "Rudderset-0.1.7-portable-win-x64.zip",
+        browser_download_url:
+          "https://github.com/GXYTNL/Rudderset/releases/download/v0.1.7/Rudderset-0.1.7-portable-win-x64.zip",
+      },
+      {
+        name: "Rudderset-Setup-0.1.7.exe",
+        browser_download_url:
+          "https://github.com/GXYTNL/Rudderset/releases/download/v0.1.7/Rudderset-Setup-0.1.7.exe",
+        size: 5477819,
+      },
+    ];
+    expect(pickSetupAsset(assets, "v0.1.7")).toEqual({
+      name: "Rudderset-Setup-0.1.7.exe",
+      url: "https://github.com/GXYTNL/Rudderset/releases/download/v0.1.7/Rudderset-Setup-0.1.7.exe",
+      size: 5477819,
+    });
+  });
+
+  it("rejects assets from other hosts and missing assets", async () => {
+    const { pickSetupAsset } = await import("../pages/AppSettings");
+    expect(pickSetupAsset(undefined, "v0.1.7")).toBeNull();
+    expect(
+      pickSetupAsset(
+        [
+          {
+            name: "Rudderset-Setup-0.1.7.exe",
+            browser_download_url: "https://example.com/Rudderset-Setup-0.1.7.exe",
+          },
+        ],
+        "v0.1.7",
+      ),
+    ).toBeNull();
+  });
+
+  it("compares multi-digit and newer local versions correctly", () => {
+    expect(compareVersions("0.1.9", "v0.1.10")).toBe(-1);
+    expect(compareVersions("0.1.10", "v0.1.9")).toBe(1);
+    expect(compareVersions("0.2.0", "v0.1.9")).toBe(1);
+    expect(compareVersions("0.1.6", "0.1.6")).toBe(0);
+    expect(compareVersions("1.0", "v1.0.0")).toBe(0);
+  });
+
+  it("keeps APP_VERSION in sync with nsi, tauri and cargo versions", async () => {
+    const { APP_VERSION } = await import("../pages/AppSettings");
+    // Minimal node typings: the frontend tsconfig does not include @types/node.
+    const fs = (await import(/* @vite-ignore */ "node:fs" as string)) as {
+      readFileSync: (p: string, enc: string) => string;
+    };
+    const here = decodeURIComponent(new URL(".", import.meta.url).pathname);
+    const root = here.replace(/apps\/desktop\/src\/__tests__\/$/, "");
+    const nsi = fs.readFileSync(root + "portable-win/rudderset.nsi", "utf8");
+    const tauri = JSON.parse(fs.readFileSync(root + "src-tauri/tauri.conf.json", "utf8")) as { version: string };
+    const cargo = fs.readFileSync(root + "Cargo.toml", "utf8");
+    const desktopCargo = fs.readFileSync(root + "src-tauri/Cargo.toml", "utf8");
+    const pkg = JSON.parse(fs.readFileSync(root + "apps/desktop/package.json", "utf8")) as { version: string };
+    const nsiVersion = /!define APP_VERSION "([^"]+)"/.exec(nsi)?.[1];
+    const cargoVersion = /\[workspace\.package\][^[]*?version\s*=\s*"([^"]+)"/s.exec(cargo)?.[1];
+    const desktopCargoVersion = /^version\s*=\s*"([^"]+)"/m.exec(desktopCargo)?.[1];
+    expect(nsiVersion).toBe(APP_VERSION);
+    expect(tauri.version).toBe(APP_VERSION);
+    expect(cargoVersion).toBe(APP_VERSION);
+    expect(desktopCargoVersion).toBe(APP_VERSION);
+    expect(pkg.version).toBe(APP_VERSION);
   });
 });

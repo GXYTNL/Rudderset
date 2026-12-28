@@ -1,4 +1,5 @@
 pub mod sandbox;
+pub mod app_maintenance;
 mod dns_profile;
 pub use dns_profile::{parse_dns_profile, profile_from_summary, validate_ipv4 as validate_dns_ipv4, DnsProfileSpec};
 pub mod history_restore;

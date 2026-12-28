@@ -10,6 +10,14 @@
 - `update.windows_update_uri` is no longer UsoClient / System Settings as the primary UX; system page remains a labeled fallback only.
 - Version bump to 0.1.6.
 
+### Uninstall and self-update (local, not pushed)
+- Uninstaller now closes Rudderset and runs `Rudderset.exe --uninstall-cleanup` before deleting files: removes `HKCU\Software\Rudderset`, `HKCU\Software\NewSettings`, `HKCU\Software\Classes\rudderset`, Run value `NewSettings`, Rudderset shortcuts (including the integration Start Menu `Rudderset.lnk` and taskbar pin copy), `%APPDATA%\dev.gxyt.rudderset`, `%LOCALAPPDATA%\dev.gxyt.rudderset`, `%APPDATA%\Rudderset`, `%APPDATA%\NewSettings` and `%TEMP%\RuddersetUpdate`. NSIS also clears the per-user keys itself as a fallback and removes the install directory recursively.
+- If Rudderset owns the Windows Update permanent-pause overlay (`RuddersetAuNoAutoOwned`), uninstall restores the previous `NoAutoUpdate` (or deletes it if it did not exist) and clears the markers; if admin rights are missing it asks for elevation once. Log: `%TEMP%\rudderset-uninstall-cleanup.log`.
+- App settings → 关于与更新: “检查更新” still queries GitHub releases; when a newer release has a `Rudderset-Setup-*.exe` asset, “下载更新” downloads it in the background, checks size and PE header, then “安装并重启” starts the installer after Rudderset exits.
+- Installer upgrade closes a running Rudderset, refreshes DisplayVersion, deletes leftover `rudderset-server.exe`, keeps app data, and rewrites existing `rudderset://` and autostart commands to the install path.
+- On startup Rudderset rewrites existing protocol, autostart and shortcut targets if they point to a different executable path.
+- App settings → 关于: “卸载并清除全部数据” launches `Uninstall.exe`.
+
 
 - **Zero CMD/PowerShell console popups**:
   - Added `hidden_command()` (`CREATE_NO_WINDOW = 0x0800_0000` on Windows) in `crates/windows-integration/src/lib.rs`.
