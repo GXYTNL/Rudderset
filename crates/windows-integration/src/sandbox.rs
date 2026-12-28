@@ -6,7 +6,7 @@ use new_settings_domain::{
     NetworkInterfaceInfo, ProcessItem, ProviderMode, RiskLevel, SecurityHealthSummary, ServiceItem,
     SettingValue, StartupItem, SystemOverview,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
@@ -15,6 +15,10 @@ use sysinfo::{Disks, Networks, System};
 #[derive(serde::Serialize, serde::Deserialize)]
 struct SandboxState {
     values: BTreeMap<String, SettingValue>,
+    #[serde(default)]
+    absent_values: BTreeSet<String>,
+    #[serde(default)]
+    defaults: BTreeMap<String, SettingValue>,
     startups: Vec<StartupItem>,
     services: Vec<ServiceItem>,
 }
@@ -52,11 +56,26 @@ impl SandboxProvider {
 
     fn default_state(catalog: &SettingsCatalog) -> SandboxState {
         let mut values = BTreeMap::new();
+        let mut defaults = BTreeMap::new();
+        let mut absent_values = BTreeSet::new();
         for item in catalog.all() {
             values.insert(item.id.clone(), item.default_value.clone());
+            defaults.insert(item.id.clone(), item.default_value.clone());
+            // Policy registry keys are absent by default on a clean Windows install
+            if matches!(
+                item.id.as_str(),
+                "privacy.activity_history"
+                    | "privacy.diagnostic_level"
+                    | "system.recycle_confirm_delete"
+                    | "accounts.signin_info_restart"
+            ) {
+                absent_values.insert(item.id.clone());
+            }
         }
         SandboxState {
             values,
+            absent_values,
+            defaults,
             startups: vec![
                 StartupItem {
                     id: "startup.clash_verge".into(),
@@ -880,8 +899,30 @@ if setting_id == "advanced.cleanmgr" {
             }
         }
 
+        if setting_id == "integration.win_i_hotkey" {
+            return Err(DomainError::OperationNotPermitted(
+                setting_id.to_string(),
+                "Windows 资源管理器保留 Win+I 快捷键，Rudderset 不安装全局键盘钩子。".into(),
+            ));
+        }
+
         let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
         guard.values.insert(setting_id.to_string(), value.clone());
+        guard.absent_values.remove(setting_id);
+        self.persist(&guard)
+    }
+
+    fn value_exists(&self, setting_id: &str) -> Result<bool, DomainError> {
+        let guard = self.state.read().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+        Ok(!guard.absent_values.contains(setting_id))
+    }
+
+    fn delete_setting_value(&self, setting_id: &str) -> Result<(), DomainError> {
+        let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+        guard.absent_values.insert(setting_id.to_string());
+        if let Some(def) = guard.defaults.get(setting_id).cloned() {
+            guard.values.insert(setting_id.to_string(), def);
+        }
         self.persist(&guard)
     }
 
@@ -922,14 +963,14 @@ if setting_id == "advanced.cleanmgr" {
             matches!(self.read_setting(id), Ok(SettingValue::Bool(true)))
         };
         IntegrationStatus {
-            win_i_hotkey_enabled: read_bool("integration.win_i_hotkey"),
+            win_i_hotkey_enabled: false,
             protocol_registered: read_bool("integration.protocol_handler"),
             start_menu_pinned: read_bool("integration.start_menu_pin"),
-            taskbar_pinned: read_bool("integration.start_menu_pin"),
-            desktop_shortcut: read_bool("integration.start_menu_pin"),
+            taskbar_pinned: false,
+            desktop_shortcut: false,
             auto_start_tray: read_bool("integration.auto_start_tray"),
             system_settings_intact: true,
-            explanation_zh: "Windows 11 通过 TrustedInstaller 保护 SystemSettings.exe。Rudderset 绝不删除、覆写或破坏系统原生文件，而是通过完全可逆的 Win+I 快捷键接管、new-settings:// 协议注册与托盘驻留实现一键替代，随时可一键还原默认。".to_string(),
+            explanation_zh: "Windows 11 通过 TrustedInstaller 保护 SystemSettings.exe 并保留 Win+I 快捷键。Rudderset 绝不修改系统受保护文件，也不安装全局键盘钩子，而是通过完全可逆的 rudderset:// 协议注册、托盘驻留（--minimized）与开始菜单快捷方式提供快速入口，随时可一键还原默认。".to_string(),
         }
     }
 

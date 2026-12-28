@@ -32,6 +32,7 @@ import {
 } from "./components/Icons";
 import { CategoryBrowser } from "./components/CategoryBrowser";
 import { findSubcategoryForSetting } from "./categoryNav";
+import { parseDeepLink } from "./deepLink";
 import { SafetyWorkflowModal } from "./components/SafetyWorkflowModal";
 import { CommandPalette } from "./components/CommandPalette";
 import { SetupDialog, type SetupChoices } from "./components/SetupDialog";
@@ -215,6 +216,8 @@ export const App: React.FC = () => {
   const [splitView, setSplitView] = useState(false);
   const [secondaryCategory, setSecondaryCategory] = useState<SettingCategory | null>(null);
   const [focusSettingId, setFocusSettingId] = useState<string | null>(null);
+  const [deepLinkSearchQuery, setDeepLinkSearchQuery] = useState<string>("");
+  const pendingDeepLinkItemRef = useRef<string | null>(null);
   const [primarySubcategory, setPrimarySubcategory] = useState<string | null>(null);
   const [secondarySubcategory, setSecondarySubcategory] = useState<string | null>(null);
   const [primaryFlat, setPrimaryFlat] = useState(false);
@@ -527,6 +530,43 @@ export const App: React.FC = () => {
   useEffect(() => {
     refreshAll();
   }, [refreshAll]);
+
+  // Handle startup rudderset:// deep link passed via CLI argv
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getStartupDeepLink()
+      .then((raw) => {
+        if (cancelled || !raw) return;
+        const target = parseDeepLink(raw);
+        if (!target) return;
+        if (target.kind === "view") {
+          setActiveView(target.view);
+        } else if (target.kind === "search") {
+          setDeepLinkSearchQuery(target.query);
+          setActiveView("search");
+        } else if (target.kind === "item") {
+          pendingDeepLinkItemRef.current = target.settingId;
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const targetId = pendingDeepLinkItemRef.current;
+    if (!targetId || allSettings.length === 0) return;
+    const found = allSettings.find((d) => d.item.id === targetId);
+    pendingDeepLinkItemRef.current = null;
+    if (found) {
+      navigateToSetting(found.item.category, found.item.id);
+    } else {
+      setDeepLinkSearchQuery(targetId);
+      setActiveView("search");
+    }
+  }, [allSettings, navigateToSetting]);
 
   // Keep CPU / RAM live while the Home overview is visible.
   useEffect(() => {
@@ -1091,6 +1131,7 @@ export const App: React.FC = () => {
           {appState && activeView === "search" && (
             <GlobalSearchView
               searchHistory={appState.search_history}
+              initialQuery={deepLinkSearchQuery}
               onNavigateSetting={navigateToSetting}
             />
           )}

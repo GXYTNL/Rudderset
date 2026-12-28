@@ -20,7 +20,6 @@ export const IntegrationCenter: React.FC<Props> = ({
   onToggleFavorite,
 }) => {
   const allEnabled =
-    status.win_i_hotkey_enabled &&
     status.protocol_registered &&
     status.auto_start_tray &&
     status.start_menu_pinned;
@@ -54,11 +53,11 @@ export const IntegrationCenter: React.FC<Props> = ({
 
       <div className="stats-grid">
         <div className="metric-card kpi-card">
-          <div className="metric-label">Win+I 快捷键接管</div>
+          <div className="metric-label">Win+I 快捷键</div>
           <div className="metric-value" style={{ fontSize: 19 }}>
-            {status.win_i_hotkey_enabled ? "已接管" : "未接管"}
+            未接管（系统保留）
           </div>
-          <div className="metric-sub">按下 Win+I 优先呼出 Rudderset</div>
+          <div className="metric-sub">Windows 保留 Win+I，请使用托盘、开始菜单或 rudderset://</div>
         </div>
         <div className="metric-card kpi-card">
           <div className="metric-label">rudderset:// 协议</div>
@@ -75,7 +74,7 @@ export const IntegrationCenter: React.FC<Props> = ({
           <div className="metric-sub">毫秒级热启动，不占高内存</div>
         </div>
         <div className="metric-card kpi-card">
-          <div className="metric-label">开始菜单与桌面入口</div>
+          <div className="metric-label">开始菜单快捷方式</div>
           <div className="metric-value" style={{ fontSize: 19 }}>
             {status.start_menu_pinned ? "已创建" : "未创建"}
           </div>

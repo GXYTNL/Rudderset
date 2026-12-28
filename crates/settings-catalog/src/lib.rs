@@ -2555,30 +2555,31 @@ fn push_catalog_chunk_4(items: &mut Vec<SettingItem>) {
             "privacy.activity_history",
             "在此设备上存储活动历史记录",
             "Store Activity History",
-            "控制是否在本地收集应用和浏览活动历史记录",
+            "控制是否在本地收集应用和浏览活动历史记录（写入 Windows 组策略 Policies 键，可能导致系统设置显示「某些设置由你的组织管理」；恢复时若原值不存在将直接删除策略值）",
             PrivacyAndSecurity, "活动历史记录", "Activity history",
         )
         .pinyin("huodong lishi jilu yinsi", "hdls")
         .aliases(&["活动历史", "隐私", "activity history"])
         .tags(&["privacy"])
         .uri("ms-settings:privacy-activityhistory")
-        .status(Native).risk(Medium).perm(Admin)
+        .status(Native).risk(Medium).perm(Admin).policy_may_lock()
         .control(SettingControl::Toggle, SettingValue::Bool(false))
         .hint(r"HKLM\SOFTWARE\Policies\Microsoft\Windows\System\EnableActivityFeed")
+        .note("写入组策略 Policies 键，可能使系统设置显示「某些设置由你的组织管理」。从历史恢复或回滚时，若修改前该策略值不存在，Rudderset 会删除策略值以清除组织管理提示。")
         .build(),
 
         ItemBuilder::new(
             "privacy.diagnostic_level",
             "诊断数据遥测级别（仅必需 / 可选）",
             "Diagnostic Telemetry Level",
-            "限制 Windows 诊断数据上报级别（修改系统策略需管理员权限，不破坏安全更新）",
+            "限制 Windows 诊断数据上报级别（写入组策略 Policies\\DataCollection\\AllowTelemetry，需管理员权限，可能导致系统设置显示「某些设置由你的组织管理」；恢复时若原值不存在将删除策略值）",
             PrivacyAndSecurity, "诊断和反馈", "Diagnostics & feedback",
         )
         .pinyin("zhenduan shuju yaoce jibie", "zdsj")
         .aliases(&["遥测", "诊断数据", "telemetry"])
         .tags(&["privacy", "advanced"])
         .uri("ms-settings:privacy-feedback")
-        .status(Native).risk(High).perm(Admin).advanced()
+        .status(Native).risk(High).perm(Admin).advanced().policy_may_lock()
         .control(
             SettingControl::Select {
                 options: vec![
@@ -2589,6 +2590,7 @@ fn push_catalog_chunk_4(items: &mut Vec<SettingItem>) {
             SettingValue::String("required".to_string()),
         )
         .hint(r"HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection\AllowTelemetry")
+        .note("写入组策略 Policies 键，可能使系统设置显示「某些设置由你的组织管理」。从历史恢复或回滚时，若修改前该策略值不存在，Rudderset 会删除 AllowTelemetry 策略值。")
         .build(),
 
         ItemBuilder::new(
@@ -2689,7 +2691,7 @@ fn push_catalog_chunk_5(items: &mut Vec<SettingItem>) {
         .pinyin("uac yonghu zhanghu kongzhi tishi", "uac")
         .aliases(&["UAC", "管理员弹窗", "权限提示"])
         .tags(&["security", "advanced"])
-        .status(Managed).risk(Critical).perm(Admin).advanced()
+        .status(Managed).risk(Critical).perm(Admin).advanced().policy_may_lock()
         .control(
             SettingControl::Select {
                 options: vec![
@@ -2739,18 +2741,18 @@ fn push_catalog_chunk_5(items: &mut Vec<SettingItem>) {
         // ======================== 13. INTEGRATION CENTER (ONE-CLICK WIN11 REPLACEMENT) ========================
         ItemBuilder::new(
             "integration.win_i_hotkey",
-            "一键接管 Win+I 快捷键打开 Rudderset",
-            "Intercept Win+I Hotkey",
-            "通过安全可逆的全局快捷键/壳层钩子响应 Win+I 打开 Rudderset（绝不破坏、删除或篡改 SystemSettings.exe）",
+            "Win+I 快捷键接管（系统保留，暂不支持）",
+            "Win+I Hotkey Takeover (Reserved by Windows)",
+            "Windows 资源管理器保留 Win+I 快捷键。为避免安装侵入式全局键盘钩子（WH_KEYBOARD_LL），Rudderset 暂不接管 Win+I；请通过开始菜单快捷方式、桌面图标、系统托盘或 rudderset:// 协议快速启动。",
             IntegrationCenter, "快捷键接管", "Hotkey Integration",
         )
         .pinyin("yijian jieguan wini kuaijiejian tidai win11 shezhi", "yjtd")
         .aliases(&["一键替代", "Win+I", "替代系统设置", "快捷键接管", "replace settings", "hotkey"])
-        .tags(&["integration", "quick"])
-        .status(Managed).risk(Medium).perm(User)
+        .tags(&["integration"])
+        .status(Unsupported).risk(Low).perm(User).recoverable(false)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
-        .hint("Windows Low-Level Keyboard Hook / Tray Agent (100% Reversible, SystemSettings.exe Untouched)")
-        .note("Windows 11 受 TrustedInstaller 保护 SystemSettings.exe，本方案完全不修改系统受保护文件，随时可一键还原默认。")
+        .hint("Reserved by Windows Explorer (no global WH_KEYBOARD_LL hook installed)")
+        .note("Windows 11 资源管理器保留 Win+I；Rudderset 不安装全局键盘钩子，请使用开始菜单快捷方式、托盘驻留或 rudderset:// 协议呼出。")
         .build(),
 
         ItemBuilder::new(
@@ -2785,9 +2787,9 @@ fn push_catalog_chunk_5(items: &mut Vec<SettingItem>) {
 
         ItemBuilder::new(
             "integration.start_menu_pin",
-            "在开始菜单与桌面创建「Rudderset」快捷入口",
-            "Create Start Menu & Desktop Shortcuts",
-            "创建标准 .lnk 快捷方式以便固定到任务栏与开始菜单，替代系统设置图标位置",
+            "在开始菜单创建「Rudderset」快捷方式",
+            "Create Start Menu Shortcut",
+            "在当前用户开始菜单目录创建真实 .lnk 快捷方式，便于搜索、启动或手动固定到任务栏；关闭时删除该 .lnk 文件",
             IntegrationCenter, "快捷方式", "Shortcuts",
         )
         .pinyin("kaishi caidan zhuomian kuaijiefangshi renwulan", "kscdkj")
@@ -3263,10 +3265,10 @@ ItemBuilder::new(
         .aliases(&["删除确认", "ConfirmFileDelete", "recycle bin confirm", "删除提示"])
         .tags(&["storage", "explorer", "safety"])
         .uri("ms-settings:storagesense")
-        .status(Native).risk(Low).perm(User).recoverable(true)
+        .status(Native).risk(Low).perm(User).recoverable(true).policy_may_lock()
         .control(SettingControl::Toggle, SettingValue::Bool(false))
         .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\ConfirmFileDelete")
-        .note("Native：写入 Policies\\Explorer\\ConfirmFileDelete 并回读。对应回收站「显示删除确认对话框」。")
+        .note("Native：写入当前用户组策略键 Policies\\Explorer\\ConfirmFileDelete（可能导致相关设置显示「由你的组织管理」）。恢复时若原值不存在将删除该策略值。")
         .source_hint("Policies\\Explorer\\ConfirmFileDelete")
         .build(),
 
@@ -5277,30 +5279,28 @@ fn push_catalog_chunk_10(items: &mut Vec<SettingItem>) {
         // --- Windows Update: custom / indefinite pause (suggestion #71) ---
         ItemBuilder::new(
             "update.pause_updates",
-            "暂停 Windows 更新",
-            "Pause Windows updates",
-            "自定义暂停时长，含永久暂停（直到手动恢复）。可恢复：关闭暂停即恢复更新检查",
+            "暂停 Windows 更新（最长 35 天）",
+            "Pause Windows updates (up to 35 days)",
+            "使用 Windows 11 原生非策略暂停窗口（7 / 14 / 35 天），不写入组策略 NoAutoUpdate，不会触发「由你的组织管理」或永久禁用安全更新。",
             WindowsUpdate, "其他选项", "More options",
         )
-        .pinyin("zanting gengxin yongjiu zanting", "ztgx")
-        .aliases(&["暂停更新", "永久暂停更新", "停止更新", "pause updates", "永远不更新"])
+        .pinyin("zanting gengxin", "ztgx")
+        .aliases(&["暂停更新", "停止更新", "pause updates"])
         .tags(&["update", "quick"])
         .uri("ms-settings:windowsupdate")
-        .status(Managed).risk(High).perm(Admin)
+        .status(Managed).risk(Medium).perm(Admin)
         .control(SettingControl::Select {
             options: vec![
                 opt("off", "不暂停（正常更新）", "Not paused"),
                 opt("7d", "暂停 7 天", "Pause 7 days"),
                 opt("14d", "暂停 14 天", "Pause 14 days"),
-                opt("35d", "暂停 35 天", "Pause 35 days"),
-                opt("90d", "暂停 90 天", "Pause 90 days"),
-                opt("indefinite", "永久暂停（直到手动恢复）", "Pause indefinitely"),
+                opt("35d", "暂停 35 天（Windows 原生上限）", "Pause 35 days (Windows limit)"),
             ],
         }, SettingValue::String("off".into()))
-        .hint(r"HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings Pause* + AU policy; indefinite uses recoverable local policy overlay")
-        .source_hint("用户/本地策略；企业 MDM 可能强制")
+        .hint(r"HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings (Pause*StartTime / Pause*EndTime)")
+        .source_hint("WindowsUpdate\\UX\\Settings（非组策略键）")
         .policy_may_lock()
-        .note("建议 #71：可自定义暂停时间；永久暂停=长窗口 Pause* + 可恢复的本地 AU\\NoAutoUpdate 覆盖；历史按 until= 恢复原结束时间")
+        .note("仅写入 Windows 原生 UX 暂停时间窗口（最长 35 天），不再写入 Policies\\WindowsUpdate\\AU\\NoAutoUpdate；恢复或关闭暂停时会一并清理旧版残留策略。")
         .build(),
 
         ItemBuilder::new(
@@ -7115,10 +7115,10 @@ fn push_catalog_chunk_14(items: &mut Vec<SettingItem>) {
         .aliases(&["登录信息", "更新后自动登录", "ARSO", "DisableAutomaticRestartSignOn", "sign-in info after restart"])
         .tags(&["accounts", "security"])
         .uri("ms-settings:signinoptions")
-        .status(Native).risk(Medium).perm(Admin).recoverable(true)
+        .status(Native).risk(Medium).perm(Admin).recoverable(true).policy_may_lock()
         .control(SettingControl::Toggle, SettingValue::Bool(true))
         .hint(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\DisableAutomaticRestartSignOn (0=允许/开, 1=禁用/关)")
-        .note("Native：机器策略开关并回读。设置页还有按用户的 UserARSO\\OptOut；本项用全机策略等价控制，需管理员。")
+        .note("Native：写入全机组策略键 Policies\\System\\DisableAutomaticRestartSignOn（需管理员，可能导致系统设置显示「某些设置由你的组织管理」）。恢复时若修改前原值不存在将删除该策略值。")
         .source_hint("Policies\\System\\DisableAutomaticRestartSignOn")
         .build(),
 

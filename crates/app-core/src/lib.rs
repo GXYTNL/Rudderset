@@ -28,7 +28,7 @@ impl Default for AppPreferences {
         let mut favorites = BTreeSet::new();
         favorites.insert("personalization.app_theme".into());
         favorites.insert("personalization.taskbar_alignment".into());
-        favorites.insert("integration.win_i_hotkey".into());
+        favorites.insert("integration.protocol_handler".into());
         favorites.insert("gaming.game_mode".into());
         Self {
             mode: AppMode::Standard,
@@ -252,6 +252,7 @@ impl AppCore {
             vec![ProposedChange {
                 setting_id: setting_id.to_string(),
                 target_value,
+                delete_on_apply: false,
             }],
             simulate_failure,
         )
@@ -260,7 +261,6 @@ impl AppCore {
     /// One-click Win11 Settings safe replacement plan (or one-click restore to default).
     pub fn create_one_click_integration_plan(&self, enable_all: bool) -> Result<OperationPlan, DomainError> {
         let ids = [
-            "integration.win_i_hotkey",
             "integration.protocol_handler",
             "integration.auto_start_tray",
             "integration.start_menu_pin",
@@ -270,6 +270,7 @@ impl AppCore {
             .map(|id| ProposedChange {
                 setting_id: (*id).to_string(),
                 target_value: SettingValue::Bool(enable_all),
+                delete_on_apply: false,
             })
             .collect();
         let summary = if enable_all {
@@ -377,6 +378,7 @@ impl AppCore {
                     proposals.push(ProposedChange {
                         setting_id: entry.setting_id.clone(),
                         target_value: SettingValue::String(cmd),
+                        delete_on_apply: false,
                     });
                 }
                 continue;
@@ -389,6 +391,7 @@ impl AppCore {
             proposals.push(ProposedChange {
                 setting_id: entry.setting_id,
                 target_value: entry.snapshot_value,
+                delete_on_apply: false,
             });
         }
         if proposals.is_empty() {
@@ -451,17 +454,36 @@ impl AppCore {
                 "该操作没有成功，不能从历史恢复".into(),
             ));
         }
-        use new_settings_windows_integration::history_restore::{plan_history_restore, HistoryRestore};
-        match plan_history_restore(&entry.setting_id, &entry.previous_value, &entry.new_value) {
+        use new_settings_windows_integration::history_restore::{
+            plan_history_restore_with_absent, HistoryRestore,
+        };
+        match plan_history_restore_with_absent(
+            &entry.setting_id,
+            &entry.previous_value,
+            entry.previous_value_absent,
+            &entry.new_value,
+        ) {
             HistoryRestore::PreviousValue => {
                 self.create_operation_plan(&entry.setting_id, entry.previous_value, false)
             }
+            HistoryRestore::DeleteValue => self.engine.create_plan(
+                &self.catalog,
+                self.provider.as_ref(),
+                format!("恢复「{}」（删除原不存在的策略/注册表值）", entry.title_zh),
+                vec![ProposedChange {
+                    setting_id: entry.setting_id,
+                    target_value: entry.previous_value,
+                    delete_on_apply: true,
+                }],
+                false,
+            ),
             HistoryRestore::Commands(commands) => {
                 let proposals = commands
                     .into_iter()
                     .map(|(setting_id, command)| ProposedChange {
                         setting_id,
                         target_value: SettingValue::String(command),
+                        delete_on_apply: false,
                     })
                     .collect();
                 self.engine.create_plan(
@@ -606,37 +628,49 @@ mod tests {
         let state = core.get_app_state().unwrap();
         assert_eq!(state.snapshot_count, 1); // auto baseline snapshot
 
-        // Create one-click integration plan & execute
+        // Create one-click integration plan & execute (3 real items; Win+I is Unsupported)
         let plan = core.create_one_click_integration_plan(true).unwrap();
-        assert_eq!(plan.changes.len(), 4);
+        assert_eq!(plan.changes.len(), 3);
         let res = core.confirm_and_execute_plan(&plan.plan_id, true, None).unwrap();
         assert!(res.success);
-        assert!(core.get_app_state().unwrap().integration_status.win_i_hotkey_enabled);
+        let integ_after = core.get_app_state().unwrap().integration_status;
+        assert!(!integ_after.win_i_hotkey_enabled);
+        assert!(integ_after.protocol_registered);
+        assert!(integ_after.auto_start_tray);
+        assert!(integ_after.start_menu_pinned);
+
+        // Attempting to write integration.win_i_hotkey must be rejected as Unsupported
+        assert!(core
+            .create_operation_plan("integration.win_i_hotkey", SettingValue::Bool(true), false)
+            .is_err());
 
         let history = core.list_operation_history(50).unwrap();
         assert!(
-            history.len() >= 4,
+            history.len() >= 3,
             "each applied change should be recorded in operation history"
         );
         assert_eq!(history[0].setting_id.is_empty(), false);
 
-        // Diff against baseline snapshot should show 4 changes
+        // Diff against baseline snapshot should show 3 changes
         let snaps = core.list_snapshots().unwrap();
         let baseline = snaps.last().unwrap();
         let diff = core.diff_snapshot(&baseline.id).unwrap();
-        assert_eq!(diff.changed_entries.len(), 4);
+        assert_eq!(diff.changed_entries.len(), 3);
 
         // Restore from baseline
         let restore_plan = core.plan_snapshot_restore(&baseline.id, None).unwrap();
         let restore_res = core.confirm_and_execute_plan(&restore_plan.plan_id, true, None).unwrap();
         assert!(restore_res.success);
-        assert!(!core.get_app_state().unwrap().integration_status.win_i_hotkey_enabled);
+        assert!(!core.get_app_state().unwrap().integration_status.protocol_registered);
 
-        // Dedicated history restore for a single setting (pause updates style)
+        // Pause updates: indefinite is rejected, 35d works and restores to off
+        assert!(core
+            .create_operation_plan("update.pause_updates", SettingValue::String("indefinite".into()), false)
+            .is_err());
         let pause_plan = core
             .create_operation_plan(
                 "update.pause_updates",
-                SettingValue::String("indefinite".into()),
+                SettingValue::String("35d".into()),
                 false,
             )
             .unwrap();
@@ -736,5 +770,44 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
+    }
+
+    #[test]
+    fn history_restore_deletes_originally_absent_policy_registry_value() {
+        let dir = std::env::temp_dir().join(format!("rudderset-policy-del-{}", uuid_like()));
+        let core = AppCore::new(&dir).unwrap();
+
+        // Originally absent policy key
+        assert!(!core.provider.value_exists("privacy.activity_history").unwrap());
+
+        let plan = core
+            .create_operation_plan("privacy.activity_history", SettingValue::Bool(true), false)
+            .unwrap();
+        assert!(plan.changes[0].previous_value_absent);
+        let res = core.confirm_and_execute_plan(&plan.plan_id, true, None).unwrap();
+        assert!(res.success);
+        assert!(core.provider.value_exists("privacy.activity_history").unwrap());
+
+        let hist = core.list_operation_history(20).unwrap();
+        let entry = hist
+            .iter()
+            .find(|e| e.setting_id == "privacy.activity_history")
+            .expect("activity history entry");
+        assert!(entry.previous_value_absent);
+
+        // Restoring from history must plan a delete_on_apply and remove the value
+        let restore_plan = core.plan_restore_from_history(&entry.id).unwrap();
+        assert!(restore_plan.changes[0].delete_on_apply);
+        let restore_res = core
+            .confirm_and_execute_plan(&restore_plan.plan_id, true, None)
+            .unwrap();
+        assert!(restore_res.success);
+        assert!(restore_res.applied_changes[0].deleted);
+        assert!(
+            !core.provider.value_exists("privacy.activity_history").unwrap(),
+            "restoring an originally absent Policy value must delete it rather than writing a default"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

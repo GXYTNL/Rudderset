@@ -26,10 +26,17 @@ export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+const DEV_TOKEN: string =
+  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_RUDDERSET_DEV_TOKEN ?? "";
+
 async function httpJson<T>(path: string, options?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (DEV_TOKEN) {
+    headers["Authorization"] = `Bearer ${DEV_TOKEN}`;
+  }
   const res = await fetch(`${BRIDGE_BASE}${path}`, {
-    headers: { "Content-Type": "application/json" },
     ...options,
+    headers: { ...headers, ...(options?.headers as Record<string, string> | undefined) },
   });
   const data = await res.json();
   if (!res.ok) {
@@ -39,6 +46,10 @@ async function httpJson<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getStartupDeepLink(): Promise<string | null> {
+    return isTauri() ? invoke<string | null>("get_startup_deep_link") : Promise.resolve(null);
+  },
+
   getAppState(): Promise<AppStateSnapshot> {
     return isTauri() ? invoke("get_app_state") : httpJson("/api/state");
   },

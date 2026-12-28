@@ -18,6 +18,7 @@ pub const CRITICAL_CONFIRM_PHRASE: &str = "CONFIRM CRITICAL";
 pub struct ProposedChange {
     pub setting_id: String,
     pub target_value: SettingValue,
+    pub delete_on_apply: bool,
 }
 
 /// Enforces DISCOVER -> VALIDATE -> SNAPSHOT -> PREVIEW -> USER_CONFIRM -> EXECUTE -> VERIFY -> COMMIT
@@ -65,6 +66,7 @@ impl OperationEngine {
             validate_setting_value(item, &prop.target_value)?;
 
             let previous_value = provider.read_setting(&item.id)?;
+            let previous_value_absent = !provider.value_exists(&item.id).unwrap_or(true);
             if item.risk_level > highest_risk {
                 highest_risk = item.risk_level;
             }
@@ -84,11 +86,19 @@ impl OperationEngine {
                 warnings.push(note.clone());
             }
 
+            if prop.delete_on_apply {
+                warnings.push(format!(
+                    "恢复「{}」时将直接删除原不存在的注册表/策略值，使系统回归未配置默认状态。",
+                    item.title_zh
+                ));
+            }
             changes.push(PlannedChange {
                 setting_id: item.id.clone(),
                 title_zh: item.title_zh.clone(),
                 previous_value,
+                previous_value_absent,
                 target_value: prop.target_value,
+                delete_on_apply: prop.delete_on_apply,
                 risk_level: item.risk_level,
                 permission_scope: item.permission_scope,
                 recoverable: item.recoverable,
@@ -206,7 +216,12 @@ impl OperationEngine {
         let mut failure_reason: Option<String> = None;
 
         for change in &plan.changes {
-            if let Err(err) = provider.write_setting(&change.setting_id, &change.target_value) {
+            if change.delete_on_apply {
+                if let Err(err) = provider.delete_setting_value(&change.setting_id) {
+                    failure_reason = Some(format!("删除 {} 策略/注册表值失败: {}", change.setting_id, err));
+                    break;
+                }
+            } else if let Err(err) = provider.write_setting(&change.setting_id, &change.target_value) {
                 failure_reason = Some(format!("写入 {} 失败: {}", change.setting_id, err));
                 break;
             }
@@ -219,7 +234,9 @@ impl OperationEngine {
                 applied.push(AppliedChange {
                     setting_id: change.setting_id.clone(),
                     previous_value: change.previous_value.clone(),
+                    previous_value_absent: change.previous_value_absent,
                     target_value: change.target_value.clone(),
+                    deleted: change.delete_on_apply,
                     verified_value: SettingValue::None,
                     matched: false,
                 });
@@ -232,13 +249,19 @@ impl OperationEngine {
             // Command settings read back a status summary, not the command that
             // was sent. The provider already returns an error when the command
             // fails, so a successful write is the verification for those.
-            let matched = verified == change.target_value
-                || (new_settings_windows_integration::is_command_setting(&change.setting_id)
-                    && matches!(change.target_value, SettingValue::String(_)));
+            let matched = if change.delete_on_apply {
+                !provider.value_exists(&change.setting_id).unwrap_or(true)
+            } else {
+                verified == change.target_value
+                    || (new_settings_windows_integration::is_command_setting(&change.setting_id)
+                        && matches!(change.target_value, SettingValue::String(_)))
+            };
             applied.push(AppliedChange {
                 setting_id: change.setting_id.clone(),
                 previous_value: change.previous_value.clone(),
+                previous_value_absent: change.previous_value_absent,
                 target_value: change.target_value.clone(),
+                deleted: change.delete_on_apply,
                 verified_value: verified,
                 matched,
             });
@@ -315,6 +338,7 @@ impl OperationEngine {
                     setting_id: change.setting_id.clone(),
                     title_zh: title,
                     previous_value: change.previous_value.clone(),
+                    previous_value_absent: change.previous_value_absent,
                     new_value: change.target_value.clone(),
                     verified_value: change.verified_value.clone(),
                     risk_level: plan.highest_risk,
@@ -354,8 +378,31 @@ impl OperationEngine {
 /// Roll back one applied change. Command settings must not be "restored" by
 /// writing the earlier status summary back.
 fn rollback_applied_change(provider: &dyn SystemProvider, item: &AppliedChange) -> bool {
-    use new_settings_windows_integration::history_restore::{plan_history_restore, HistoryRestore};
-    match plan_history_restore(&item.setting_id, &item.previous_value, &item.target_value) {
+    use new_settings_windows_integration::history_restore::{
+        plan_history_restore_with_absent, HistoryRestore,
+    };
+    let plan = if item.deleted {
+        // Rolling back a delete means restoring the previously existing value (if any).
+        if item.previous_value_absent {
+            HistoryRestore::DeleteValue
+        } else {
+            HistoryRestore::PreviousValue
+        }
+    } else {
+        plan_history_restore_with_absent(
+            &item.setting_id,
+            &item.previous_value,
+            item.previous_value_absent,
+            &item.target_value,
+        )
+    };
+    match plan {
+        HistoryRestore::DeleteValue => {
+            if provider.delete_setting_value(&item.setting_id).is_err() {
+                return false;
+            }
+            !provider.value_exists(&item.setting_id).unwrap_or(true)
+        }
         HistoryRestore::PreviousValue => {
             if provider
                 .write_setting(&item.setting_id, &item.previous_value)
@@ -406,7 +453,7 @@ mod tests {
                 "修改 UAC".into(),
                 vec![ProposedChange {
                     setting_id: "advanced.uac_prompt_policy".into(),
-                    target_value: SettingValue::String("always_notify".into()),
+                    delete_on_apply: false, target_value: SettingValue::String("always_notify".into()),
                 }],
                 false,
             )
@@ -442,7 +489,7 @@ mod tests {
                 "测试自动回滚".into(),
                 vec![ProposedChange {
                     setting_id: "personalization.app_theme".into(),
-                    target_value: SettingValue::Bool(false),
+                    delete_on_apply: false, target_value: SettingValue::Bool(false),
                 }],
                 true,
             )
@@ -480,7 +527,7 @@ mod tests {
                 "创建还原点".into(),
                 vec![ProposedChange {
                     setting_id: "system.system_restore".into(),
-                    target_value: SettingValue::String("create".into()),
+                    delete_on_apply: false, target_value: SettingValue::String("create".into()),
                 }],
                 false,
             )
@@ -497,7 +544,7 @@ mod tests {
             "占位命令".into(),
             vec![ProposedChange {
                 setting_id: "system.system_restore".into(),
-                target_value: SettingValue::String("executed_1".into()),
+                delete_on_apply: false, target_value: SettingValue::String("executed_1".into()),
             }],
             false,
         );
@@ -508,6 +555,57 @@ mod tests {
             assert!(!res.success);
         }
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rollback_deletes_originally_absent_policy_value() {
+        let dir = std::env::temp_dir().join(format!("op-eng-policy-rb-{}", Uuid::new_v4()));
+        let catalog = SettingsCatalog::new();
+        let provider = new_settings_windows_integration::sandbox::SandboxProvider::new(&dir, &catalog).unwrap();
+        let snapshots = SnapshotManager::new(&dir).unwrap();
+        let audit = AuditLogStore::new(&dir).unwrap();
+        let history = OperationHistoryStore::new(&dir).unwrap();
+        let engine = OperationEngine::new();
+
+        // Policy key is absent initially
+        assert!(!provider.value_exists("privacy.diagnostic_level").unwrap());
+
+        // Simulate failure during write -> rollback must delete the value, leaving value_exists == false
+        let plan = engine
+            .create_plan(
+                &catalog,
+                &provider,
+                "测试策略值失败回滚删除".into(),
+                vec![ProposedChange {
+                    setting_id: "privacy.diagnostic_level".into(),
+                    target_value: SettingValue::String("optional".into()),
+                    delete_on_apply: false,
+                }],
+                true,
+            )
+            .unwrap();
+        assert!(plan.changes[0].previous_value_absent);
+
+        let res = engine
+            .confirm_and_execute(
+                &plan.plan_id,
+                true,
+                None,
+                &catalog,
+                &provider,
+                &snapshots,
+                &audit,
+                &history,
+            )
+            .unwrap();
+        assert!(!res.success);
+        assert!(res.rolled_back);
+        assert!(res.rollback_verified);
+        assert!(
+            !provider.value_exists("privacy.diagnostic_level").unwrap(),
+            "rollback of an originally absent Policy key must delete the value instead of writing a default"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

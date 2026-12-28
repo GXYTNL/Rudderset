@@ -50,6 +50,18 @@ pub trait SystemProvider: Send + Sync {
         self.read_setting(setting_id).map(Some)
     }
     fn write_setting(&self, setting_id: &str, value: &SettingValue) -> Result<(), DomainError>;
+    /// Whether the underlying OS/registry value currently exists (as opposed to falling back to an implicit default).
+    fn value_exists(&self, _setting_id: &str) -> Result<bool, DomainError> {
+        Ok(true)
+    }
+    /// Delete the underlying OS/registry value so Windows reverts to its unconfigured default
+    /// (critical for Group Policy `Policies` keys so "managed by your organization" disappears).
+    fn delete_setting_value(&self, setting_id: &str) -> Result<(), DomainError> {
+        Err(DomainError::OperationNotPermitted(
+            setting_id.to_string(),
+            "当前提供程序不支持删除该设置项的底层注册表值".to_string(),
+        ))
+    }
     fn read_all_recoverable(
         &self,
         catalog: &SettingsCatalog,
@@ -150,4 +162,16 @@ pub fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Com
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
     cmd
+}
+
+/// Settings backed by Windows Group Policy (`Policies`) registry keys.
+pub fn is_policy_registry_setting(setting_id: &str) -> bool {
+    matches!(
+        setting_id,
+        "privacy.activity_history"
+            | "privacy.diagnostic_level"
+            | "system.recycle_confirm_delete"
+            | "accounts.signin_info_restart"
+            | "advanced.uac_prompt_policy"
+    )
 }

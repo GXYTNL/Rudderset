@@ -11,10 +11,25 @@ use new_settings_domain::SettingValue;
 pub enum HistoryRestore {
     /// Non-command setting: write the recorded previous value.
     PreviousValue,
+    /// Non-command setting whose backing registry value did not exist prior to editing:
+    /// delete the value instead of writing a default back.
+    DeleteValue,
     /// Reversible command: apply these (setting_id, command) writes in order.
     Commands(Vec<(String, String)>),
     /// Keep the history record, but do not offer a restore that would fail or pretend.
     Unavailable(String),
+}
+
+pub fn plan_history_restore_with_absent(
+    setting_id: &str,
+    previous: &SettingValue,
+    previous_absent: bool,
+    recorded_command: &SettingValue,
+) -> HistoryRestore {
+    if !crate::is_command_setting(setting_id) && previous_absent {
+        return HistoryRestore::DeleteValue;
+    }
+    plan_history_restore(setting_id, previous, recorded_command)
 }
 
 pub fn plan_history_restore(
@@ -662,9 +677,6 @@ fn restore_pause(previous: &SettingValue, cmd: &str) -> HistoryRestore {
     if prev == "7d"
         || prev == "14d"
         || prev == "35d"
-        || prev == "90d"
-        || prev == "indefinite"
-        || prev == "paused"
         || prev.contains("|until=")
     {
         return HistoryRestore::Commands(vec![("update.pause_updates".into(), prev.to_string())]);

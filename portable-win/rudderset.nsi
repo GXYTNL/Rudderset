@@ -9,7 +9,7 @@ ManifestSupportedOS all
 !include "MUI2.nsh"
 
 !define APP_NAME "Rudderset"
-!define APP_VERSION "0.1.4"
+!define APP_VERSION "0.1.5"
 !define APP_PUBLISHER "GXYTNL"
 !define APP_EXE "Rudderset.exe"
 !define UNINSTALL_REG_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Rudderset"
@@ -70,7 +70,6 @@ Section "Rudderset 主程序（必选）" SecCore
   SetOutPath "$INSTDIR"
   File "Rudderset.exe"
   File /nonfatal "WebView2Loader.dll"
-  File /nonfatal "rudderset-server.exe"
   File /nonfatal "README.txt"
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -106,7 +105,6 @@ SectionEnd
 Section "Uninstall"
   Delete "$INSTDIR\Rudderset.exe"
   Delete "$INSTDIR\WebView2Loader.dll"
-  Delete "$INSTDIR\rudderset-server.exe"
   Delete "$INSTDIR\README.txt"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"

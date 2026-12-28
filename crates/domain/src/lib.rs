@@ -307,7 +307,11 @@ pub struct PlannedChange {
     pub setting_id: String,
     pub title_zh: String,
     pub previous_value: SettingValue,
+    #[serde(default)]
+    pub previous_value_absent: bool,
     pub target_value: SettingValue,
+    #[serde(default)]
+    pub delete_on_apply: bool,
     pub risk_level: RiskLevel,
     pub permission_scope: PermissionScope,
     pub recoverable: bool,
@@ -352,7 +356,11 @@ pub struct OperationResult {
 pub struct AppliedChange {
     pub setting_id: String,
     pub previous_value: SettingValue,
+    #[serde(default)]
+    pub previous_value_absent: bool,
     pub target_value: SettingValue,
+    #[serde(default)]
+    pub deleted: bool,
     pub verified_value: SettingValue,
     pub matched: bool,
 }
@@ -426,6 +434,8 @@ pub struct OperationHistoryEntry {
     pub setting_id: String,
     pub title_zh: String,
     pub previous_value: SettingValue,
+    #[serde(default)]
+    pub previous_value_absent: bool,
     pub new_value: SettingValue,
     pub verified_value: SettingValue,
     pub risk_level: RiskLevel,

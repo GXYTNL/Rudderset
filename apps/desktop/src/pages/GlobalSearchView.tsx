@@ -12,11 +12,15 @@ import { FluentSelect } from "../components/FluentSelect";
 
 interface Props {
   searchHistory: string[];
+  initialQuery?: string;
   onNavigateSetting: (cat: SettingCategory, settingId: string) => void;
 }
 
-export const GlobalSearchView: React.FC<Props> = ({ searchHistory, onNavigateSetting }) => {
-  const [text, setText] = useState("");
+export const GlobalSearchView: React.FC<Props> = ({ searchHistory, initialQuery = "", onNavigateSetting }) => {
+  const [text, setText] = useState(initialQuery);
+  useEffect(() => {
+    if (initialQuery) setText(initialQuery);
+  }, [initialQuery]);
   const [status, setStatus] = useState<ImplementationStatus | "">("");
   const [maxRisk, setMaxRisk] = useState<RiskLevel | "">("");
   const [hits, setHits] = useState<SearchHit[]>([]);

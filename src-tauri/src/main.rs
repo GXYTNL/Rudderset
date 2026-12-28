@@ -7,12 +7,45 @@ use new_settings_domain::{
 };
 use new_settings_search_engine::{SearchQuery, SearchResponse};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 struct ManagedCore(Arc<AppCore>);
+
+struct StartupDeepLink(Mutex<Option<String>>);
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct CliLaunchOptions {
+    start_minimized: bool,
+    deep_link: Option<String>,
+}
+
+fn parse_cli_args<I, S>(args: I) -> CliLaunchOptions
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let mut opts = CliLaunchOptions::default();
+    for arg in args {
+        let a = arg.as_ref().trim();
+        if a.eq_ignore_ascii_case("--minimized") || a == "-m" {
+            opts.start_minimized = true;
+        } else if opts.deep_link.is_none()
+            && a.len() >= "rudderset://".len()
+            && a[.."rudderset://".len()].eq_ignore_ascii_case("rudderset://")
+        {
+            opts.deep_link = Some(a.to_string());
+        }
+    }
+    opts
+}
+
+#[tauri::command]
+fn get_startup_deep_link(state: State<'_, StartupDeepLink>) -> Option<String> {
+    state.0.lock().ok().and_then(|mut g| g.take())
+}
 
 fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -363,14 +396,19 @@ fn get_windows_theme_info() -> WindowsThemeInfo {
 }
 
 fn main() {
+    let cli = parse_cli_args(std::env::args().skip(1));
+    let start_minimized = cli.start_minimized && cli.deep_link.is_none();
+    let initial_deep_link = cli.deep_link;
+
     tauri::Builder::default()
-        .setup(|app| {
+        .setup(move |app| {
             let data_dir: PathBuf = app
                 .path()
                 .app_data_dir()
                 .unwrap_or_else(|_| PathBuf::from(".new-settings-data"));
             let core = AppCore::new(data_dir).expect("failed to initialize AppCore");
             app.manage(ManagedCore(Arc::new(core)));
+            app.manage(StartupDeepLink(Mutex::new(initial_deep_link.clone())));
 
             // Build system tray icon immediately on launch
             let show_item = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
@@ -412,6 +450,12 @@ fn main() {
             }
 
             tray_builder.build(app)?;
+
+            if start_minimized {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.hide();
+                }
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -448,8 +492,32 @@ fn main() {
             window_is_maximized,
             window_start_dragging,
             window_request_close,
-            get_windows_theme_info
+            get_windows_theme_info,
+            get_startup_deep_link
         ])
         .run(tauri::generate_context!())
         .expect("error while running Rudderset Tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_minimized_and_deep_link_cli_args() {
+        let m = parse_cli_args(["--minimized"]);
+        assert!(m.start_minimized);
+        assert_eq!(m.deep_link, None);
+
+        let dl = parse_cli_args(["rudderset://settings/network_and_internet"]);
+        assert!(!dl.start_minimized);
+        assert_eq!(
+            dl.deep_link.as_deref(),
+            Some("rudderset://settings/network_and_internet")
+        );
+
+        let both = parse_cli_args(["--minimized", "RUDDERSET://search?q=proxy"]);
+        assert!(both.start_minimized);
+        assert_eq!(both.deep_link.as_deref(), Some("RUDDERSET://search?q=proxy"));
+    }
 }

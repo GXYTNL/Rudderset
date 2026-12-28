@@ -2787,6 +2787,74 @@ impl WindowsNativeProvider {
         snapped.to_string()
     }
 
+    fn start_menu_shortcut_path() -> Option<std::path::PathBuf> {
+        std::env::var_os("APPDATA").map(|appdata| {
+            std::path::PathBuf::from(appdata)
+                .join("Microsoft")
+                .join("Windows")
+                .join("Start Menu")
+                .join("Programs")
+                .join("Rudderset.lnk")
+        })
+    }
+
+    fn set_start_menu_shortcut(enable: bool) -> Result<(), DomainError> {
+        let path = Self::start_menu_shortcut_path().ok_or_else(|| {
+            DomainError::ProviderError("无法定位 %APPDATA% 开始菜单目录".into())
+        })?;
+        if enable {
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    DomainError::ProviderError(format!("创建开始菜单目录失败: {e}"))
+                })?;
+            }
+            let exe = std::env::current_exe().map_err(|e| {
+                DomainError::ProviderError(format!("无法获取当前程序路径: {e}"))
+            })?;
+            let work_dir = exe
+                .parent()
+                .map(|p| p.to_path_buf())
+                .unwrap_or_else(|| std::path::PathBuf::from("."));
+            let output = crate::hidden_command("powershell")
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut($env:RUDDERSET_LNK_PATH); $s.TargetPath = $env:RUDDERSET_EXE_PATH; $s.WorkingDirectory = $env:RUDDERSET_WORKDIR; $s.IconLocation = ($env:RUDDERSET_EXE_PATH + ',0'); $s.Description = 'Rudderset - Windows 11 Settings Companion'; $s.Save()",
+                ])
+                .env("RUDDERSET_LNK_PATH", &path)
+                .env("RUDDERSET_EXE_PATH", &exe)
+                .env("RUDDERSET_WORKDIR", &work_dir)
+                .output()
+                .map_err(|e| DomainError::ProviderError(format!("调用 PowerShell 创建快捷方式失败: {e}")))?;
+            if !output.status.success() {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                return Err(DomainError::ProviderError(format!(
+                    "创建开始菜单快捷方式失败: {}",
+                    stderr.trim()
+                )));
+            }
+            if !path.exists() {
+                return Err(DomainError::ProviderError(format!(
+                    "快捷方式创建后未找到文件: {}",
+                    path.display()
+                )));
+            }
+        } else {
+            if path.exists() {
+                std::fs::remove_file(&path).map_err(|e| {
+                    DomainError::ProviderError(format!("删除开始菜单快捷方式失败: {e}"))
+                })?;
+            }
+            // Clean up any legacy 0.1.4 registry flag if present
+            let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+            if let Ok(key) = hkcu.open_subkey_with_flags(r"Software\NewSettings", KEY_ALL_ACCESS) {
+                let _ = key.delete_value("ShortcutsCreated");
+            }
+        }
+        Ok(())
+    }
+
     fn read_pause_updates_value() -> String {
         let end = Self::read_hklm_string(
             r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
@@ -2796,18 +2864,9 @@ impl WindowsNativeProvider {
         if end.is_empty() {
             return "off".into();
         }
-        let owned = Self::read_hklm_dword(
-            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
-            "RuddersetAuNoAutoOwned",
-            0,
-        ) != 0;
         let mode = if let Ok(end_t) = chrono::DateTime::parse_from_rfc3339(&end.replace('Z', "+00:00")) {
             let days = (end_t.with_timezone(&chrono::Utc) - chrono::Utc::now()).num_days();
-            if owned || days > 1000 {
-                "indefinite"
-            } else if days > 60 {
-                "90d"
-            } else if days > 20 {
+            if days > 20 {
                 "35d"
             } else if days > 10 {
                 "14d"
@@ -2817,7 +2876,7 @@ impl WindowsNativeProvider {
                 "off"
             }
         } else {
-            "paused"
+            "off"
         };
         if mode == "off" {
             "off".into()
@@ -2878,48 +2937,9 @@ impl WindowsNativeProvider {
         Ok(())
     }
 
-    fn apply_au_noauto_overlay() -> Result<(), DomainError> {
-        let owned = Self::read_hklm_dword(
-            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
-            "RuddersetAuNoAutoOwned",
-            0,
-        );
-        if owned != 0 {
-            Self::write_hklm_dword(
-                r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU",
-                "NoAutoUpdate",
-                1,
-            )?;
-            return Ok(());
-        }
-        let existing = {
-            let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-            match hklm.open_subkey(r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU") {
-                Ok(key) => key.get_value::<u32, _>("NoAutoUpdate").ok(),
-                Err(_) => None,
-            }
-        };
-        let prev = match existing {
-            Some(v) => v.to_string(),
-            None => "missing".to_string(),
-        };
-        Self::write_hklm_string(
-            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
-            "RuddersetAuNoAutoPrev",
-            &prev,
-        )?;
-        Self::write_hklm_dword(
-            r"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings",
-            "RuddersetAuNoAutoOwned",
-            1,
-        )?;
-        Self::write_hklm_dword(
-            r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU",
-            "NoAutoUpdate",
-            1,
-        )?;
-        Ok(())
-    }
+    // Note: apply_au_noauto_overlay intentionally removed in 0.1.5 so Rudderset
+    // never writes Policies\WindowsUpdate\AU\NoAutoUpdate (which disables automatic
+    // updates and triggers "managed by your organization").
 
     fn write_pause_window(
         start: &chrono::DateTime<chrono::Utc>,
@@ -2970,11 +2990,9 @@ impl WindowsNativeProvider {
                 "7d" => 7,
                 "14d" => 14,
                 "35d" => 35,
-                "90d" => 90,
-                "indefinite" | "paused" => 36500,
                 _ => {
                     return Err(DomainError::ValidationFailed(format!(
-                        "未知暂停模式 '{mode}'"
+                        "仅支持 Windows 原生非策略暂停时长（off/7d/14d/35d），不支持 '{mode}'"
                     )));
                 }
             };
@@ -2998,11 +3016,8 @@ impl WindowsNativeProvider {
 
         Self::write_pause_window(&start, &end)?;
 
-        if mode == "indefinite" || mode == "paused" {
-            Self::apply_au_noauto_overlay()?;
-        } else {
-            Self::restore_au_noauto_overlay()?;
-        }
+        // Always clean up any legacy 0.1.4 AU policy overlay; never write NoAutoUpdate=1.
+        Self::restore_au_noauto_overlay()?;
         Ok(())
     }
 
@@ -3483,11 +3498,9 @@ impl SystemProvider for WindowsNativeProvider {
                     .is_ok();
                 SettingValue::Bool(exists)
             }
-            "integration.win_i_hotkey" => {
-                SettingValue::Bool(Self::read_hkcu_dword(r"Software\NewSettings", "WinIHotkeyEnabled", 0) != 0)
-            }
+            "integration.win_i_hotkey" => SettingValue::Bool(false),
             "integration.start_menu_pin" => {
-                SettingValue::Bool(Self::read_hkcu_dword(r"Software\NewSettings", "ShortcutsCreated", 0) != 0)
+                SettingValue::Bool(Self::start_menu_shortcut_path().map(|p| p.exists()).unwrap_or(false))
             }
 
             "personalization.wallpaper_fit" => SettingValue::String(Self::wallpaper_fit_from_reg()),
@@ -4869,11 +4882,14 @@ impl SystemProvider for WindowsNativeProvider {
                     let _ = run_key.delete_value("NewSettings");
                 }
             }
-            ("integration.win_i_hotkey", SettingValue::Bool(enable)) => {
-                Self::write_hkcu_dword(r"Software\NewSettings", "WinIHotkeyEnabled", if *enable { 1 } else { 0 })?;
+            ("integration.win_i_hotkey", SettingValue::Bool(_)) => {
+                return Err(DomainError::OperationNotPermitted(
+                    "integration.win_i_hotkey".into(),
+                    "Windows 资源管理器保留 Win+I 快捷键，Rudderset 不安装全局键盘钩子。请通过开始菜单、托盘或 rudderset:// 协议启动。".into(),
+                ));
             }
             ("integration.start_menu_pin", SettingValue::Bool(enable)) => {
-                Self::write_hkcu_dword(r"Software\NewSettings", "ShortcutsCreated", if *enable { 1 } else { 0 })?;
+                Self::set_start_menu_shortcut(*enable)?;
             }
 
                         ("personalization.wallpaper_fit", SettingValue::String(mode)) => {
@@ -6698,17 +6714,129 @@ impl SystemProvider for WindowsNativeProvider {
         }
     }
 
+    fn value_exists(&self, setting_id: &str) -> Result<bool, DomainError> {
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let exists = match setting_id {
+            "privacy.activity_history" => hklm
+                .open_subkey(r"SOFTWARE\Policies\Microsoft\Windows\System")
+                .and_then(|k| k.get_raw_value("EnableActivityFeed"))
+                .is_ok(),
+            "privacy.diagnostic_level" => hklm
+                .open_subkey(r"SOFTWARE\Policies\Microsoft\Windows\DataCollection")
+                .and_then(|k| k.get_raw_value("AllowTelemetry"))
+                .is_ok(),
+            "system.recycle_confirm_delete" => hkcu
+                .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer")
+                .and_then(|k| k.get_raw_value("ConfirmFileDelete"))
+                .is_ok(),
+            "accounts.signin_info_restart" => hklm
+                .open_subkey(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System")
+                .and_then(|k| k.get_raw_value("DisableAutomaticRestartSignOn"))
+                .is_ok(),
+            "advanced.uac_prompt_policy" => hklm
+                .open_subkey(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System")
+                .and_then(|k| k.get_raw_value("ConsentPromptBehaviorAdmin"))
+                .is_ok(),
+            "integration.start_menu_pin" => Self::start_menu_shortcut_path()
+                .map(|p| p.exists())
+                .unwrap_or(false),
+            "integration.protocol_handler" => hkcu.open_subkey(r"Software\Classes\rudderset").is_ok(),
+            "integration.auto_start_tray" => hkcu
+                .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
+                .and_then(|k| k.get_raw_value("NewSettings"))
+                .is_ok(),
+            _ => true,
+        };
+        Ok(exists)
+    }
+
+    fn delete_setting_value(&self, setting_id: &str) -> Result<(), DomainError> {
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let delete_reg_value = |root: &RegKey, subkey: &str, name: &str| -> Result<(), DomainError> {
+            match root.open_subkey_with_flags(subkey, KEY_ALL_ACCESS) {
+                Ok(key) => {
+                    match key.delete_value(name) {
+                        Ok(()) => Ok(()),
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                        Err(e) => Err(DomainError::ProviderError(format!(
+                            "删除注册表值 {subkey}\\{name} 失败: {e}"
+                        ))),
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(DomainError::ProviderError(format!(
+                    "打开注册表键 {subkey} 失败（可能需要管理员权限）: {e}"
+                ))),
+            }
+        };
+        match setting_id {
+            "privacy.activity_history" => {
+                let p = r"SOFTWARE\Policies\Microsoft\Windows\System";
+                delete_reg_value(&hklm, p, "EnableActivityFeed")?;
+                delete_reg_value(&hklm, p, "PublishUserActivities")?;
+                delete_reg_value(&hklm, p, "UploadUserActivities")?;
+                Ok(())
+            }
+            "privacy.diagnostic_level" => {
+                let p = r"SOFTWARE\Policies\Microsoft\Windows\DataCollection";
+                delete_reg_value(&hklm, p, "AllowTelemetry")?;
+                let _ = hklm.delete_subkey(p); // succeeds only if empty
+                Ok(())
+            }
+            "system.recycle_confirm_delete" => {
+                delete_reg_value(
+                    &hkcu,
+                    r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer",
+                    "ConfirmFileDelete",
+                )
+            }
+            "accounts.signin_info_restart" => {
+                delete_reg_value(
+                    &hklm,
+                    r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
+                    "DisableAutomaticRestartSignOn",
+                )
+            }
+            "advanced.uac_prompt_policy" => {
+                delete_reg_value(
+                    &hklm,
+                    r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
+                    "ConsentPromptBehaviorAdmin",
+                )
+            }
+            "integration.start_menu_pin" => Self::set_start_menu_shortcut(false),
+            "integration.protocol_handler" => {
+                let _ = hkcu.delete_subkey_all(r"Software\Classes\rudderset");
+                Ok(())
+            }
+            "integration.auto_start_tray" => delete_reg_value(
+                &hkcu,
+                r"Software\Microsoft\Windows\CurrentVersion\Run",
+                "NewSettings",
+            ),
+            _ => Err(DomainError::OperationNotPermitted(
+                setting_id.to_string(),
+                "该设置项未定义底层值删除路径".to_string(),
+            )),
+        }
+    }
+
     fn integration_status(&self) -> IntegrationStatus {
         let read_bool = |id: &str| matches!(self.read_setting(id), Ok(SettingValue::Bool(true)));
+        let desktop_shortcut = std::env::var_os("USERPROFILE")
+            .map(|p| std::path::PathBuf::from(p).join("Desktop").join("Rudderset.lnk").exists())
+            .unwrap_or(false);
         IntegrationStatus {
-            win_i_hotkey_enabled: read_bool("integration.win_i_hotkey"),
+            win_i_hotkey_enabled: false,
             protocol_registered: read_bool("integration.protocol_handler"),
             start_menu_pinned: read_bool("integration.start_menu_pin"),
-            taskbar_pinned: read_bool("integration.start_menu_pin"),
-            desktop_shortcut: read_bool("integration.start_menu_pin"),
+            taskbar_pinned: false,
+            desktop_shortcut,
             auto_start_tray: read_bool("integration.auto_start_tray"),
             system_settings_intact: true,
-            explanation_zh: "Windows 11 通过 TrustedInstaller 保护 SystemSettings.exe。Rudderset 绝不修改系统受保护文件，而是通过安全可逆的 Win+I 快捷键接管、new-settings:// 协议注册与托盘驻留实现一键替代，随时可一键还原默认。".to_string(),
+            explanation_zh: "Windows 11 通过 TrustedInstaller 保护 SystemSettings.exe 并保留 Win+I 快捷键。Rudderset 绝不修改系统受保护文件，也不安装全局键盘钩子，而是通过安全可逆的 rudderset:// 协议注册、托盘驻留（--minimized）与开始菜单快捷方式提供快速入口，随时可一键还原默认。".to_string(),
         }
     }
 
