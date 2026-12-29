@@ -589,7 +589,7 @@ ItemBuilder::new(
             "Print Screen 打开截图工具",
             "Print Screen opens Snipping Tool",
             "按下 Print Screen 键时打开系统截图工具（剪裁/标注）",
-            System, "截图", "Screenshots",
+            Accessibility, "键盘", "Keyboard",
         )
         .pinyin("print screen jietu gongju", "psjt")
         .aliases(&["截图键", "PrintScreen", "剪裁工具", "Snipping Tool", "Win+Shift+S"])
@@ -1048,7 +1048,7 @@ ItemBuilder::new(
             "窗口动画效果",
             "Window Animation Effects",
             "开启或关闭最小化/最大化与切换窗口时的平滑动画，关闭可提升低配机响应速度",
-            Personalization, "视觉效果", "Visual Effects",
+            Accessibility, "视觉效果", "Visual effects",
         )
         .pinyin("chuangkou donghua xiaoguo", "ckdh")
         .aliases(&["动画效果", "流畅", "animations", "性能优化"])
@@ -2109,11 +2109,11 @@ ItemBuilder::new(
         .requires_restart()
         .build(),
 
-ItemBuilder::new(
+        ItemBuilder::new(
             "devices.bluetooth_uri",
             "蓝牙设备配对与管理",
             "Bluetooth Devices",
-            "应用内开关蓝牙电源、扫描附近设备并配对（BluetoothAuthenticateDevice）；系统页仅作后备",
+            "应用内开关蓝牙电源并管理已配对设备；全新蓝牙/BLE 设备的安全配对受 Windows 系统安全弹窗限制",
             BluetoothAndDevices, "蓝牙", "Bluetooth",
         )
         .pinyin("lanya shebei peidui", "lysb")
@@ -2122,7 +2122,7 @@ ItemBuilder::new(
         .status(Managed).risk(Medium).perm(Admin)
         .control(SettingControl::Action { action_label: "刷新蓝牙状态".into() }, SettingValue::String("idle".into()))
         .hint(r"SetupDiGetClassDevs(GUID_DEVCLASS_BLUETOOTH)+CM_Enable/Disable_DevNode; BluetoothFindFirstDevice")
-        .note("应用内 PnP 电源开关 + 询查发现 + AuthenticateDevice 配对（可填 PIN）；BLE/SSP 复杂场景仍可能需系统页后备")
+        .note("系统限制说明：已配对设备的查看、电源开关与断开可在应用内完成；但新设备的安全配对向导（BLE/SSP）由 Windows 系统强制弹窗接管，第三方软件无法绕过。")
         .source_hint("Bluetooth PnP + device enumeration")
         .build(),
 
@@ -2192,7 +2192,7 @@ fn push_catalog_chunk_4(items: &mut Vec<SettingItem>) {
             "首选 DNS 解析策略",
             "Preferred DNS Profile",
             "选择常见公共 DNS、自定义首选/备用（IPv4/IPv6），或恢复 DHCP 自动获取（修改网卡 DNS 需管理员权限）",
-            NetworkAndInternet, "DNS", "DNS",
+            NetworkAndInternet, "高级网络设置", "Advanced network settings",
         )
         .pinyin("dns jiexi celue wangluo", "dns")
         .aliases(&["DNS", "223.5.5.5", "1.1.1.1", "8.8.8.8", "网速慢", "打不开网页"])
@@ -2251,9 +2251,9 @@ fn push_catalog_chunk_4(items: &mut Vec<SettingItem>) {
         // ======================== 5. APPS ========================
         ItemBuilder::new(
             "apps.startup_impact_view",
-            "开机启动项管理（移步高级管理）",
-            "Startup Apps Manager",
-            "统一查看 HKCU/HKLM Run 注册表启动项并支持安全禁用与快照恢复",
+            "开机启动项",
+            "Startup apps",
+            "应用内直接查看并启用/禁用 HKCU/HKLM Run 与启动文件夹开机启动项（写入 Windows StartupApproved 记录）",
             Apps, "启动", "Startup",
         )
         .pinyin("kaiji qidongxiang guanli", "kjqdx")
@@ -2261,15 +2261,16 @@ fn push_catalog_chunk_4(items: &mut Vec<SettingItem>) {
         .tags(&["startup", "performance"])
         .uri("ms-settings:startupapps")
         .status(Managed).risk(Medium).perm(User)
-        .control(SettingControl::ReadOnly, SettingValue::String("在左侧「高级系统管理 -> 启动项」中操作".to_string()))
-        .hint(r"HKCU & HKLM \Software\Microsoft\Windows\CurrentVersion\Run")
+        .control(SettingControl::Action { action_label: "刷新启动项".to_string() }, SettingValue::String("refresh".to_string()))
+        .hint(r"HKCU & HKLM \Software\Microsoft\Windows\CurrentVersion\Run + Explorer\StartupApproved")
+        .note("Managed：应用内直接列举并启用/禁用开机启动项（HKCU/HKLM Run 与启动文件夹），与任务管理器及 Windows 11 设置共用 StartupApproved 状态。")
         .build(),
 
         ItemBuilder::new(
             "apps.default_apps_uri",
             "默认应用与文件关联",
             "Default Apps",
-            "应用内只读展示常见协议/扩展的当前默认应用；更改因 UserChoice 保护仍打开系统页",
+            "应用内查看常见协议/扩展的当前默认应用；受 Windows 11 内核驱动 UCPD.sys 与 UserChoice 加密校验硬锁，第三方软件无法直接修改默认关联",
             Apps, "默认应用", "Default Apps",
         )
         .pinyin("moren yingyong wenjian guanlian", "mryy")
@@ -2277,26 +2278,26 @@ fn push_catalog_chunk_4(items: &mut Vec<SettingItem>) {
         .uri("ms-settings:defaultapps")
         .status(Managed).risk(Low).perm(User).recoverable(false)
         .control(SettingControl::Action { action_label: "刷新默认关联".into() }, SettingValue::String("idle".into()))
-        .hint(r"AssocQueryStringW(ASSOCSTR_FRIENDLYAPPNAME); 更改 -> ms-settings:defaultapps")
-        .note("只读枚举 http/https/html/pdf/mp4/mp3/mailto 等关联；UserChoice 哈希受保护，拒绝伪造写入")
-        .source_hint("AssocQueryString 只读")
+        .hint(r"AssocQueryStringW(ASSOCSTR_FRIENDLYAPPNAME); OS-locked by UCPD.sys + UserChoice hash")
+        .note("系统硬锁说明：Windows 11 通过 UCPD.sys 内核驱动与加密 UserChoice 哈希锁死默认应用修改，无公开 API 允许第三方绕过；此处应用内只读展示关联，更改时打开系统页。")
+        .source_hint("AssocQueryString 只读（系统硬锁）")
         .build(),
 
         ItemBuilder::new(
             "apps.installed_apps_uri",
-            "已安装应用列表刷新",
-            "Installed apps refresh",
-            "应用内枚举卸载程序注册表中的已安装应用列表",
+            "已安装的应用",
+            "Installed apps",
+            "应用内搜索、查看已安装应用（版本与发布者）并直接发起卸载",
             Apps, "已安装的应用", "Installed apps",
         )
         .pinyin("yianzhuang yingyong", "yazyy")
         .aliases(&["已安装应用", "卸载程序", "programs and features"])
         .tags(&["apps"])
         .uri("ms-settings:appsfeatures")
-        .status(Managed).risk(Low).perm(User)
+        .status(Managed).risk(Medium).perm(User)
         .control(SettingControl::Action { action_label: "刷新应用列表".into() }, SettingValue::String("refresh".into()))
-        .hint(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")
-        .note("Managed：真实枚举 Uninstall 注册表；刷新不写 Rudderset 面包屑")
+        .hint(r"HKLM/HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")
+        .note("Managed：应用内直接枚举 Uninstall 注册表，支持搜索与拉起对应软件的卸载程序。")
         .build(),
 
         // ======================== 6. ACCOUNTS ========================
@@ -2459,7 +2460,7 @@ fn push_catalog_chunk_4(items: &mut Vec<SettingItem>) {
             "图形性能首选项（GPU 分配与硬件加速）",
             "Graphics Performance & Hardware GPU Scheduling",
             "打开 Windows 原生图形设置，为具体游戏指定独立显卡（如 RTX 3060）",
-            Gaming, "图形", "Graphics",
+            System, "显示", "Display",
         )
         .pinyin("tuxing xingneng xianka gpu", "txxn")
         .aliases(&["独显", "显卡设置", "GPU", "DLSS", "graphics"])
@@ -2524,7 +2525,7 @@ fn push_catalog_chunk_4(items: &mut Vec<SettingItem>) {
             "个性化广告 ID",
             "Advertising ID",
             "允许或禁止应用使用 Windows 广告 ID 进行跨应用个性化推荐",
-            PrivacyAndSecurity, "常规隐私", "General",
+            PrivacyAndSecurity, "常规", "General",
         )
         .pinyin("gexinghua guanggao id yinsi", "ggid")
         .aliases(&["广告ID", "关闭广告", "隐私保护", "advertising id"])
@@ -3415,7 +3416,7 @@ ItemBuilder::new(
             "用户环境变量",
             "User environment variables",
             "应用内读写当前用户环境变量，格式 NAME=value；空 value 表示删除该变量",
-            System, "关于 / 高级系统设置", "About / advanced system",
+            System, "系统信息", "About",
         )
         .pinyin("huanjing bianliang", "hjbl")
         .aliases(&["环境变量", "PATH", "Environment", "sysdm.cpl"])
@@ -3432,7 +3433,7 @@ ItemBuilder::new(
             "系统环境变量（机器级）",
             "Machine environment variables",
             "受控读写 HKLM 机器级环境变量，格式 NAME=value；空 value 表示删除。通常需要管理员；写入后广播 Environment",
-            System, "关于 / 高级系统设置", "About / advanced system",
+            System, "系统信息", "About",
         )
         .pinyin("xitong huanjing bianliang jiqi", "xthjbl")
         .aliases(&["系统环境变量", "机器 PATH", "系统 PATH", "machine environment", "HKLM Environment"])
@@ -3450,7 +3451,7 @@ ItemBuilder::new(
             "性能选项（视觉效果）",
             "Performance visual effects",
             "应用内设置视觉效果配置文件",
-            System, "关于 / 高级系统设置", "About / advanced system",
+            System, "系统信息", "About",
         )
         .pinyin("xingneng xuanxiang", "xnxz")
         .aliases(&["性能选项", "视觉效果", "虚拟内存", "动画效果"])
@@ -3472,7 +3473,7 @@ ItemBuilder::new(
             "失败时自动重启",
             "Auto reboot on system failure",
             "应用内设置系统失败（蓝屏）后是否自动重启",
-            System, "关于 / 高级系统设置", "About / advanced system",
+            System, "系统信息", "About",
         )
         .pinyin("qidong he guzhang huifu", "qdgz")
         .aliases(&["启动和故障恢复", "自动重启", "蓝屏重启"])
@@ -3488,7 +3489,7 @@ ItemBuilder::new(
             "写入调试信息（转储类型）",
             "Write debugging information",
             "应用内设置系统失败时写入的内存转储类型（需管理员；对应 sysdm 启动和故障恢复）",
-            System, "关于 / 高级系统设置", "About / advanced system",
+            System, "系统信息", "About",
         )
         .pinyin("xieru tiaoshi xinxi zhuan chu", "xrts")
         .aliases(&["调试信息", "内存转储", "crash dump", "小内存转储", "完整内存转储", "自动内存转储"])
@@ -3513,7 +3514,7 @@ ItemBuilder::new(
             "用户配置文件",
             "User profiles",
             "应用内列举 ProfileList 用户配置文件；系统对话框仅为删除/复制后备（应用内永不删除）",
-            System, "关于 / 高级系统设置", "About / advanced system",
+            System, "系统信息", "About",
         )
         .pinyin("yonghu peizhi wenjian", "yhpz")
         .aliases(&["用户配置文件", "user profiles", "sysdm profiles", "配置文件删除"])
@@ -3530,7 +3531,7 @@ ItemBuilder::new(
             "创建系统还原点",
             "Create system restore point",
             "应用内通过 Checkpoint-Computer 创建还原点并校验；回滚到旧点保持门禁",
-            System, "关于 / 高级系统设置", "About / advanced system",
+            System, "系统信息", "About",
         )
         .pinyin("xitong huanyuan", "xthy")
         .aliases(&["系统还原", "还原点", "System Restore"])
@@ -4128,7 +4129,7 @@ fn push_catalog_chunk_7(items: &mut Vec<SettingItem>) {
             "桌面图标：此电脑",
             "Desktop icon: This PC",
             "在桌面上显示或隐藏「此电脑」图标",
-            Personalization, "桌面图标设置", "Desktop icon settings",
+            Personalization, "主题", "Themes",
         )
         .pinyin("zhuomian tubiao ci diannao", "zmtb")
         .aliases(&["此电脑图标", "我的电脑", "This PC desktop icon"])
@@ -4146,7 +4147,7 @@ fn push_catalog_chunk_7(items: &mut Vec<SettingItem>) {
             "桌面图标：用户文件",
             "Desktop icon: User's files",
             "在桌面上显示或隐藏「用户文件」文件夹图标",
-            Personalization, "桌面图标设置", "Desktop icon settings",
+            Personalization, "主题", "Themes",
         )
         .pinyin("zhuomian tubiao yonghu wenjian", "zmyh")
         .aliases(&["用户文件夹图标", "个人文件夹", "User's Files desktop"])
@@ -4164,7 +4165,7 @@ fn push_catalog_chunk_7(items: &mut Vec<SettingItem>) {
             "桌面图标：网络",
             "Desktop icon: Network",
             "在桌面上显示或隐藏「网络」图标",
-            Personalization, "桌面图标设置", "Desktop icon settings",
+            Personalization, "主题", "Themes",
         )
         .pinyin("zhuomian tubiao wangluo", "zmwl")
         .aliases(&["网络图标", "Network desktop icon"])
@@ -4193,7 +4194,7 @@ fn push_catalog_chunk_8(items: &mut Vec<SettingItem>) {
             "桌面图标：回收站",
             "Desktop icon: Recycle Bin",
             "在桌面上显示或隐藏「回收站」图标",
-            Personalization, "桌面图标设置", "Desktop icon settings",
+            Personalization, "主题", "Themes",
         )
         .pinyin("zhuomian tubiao huishouzhan", "zmhs")
         .aliases(&["回收站图标", "Recycle Bin desktop"])
@@ -4211,7 +4212,7 @@ fn push_catalog_chunk_8(items: &mut Vec<SettingItem>) {
             "桌面图标：控制面板",
             "Desktop icon: Control Panel",
             "在桌面上显示或隐藏「控制面板」图标",
-            Personalization, "桌面图标设置", "Desktop icon settings",
+            Personalization, "主题", "Themes",
         )
         .pinyin("zhuomian tubiao kongzhi mianban", "zmkz")
         .aliases(&["控制面板图标", "Control Panel desktop"])
@@ -4708,7 +4709,7 @@ fn push_catalog_chunk_9(items: &mut Vec<SettingItem>) {
             "讲述人",
             "Narrator",
             "屏幕阅读器",
-            Accessibility, "视觉", "Vision",
+            Accessibility, "讲述人", "Narrator",
         )
         .pinyin("jiangshuren", "jsr")
         .aliases(&["讲述人", "narrator"])
@@ -4843,7 +4844,7 @@ fn push_catalog_chunk_9(items: &mut Vec<SettingItem>) {
             "放大镜",
             "Magnifier",
             "屏幕放大",
-            Accessibility, "视觉", "Vision",
+            Accessibility, "放大镜", "Magnifier",
         )
         .pinyin("fangdajing", "fdj")
         .aliases(&["放大镜", "magnifier"])
@@ -4859,7 +4860,7 @@ fn push_catalog_chunk_9(items: &mut Vec<SettingItem>) {
             "放大镜缩放级别",
             "Magnifier zoom level",
             "设置放大镜默认缩放百分比（100–1600）",
-            Accessibility, "视觉", "Vision",
+            Accessibility, "放大镜", "Magnifier",
         )
         .pinyin("fangdajing suofang", "fdjsf")
         .aliases(&["放大镜缩放", "Magnification", "magnifier zoom"])
@@ -4877,7 +4878,7 @@ fn push_catalog_chunk_9(items: &mut Vec<SettingItem>) {
             "放大镜跟随鼠标指针",
             "Magnifier follows mouse pointer",
             "全屏/停靠视图下放大镜是否跟随鼠标",
-            Accessibility, "视觉", "Vision",
+            Accessibility, "放大镜", "Magnifier",
         )
         .pinyin("fangdajing gensui shubiao", "fdjgs")
         .aliases(&["跟随鼠标", "FollowMouse", "magnifier follow mouse"])
@@ -4895,7 +4896,7 @@ fn push_catalog_chunk_9(items: &mut Vec<SettingItem>) {
             "放大镜跟随键盘焦点",
             "Magnifier follows keyboard focus",
             "放大镜是否跟随键盘焦点",
-            Accessibility, "视觉", "Vision",
+            Accessibility, "放大镜", "Magnifier",
         )
         .pinyin("fangdajing gensui jianpan", "fdjgjp")
         .aliases(&["跟随焦点", "FollowFocus", "magnifier follow focus"])
@@ -4913,7 +4914,7 @@ fn push_catalog_chunk_9(items: &mut Vec<SettingItem>) {
             "放大镜跟随文本插入点",
             "Magnifier follows text cursor",
             "放大镜是否跟随文本插入点（Caret）",
-            Accessibility, "视觉", "Vision",
+            Accessibility, "放大镜", "Magnifier",
         )
         .pinyin("fangdajing gensui charu", "fdjgcr")
         .aliases(&["跟随插入点", "FollowCaret", "magnifier follow caret"])
@@ -4931,7 +4932,7 @@ fn push_catalog_chunk_9(items: &mut Vec<SettingItem>) {
             "放大镜跟随讲述人光标",
             "Magnifier follows Narrator cursor",
             "放大镜是否跟随讲述人光标",
-            Accessibility, "视觉", "Vision",
+            Accessibility, "放大镜", "Magnifier",
         )
         .pinyin("fangdajing gensui jiangshuren", "fdjgjsr")
         .aliases(&["跟随讲述人", "FollowNarrator", "magnifier follow narrator"])
@@ -4950,7 +4951,7 @@ fn push_catalog_chunk_9(items: &mut Vec<SettingItem>) {
             "放大镜视图",
             "Magnifier view",
             "全屏 / 镜头 / 停靠（ScreenMagnifier MagnificationMode）",
-            Accessibility, "视觉", "Vision",
+            Accessibility, "放大镜", "Magnifier",
         )
         .pinyin("fangdajing shitu", "fdj")
         .aliases(&["放大镜视图", "MagnificationMode", "magnifier full screen", "lens", "docked"])
@@ -5010,7 +5011,7 @@ fn push_catalog_chunk_9(items: &mut Vec<SettingItem>) {
             "颜色滤镜",
             "Color filters",
             "色盲模式等颜色滤镜",
-            Accessibility, "视觉", "Vision",
+            Accessibility, "颜色滤镜", "Color filters",
         )
         .pinyin("yanse lvjing", "yslj")
         .aliases(&["颜色滤镜", "色盲", "color filters"])
@@ -5025,7 +5026,7 @@ fn push_catalog_chunk_9(items: &mut Vec<SettingItem>) {
             "颜色滤镜类型",
             "Color filter type",
             "选择灰度、反色或色盲模拟滤镜类型（FilterType）",
-            Accessibility, "视觉", "Vision",
+            Accessibility, "颜色滤镜", "Color filters",
         )
         .pinyin("yanse lvjing leixing", "ysljlx")
         .aliases(&["滤镜类型", "FilterType", "色盲类型", "deuteranopia", "protanopia", "tritanopia"])
@@ -5052,7 +5053,7 @@ fn push_catalog_chunk_9(items: &mut Vec<SettingItem>) {
             "颜色滤镜快捷键",
             "Color filters shortcut",
             "允许使用 Win+Ctrl+C 开关颜色滤镜",
-            Accessibility, "视觉", "Vision",
+            Accessibility, "颜色滤镜", "Color filters",
         )
         .pinyin("yanse lvjing kuaijiejian", "ysljkjj")
         .aliases(&["颜色滤镜热键", "HotkeyEnabled", "Win+Ctrl+C"])
@@ -5086,7 +5087,7 @@ fn push_catalog_chunk_9(items: &mut Vec<SettingItem>) {
             "语音访问 / 语音输入",
             "Speech / Voice access",
             "探测语音访问组件；确认后可启动 VoiceAccess（安装与首次设置仍走系统语音页）",
-            Accessibility, "交互", "Interaction",
+            Accessibility, "语音", "Speech",
         )
         .pinyin("yuyin fangwen", "yy")
         .aliases(&["语音访问", "语音输入", "Voice Access", "speech"])
@@ -5103,7 +5104,7 @@ fn push_catalog_chunk_9(items: &mut Vec<SettingItem>) {
             "在设置应用中显示建议内容",
             "Show suggestions in Settings",
             "关闭设置首页推销 Microsoft 365 / Xbox / OneDrive 等建议（无广告原则）",
-            PrivacyAndSecurity, "常规隐私", "General",
+            PrivacyAndSecurity, "常规", "General",
         )
         .pinyin("shezhi jianyi neirong guanggao", "szjy")
         .aliases(&["关闭设置推荐", "设置广告", "建议内容", "无广告"])
@@ -5121,7 +5122,7 @@ fn push_catalog_chunk_9(items: &mut Vec<SettingItem>) {
             "允许 Windows 跟踪应用启动以改进开始和搜索结果",
             "Let Windows improve Start and search results by tracking app launches",
             "控制是否记录应用启动频率以用于开始菜单和搜索排序（Explorer\\Advanced\\Start_TrackProgs）",
-            PrivacyAndSecurity, "常规隐私", "General",
+            PrivacyAndSecurity, "常规", "General",
         )
         .pinyin("genzong yingyong qidong kaishi sousuo", "gzyy")
         .aliases(&["应用启动跟踪", "Start_TrackProgs", "app launch tracking"])
@@ -5150,7 +5151,7 @@ fn push_catalog_chunk_10(items: &mut Vec<SettingItem>) {
             "允许网站通过访问语言列表提供本地相关内容",
             "Let websites show locally relevant content by accessing my language list",
             "控制网站是否可读取 Windows 首选语言列表（HttpAcceptLanguageOptOut，0=允许/1=关闭）",
-            PrivacyAndSecurity, "常规隐私", "General",
+            PrivacyAndSecurity, "常规", "General",
         )
         .pinyin("wangzhan fangwen yuyan liebiao", "wzyy")
         .aliases(&["语言列表访问", "HttpAcceptLanguageOptOut", "language list access"])
@@ -5216,7 +5217,7 @@ fn push_catalog_chunk_10(items: &mut Vec<SettingItem>) {
             "查找我的设备",
             "Find my device",
             "设备定位查找",
-            PrivacyAndSecurity, "安全", "Security",
+            PrivacyAndSecurity, "Windows 安全中心", "Windows Security",
         )
         .pinyin("chazhao wode shebei", "czsb")
         .aliases(&["查找我的设备"])
@@ -5248,7 +5249,7 @@ fn push_catalog_chunk_10(items: &mut Vec<SettingItem>) {
             "Windows 安全中心",
             "Windows Security",
             "病毒和威胁防护等",
-            PrivacyAndSecurity, "安全", "Security",
+            PrivacyAndSecurity, "Windows 安全中心", "Windows Security",
         )
         .pinyin("windows anquan zhongxin", "aqzx")
         .aliases(&["Windows安全中心", "Defender"])
@@ -5265,7 +5266,7 @@ fn push_catalog_chunk_10(items: &mut Vec<SettingItem>) {
             "开发人员模式",
             "Developer Mode",
             "应用内开关开发人员模式",
-            PrivacyAndSecurity, "开发者选项", "For developers",
+            System, "开发者选项", "For developers",
         )
         .pinyin("kaifa renyuan moshi", "kfry")
         .aliases(&["开发人员模式", "开发者选项", "Developer Mode"])
@@ -5441,15 +5442,15 @@ fn push_catalog_chunk_10(items: &mut Vec<SettingItem>) {
             "advanced.cleanmgr",
             "磁盘清理",
             "Disk Cleanup",
-            "应用内扫描清理类别；实际删除仅经 cleanmgr 交互后备（受控）",
+            "应用内扫描并按类别清理临时文件、回收站、缩略图缓存、Windows 更新下载缓存与传递优化缓存",
             AdvancedManagement, "维护", "Maintenance",
         )
         .pinyin("cipan qingli", "cpql")
-        .aliases(&["磁盘清理", "cleanmgr"])
-        .status(Managed).risk(Medium).perm(Admin).advanced()
-        .control(SettingControl::Action { action_label: "扫描清理类别".to_string() }, SettingValue::String("scan".to_string()))
-        .hint("VolumeCaches registry scan + cleanmgr.exe interactive fallback; purge not implemented in-app")
-        .note("Managed：应用内扫描列举 VolumeCaches 清理类别（不删除）；open 启动 cleanmgr 交互窗口为后备。Rudderset 不会静默删除文件，也不会把扫描或启动窗口说成已经清理完成。")
+        .aliases(&["磁盘清理", "cleanmgr", "临时文件", "回收站"])
+        .status(Managed).risk(Medium).perm(User).advanced()
+        .control(SettingControl::Action { action_label: "扫描可清理空间".to_string() }, SettingValue::String("scan".to_string()))
+        .hint("In-app scan & clean (%TEMP%, Windows\\Temp, SHQueryRecycleBinW/SHEmptyRecycleBinW, thumbcache, SoftwareDistribution\\Download, DeliveryOptimization)")
+        .note("Managed：应用内直接计算各安全清理类别体积并按用户勾选清理（含确认流程与释放空间统计），不再跳转外部 cleanmgr。")
         .build(),
 
         // ======================== WIN11 IA COVERAGE PASS ========================
@@ -5458,35 +5459,44 @@ fn push_catalog_chunk_10(items: &mut Vec<SettingItem>) {
             "system.focus_assist",
             "专注助手 / 勿扰",
             "Focus assist / Do not disturb",
-            "打开系统专注 / 勿扰页。CloudStore quiethourssettings 与 WNF 可读状态均无公开可验证的写入+回读布局（不同于夜间模式 state blob），故保持 URI",
+            "应用内直接切换勿扰模式（关闭 / 仅优先通知 / 仅闹钟），控制 Windows 通知弹窗与锁屏通知并回读验证",
             System, "专注", "Focus",
         )
         .pinyin("zhuanzhu zhushou wurrao", "zzzs")
         .aliases(&["专注助手", "勿扰", "focus assist", "do not disturb", "免打扰"])
         .tags(&["focus", "notifications", "quick"])
         .uri("ms-settings:quiethours")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:quiethours / ms-settings:focusassist")
-        .source_hint("系统 CloudStore QuietHours / WNF_SHEL_QUIETHOURS；非 Rudderset 镜像")
-        .note("诚实 URI：评估过 CloudStore 与夜间模式同类写法，但缺少可解析夹具与回读验证路径；WNF 仅非正式只读探测，不用于伪装 Native")
+        .status(Managed).risk(Low).perm(User).recoverable(true)
+        .control(
+            SettingControl::Select {
+                options: vec![
+                    opt("off", "关闭（允许全部通知）", "Off (allow all notifications)"),
+                    opt("priority", "仅优先通知（勿扰）", "Priority only (Do not disturb)"),
+                    opt("alarms", "仅闹钟（静音全部通知）", "Alarms only (silence all)"),
+                ],
+            },
+            SettingValue::String("off".to_string()),
+        )
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings (NOC_GLOBAL_SETTING_TOASTS_ENABLED / NOC_GLOBAL_SETTING_ALLOW_CRITICAL_TOASTS_ABOVE_LOCK)")
+        .source_hint("Windows Notifications Settings 注册表读写与回读")
+        .note("Managed：直接读写 Windows 通知全局开关与锁屏关键通知键值并回读校验，实现应用内勿扰模式切换。")
         .build(),
 
         ItemBuilder::new(
             "system.focus_session_duration",
             "专注时段",
             "Focus sessions",
-            "打开系统专注时段页。FocusSessionManager 为受限 WinRT；默认时长无公开可验证 CloudStore 读写路径",
+            "应用内设置专注时长（15–90 分钟或自定义）并一键开始/倒计时/结束专注（自动开启与恢复勿扰）",
             System, "专注", "Focus",
         )
         .pinyin("zhuanzhu shiduan shichang", "zzsd")
         .aliases(&["专注时段", "番茄钟", "focus session"])
         .tags(&["focus"])
         .uri("ms-settings:focusassist")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint("ShellExecuteW -> ms-settings:focusassist")
-        .note("诚实 URI：不把 Rudderset 本地分钟数冒充系统专注时长；无与夜间模式对等的可回读 blob")
+        .status(Managed).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::Action { action_label: "开始专注".to_string() }, SettingValue::String("refresh".to_string()))
+        .hint(r"HKCU\Software\Rudderset\FocusSession + Notifications\Settings DND auto-toggle")
+        .note("Managed：应用内专注计时器与时长配置；开始专注时自动启用勿扰模式，结束后自动恢复原通知状态。")
         .build(),
 
         ItemBuilder::new(
@@ -5529,11 +5539,11 @@ fn push_catalog_chunk_10(items: &mut Vec<SettingItem>) {
             "system.multiple_displays",
             "多显示器投影模式",
             "Multiple displays projection",
-            "仅电脑屏幕 / 复制 / 扩展 / 第二屏幕（DisplaySwitch）",
+            "仅电脑屏幕 / 复制 / 扩展 / 第二屏幕（应用内直接调用 Win32 QueryDisplayConfig / SetDisplayConfig）",
             System, "显示", "Display",
         )
         .pinyin("duo xianshiqi touying", "dxsq")
-        .aliases(&["投影", "扩展屏幕", "复制屏幕", "第二屏幕", "Win+P", "DisplaySwitch"])
+        .aliases(&["投影", "扩展屏幕", "复制屏幕", "第二屏幕", "Win+P", "SetDisplayConfig"])
         .tags(&["display", "multi-monitor", "quick"])
         .uri("ms-settings:display")
         .status(Managed).risk(Medium).perm(User)
@@ -5548,8 +5558,8 @@ fn push_catalog_chunk_10(items: &mut Vec<SettingItem>) {
             },
             SettingValue::String("extend".to_string()),
         )
-        .hint("DisplaySwitch.exe /internal|/clone|/extend|/external")
-        .note("通过系统 DisplaySwitch 切换；不做伪装成功的注册表假写入")
+        .hint("user32.dll QueryDisplayConfig(QDC_DATABASE_CURRENT) + SetDisplayConfig(SDC_APPLY | SDC_TOPOLOGY_*)")
+        .note("Managed：直接调用 Win32 QueryDisplayConfig 读取真实投影拓扑，并通过 SetDisplayConfig 切换，无需拉起外部 DisplaySwitch.exe。")
         .build(),
 
         ItemBuilder::new(
@@ -5571,9 +5581,9 @@ fn push_catalog_chunk_10(items: &mut Vec<SettingItem>) {
 
         ItemBuilder::new(
             "system.troubleshoot",
-            "疑难解答（常用诊断包）",
+            "疑难解答",
             "Troubleshoot",
-            "启动常用 MSDT 疑难解答包（网络、音频、Windows Update 等）",
+            "应用内运行网络、音频、Windows 更新、蓝牙与打印后台处理诊断及一键修复",
             System, "疑难解答", "Troubleshoot",
         )
         .pinyin("yinan jieda", "ynjd")
@@ -5581,21 +5591,9 @@ fn push_catalog_chunk_10(items: &mut Vec<SettingItem>) {
         .tags(&["support"])
         .uri("ms-settings:troubleshoot")
         .status(Managed).risk(Medium).perm(User)
-        .control(
-            SettingControl::Select {
-                options: vec![
-                    opt("idle", "待命", "Idle"),
-                    opt("network", "网络适配器", "Network adapter"),
-                    opt("audio", "播放音频", "Playing audio"),
-                    opt("windows_update", "Windows 更新", "Windows Update"),
-                    opt("power", "电源", "Power"),
-                    opt("search", "搜索与索引", "Search and indexing"),
-                ],
-            },
-            SettingValue::String("idle".to_string()),
-        )
-        .hint("msdt.exe /id NetworkDiagnosticsNetwork | AudioPlaybackDiagnostic | WindowsUpdateDiagnostic | PowerDiagnostic | SearchDiagnostic")
-        .note("受控启动系统诊断包；不是把 ms-settings 跳转伪装成应用内实现")
+        .control(SettingControl::Action { action_label: "运行诊断".to_string() }, SettingValue::String("idle".to_string()))
+        .hint("In-app diagnostics & repair: Network, Audio (Audiosrv), Windows Update (wuauserv/bits/cryptsvc), Bluetooth (bthserv), Print Spooler")
+        .note("Managed：完全在应用内执行服务检查、连通性检测与常见修复并展示逐项诊断结果，不再调用已弃用的外部 msdt.exe。")
         .build(),
 
     ]);
@@ -5630,7 +5628,7 @@ fn push_catalog_chunk_11(items: &mut Vec<SettingItem>) {
             "system.recovery_reset",
             "重置此电脑",
             "Reset this PC",
-            "受控：仅在确认后打开系统恢复页。Rudderset 绝不在应用内直接执行重置或删除用户文件",
+            "系统硬锁：重置此电脑涉及受保护的 Windows 恢复环境（WinRE），仅能由系统自身向导执行",
             System, "恢复", "Recovery",
         )
         .pinyin("zhongzhi diannao", "zzdn")
@@ -5639,9 +5637,9 @@ fn push_catalog_chunk_11(items: &mut Vec<SettingItem>) {
         .uri("ms-settings:recovery")
         .status(Managed).risk(Critical).perm(Admin).recoverable(false)
         .control(SettingControl::Action { action_label: "打开系统重置向导".to_string() }, SettingValue::String("idle".into()))
-        .hint("ShellExecuteW -> ms-settings:recovery only; never runs systemreset silently")
-        .note("Managed：只打开系统向导；开发与测试环境不会执行重置")
-        .source_hint("系统恢复页")
+        .hint("OS-locked: requires Windows Recovery Environment (WinRE) via ms-settings:recovery")
+        .note("系统硬锁说明：重装与出厂重置依赖受系统保护的 WinRE 恢复环境，第三方软件无法替代执行；此处仅在二次确认后打开系统恢复向导。")
+        .source_hint("系统恢复页（WinRE 硬锁）")
         .build(),
 
         ItemBuilder::new(
@@ -5649,7 +5647,7 @@ fn push_catalog_chunk_11(items: &mut Vec<SettingItem>) {
             "Phone Link 包探测（只读）",
             "Mobile devices / Phone Link",
             "只读探测 Phone Link / Your Phone 包是否存在；配对与同步仍用系统页",
-            System, "手机", "Mobile devices",
+            BluetoothAndDevices, "移动设备", "Mobile devices",
         )
         .pinyin("shouji lianjie", "sjlj")
         .aliases(&["手机连接", "Your Phone", "Phone Link", "安卓联动"])
@@ -5697,20 +5695,20 @@ fn push_catalog_chunk_11(items: &mut Vec<SettingItem>) {
 
         ItemBuilder::new(
             "personalization.fonts_installed",
-            "已安装字体",
-            "Installed fonts",
-            "应用内列举字体名称；可确认后安装；卸载需 confirm_uninstall 二次确认；Fonts 文件夹仅为后备",
+            "已安装字体与字体管理",
+            "Installed fonts & manager",
+            "应用内搜索、实时预览已安装字体名称与路径，支持安装用户字体（HKCU）与卸载用户字体",
             Personalization, "字体", "Fonts",
         )
         .pinyin("yianzhuang ziti", "yazt")
-        .aliases(&["已安装字体", "字体列表", "installed fonts", "字体数量"])
+        .aliases(&["已安装字体", "字体列表", "installed fonts", "字体数量", "字体管理"])
         .tags(&["fonts", "personalization"])
         .uri("ms-settings:fonts")
         .status(Managed).risk(Low).perm(User)
         .control(SettingControl::Text { placeholder: "refresh | install:<path> | confirm_uninstall:<name> | open（后备）".into() }, SettingValue::String("refresh".into()))
-        .hint(r"HKLM/HKCU\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts + AddFontResource; open→shell:Fonts 仅后备")
-        .note("Managed：应用内列举字体名称；install:<path> 经确认安装；confirm_uninstall:<名> 经二次确认卸载（拒绝常见系统字体）；open 明确为 Fonts 文件夹后备。开发中不删除字体。ClearType 见 personalization.fonts_cleartype。")
-        .source_hint("Fonts registry names (folder open = fallback only)")
+        .hint(r"HKLM/HKCU\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts + %LOCALAPPDATA%\Microsoft\Windows\Fonts + AddFontResourceW")
+        .note("Managed：应用内列举系统与用户字体名称并实时渲染示例文本；支持用户级安装与二次确认卸载用户字体（拒绝删除系统字体）；打开 Fonts 文件夹仅作为辅助后备。")
+        .source_hint("HKLM/HKCU Fonts 注册表 + 用户字体目录")
         .build(),
 
         ItemBuilder::new(
@@ -5751,7 +5749,7 @@ fn push_catalog_chunk_11(items: &mut Vec<SettingItem>) {
             "触摸键盘在桌面模式自动显示",
             "Touch keyboard auto-invoke on desktop",
             "在桌面模式下点击文本框时是否自动显示触摸键盘（对应个性化 → 触摸键盘）",
-            Personalization, "触摸键盘", "Touch keyboard",
+            TimeAndLanguage, "输入", "Typing",
         )
         .pinyin("chumo jianpan zidong xianshi", "cmjp")
         .aliases(&["触摸键盘", "软键盘", "TabTip", "touch keyboard", "屏幕键盘自动弹出"])
@@ -6720,7 +6718,7 @@ fn push_catalog_chunk_13(items: &mut Vec<SettingItem>) {
             "手写笔与 Windows Ink",
             "Pen & Windows Ink",
             "显示视觉效果、手写笔快捷方式等相关偏好",
-            BluetoothAndDevices, "手写笔和 Windows Ink", "Pen & Windows Ink",
+            BluetoothAndDevices, "笔和 Windows Ink", "Pen & Windows Ink",
         )
         .pinyin("shouxiebi windows ink", "sxbi")
         .aliases(&["手写笔", "Windows Ink", "笔菜单"])
@@ -6736,7 +6734,7 @@ fn push_catalog_chunk_13(items: &mut Vec<SettingItem>) {
             "笔菜单中的应用建议",
             "Suggested apps in pen menu",
             "在笔菜单中显示推荐应用建议",
-            BluetoothAndDevices, "手写笔和 Windows Ink", "Pen & Windows Ink",
+            BluetoothAndDevices, "笔和 Windows Ink", "Pen & Windows Ink",
         )
         .pinyin("bi caidan yingyong jianyi", "bcdjy")
         .aliases(&["笔菜单建议", "PenWorkspaceAppSuggestionsEnabled", "ink workspace suggestions"])
@@ -7326,7 +7324,7 @@ fn push_catalog_chunk_14(items: &mut Vec<SettingItem>) {
             "设备名称（计算机名）",
             "Device / computer name",
             "显示当前/待生效计算机名；可 rename:<新名> 重命名（需管理员，重启后生效，本应用不会自动重启）",
-            System, "关于", "About",
+            System, "系统信息", "About",
         )
         .pinyin("shebei mingcheng jisuanji ming", "sbmc")
         .aliases(&["计算机名", "设备名称", "改电脑名", "rename pc", "computer name", "jisuanjiming"])
@@ -7433,17 +7431,17 @@ fn push_catalog_chunk_14(items: &mut Vec<SettingItem>) {
             "gaming.xbox_networking",
             "Xbox 网络",
             "Xbox networking",
-            "诚实 URI：NAT/多播/服务器连通性检测仍由系统 Xbox 网络页完成；本地无对等可验证 API",
+            "应用内检测 Internet、Xbox Live 连通性、Teredo/NAT 状态与 Xbox 服务，并支持一键修复 Teredo 与网络",
             Gaming, "Xbox 网络", "Xbox networking",
         )
         .pinyin("xbox wangluo", "xbox")
-        .aliases(&["Xbox", "NAT", "xbox networking"])
+        .aliases(&["Xbox", "NAT", "Teredo", "xbox networking"])
         .tags(&["gaming"])
         .uri("ms-settings:gaming-xboxnetworking")
-        .status(Uri).risk(Low).perm(User).recoverable(false)
-        .control(SettingControl::UriLink, SettingValue::None)
-        .hint(r"ShellExecuteW -> ms-settings:gaming-xboxnetworking")
-        .note("诚实 URI：本地仅能探测 Xbox/GamingServices 是否安装，不能替代系统 NAT 诊断，故保持跳转")
+        .status(Managed).risk(Low).perm(User).recoverable(false)
+        .control(SettingControl::Action { action_label: "重新检测".to_string() }, SettingValue::String("check".to_string()))
+        .hint(r"netsh interface teredo show/set state + XboxNetApiSvc/iphlpsvc/XblAuthManager/XblGameSave + xboxlive.com:443")
+        .note("Managed：应用内直接检测 Teredo、NAT、Xbox Live 连通性与相关系统服务状态，并可一键重置 Teredo 与启动服务。")
         .build(),
 
 
@@ -7878,7 +7876,7 @@ fn push_catalog_chunk_16(items: &mut Vec<SettingItem>) {
             "显示桌面图标",
             "Show desktop icons",
             "显示或隐藏整个桌面上的图标（Explorer\\Advanced\\HideIcons，0=显示/1=隐藏）",
-            Personalization, "主题 / 桌面", "Themes / Desktop",
+            Personalization, "主题", "Themes",
         )
         .pinyin("xianshi zhuomian tubiao yincang", "xszmtb")
         .aliases(&["隐藏桌面图标", "HideIcons", "show desktop icons"])
@@ -8099,7 +8097,7 @@ mod tests {
 
     #[test]
     fn upgraded_items_are_in_app_not_uri() {
-        use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly, Uri};
+        use ImplementationStatus::{AppPreference, Managed, Native, ReadOnly};
         let catalog = SettingsCatalog::new();
         let native_ids = [
             "personalization.wallpaper_uri",
@@ -8216,15 +8214,15 @@ mod tests {
         assert_eq!(bitlocker.status, ReadOnly);
         let spaces = catalog.get("system.storage_spaces").unwrap();
         assert_eq!(spaces.status, Managed);
-        let stay_uri = [
+        let upgraded_from_uri = [
             "system.focus_assist",
             "system.focus_session_duration",
             "gaming.xbox_networking",
         ];
-        for id in stay_uri {
+        for id in upgraded_from_uri {
             let item = catalog.get(id).expect(id);
-            assert_eq!(item.status, Uri, "{} must stay Uri", id);
-            assert!(matches!(item.control, SettingControl::UriLink), "{} must be UriLink", id);
+            assert_eq!(item.status, Managed, "{} should now be Managed in-app", id);
+            assert!(!matches!(item.control, SettingControl::UriLink), "{} must not be UriLink", id);
         }
         let hotspot = catalog.get("network.mobile_hotspot").expect("network.mobile_hotspot");
         assert_eq!(hotspot.status, Managed, "mobile hotspot must be Managed WinRT toggle");
@@ -8313,8 +8311,8 @@ mod tests {
             assert!(!matches!(item.control, SettingControl::UriLink), "{} must not be UriLink", id);
         }
         let xbox = catalog.get("gaming.xbox_networking").unwrap();
-        assert_eq!(xbox.status, Uri);
-        assert!(matches!(xbox.control, SettingControl::UriLink));
+        assert_eq!(xbox.status, Managed);
+        assert!(!matches!(xbox.control, SettingControl::UriLink));
         for id in ["update.optional_updates", "system.recovery_reset"] {
             let item = catalog.get(id).expect(id);
             assert_eq!(item.status, Managed, "{} should be Managed", id);
@@ -8567,7 +8565,7 @@ mod tests {
                 acc.6 + s.app_preference_count,
             )
         });
-        assert_eq!(totals.2, 3, "expected exactly 3 honest URI remainders (focus assist + focus sessions + xbox networking), got {}", totals.2);
+        assert_eq!(totals.2, 0, "expected 0 URI remainders now that focus assist, focus sessions, and xbox networking are Managed in-app, got {}", totals.2);
         assert_eq!(totals.4, 0, "storage spaces should no longer be Planned");
         assert_eq!(totals.6, 1, "exactly one AppPreference (local account emphasis), got {}", totals.6);
         assert_eq!(

@@ -117,7 +117,7 @@ describe("AppSettings & CloseConfirmDialog render smoke", () => {
     expect(html).toContain("语言");
     expect(html).toContain("关于与更新");
     expect(html).toContain("检查更新");
-    expect(html).toContain("v0.1.6");
+    expect(html).toContain("v0.1.7");
   });
 
   it("renders AppSettings in English with honest catalog note", () => {

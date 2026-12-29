@@ -11,8 +11,12 @@ mod display_topology_format;
 pub use volume_mixer_format::{format_mixer_summary, parse_mixer_sessions, MixerSession};
 pub use display_topology_format::{parse_display_topology_summary, format_display_topology_summary, apply_topology_command_in_memory, layout_restore_commands, DisplayMonitor};
 pub use search_format::{parse_search_index_lists, search_scope_url_from_path};
-pub use fonts_format::format_fonts_installed_summary;
-pub use disk_cleanup_format::{format_disk_cleanup_summary, parse_disk_cleanup_categories};
+pub mod in_app_ops_format;
+pub use fonts_format::{format_fonts_detailed_summary, format_fonts_installed_summary};
+pub use disk_cleanup_format::{
+    format_disk_cleanup_summary, format_disk_cleanup_v2_summary, parse_disk_cleanup_categories,
+    DiskCleanupCategory,
+};
 #[cfg(windows)]
 pub mod windows_native;
 #[cfg(windows)]
@@ -32,6 +36,8 @@ mod windows_tethering;
 mod windows_endpoints;
 #[cfg(windows)]
 mod windows_managed_ops;
+#[cfg(windows)]
+pub mod windows_in_app_ops;
 #[cfg(windows)]
 mod windows_accessibility;
 #[cfg(windows)]
@@ -145,6 +151,10 @@ pub fn is_command_setting(setting_id: &str) -> bool {
             | "accessibility.keyboard_page"
             | "system.user_profiles"
             | "personalization.fonts_installed"
+            | "system.focus_session_duration"
+            | "gaming.xbox_networking"
+            | "system.troubleshoot"
+            | "apps.startup_impact_view"
     )
 }
 

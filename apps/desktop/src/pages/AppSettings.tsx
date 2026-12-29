@@ -17,7 +17,7 @@ import {
 } from "../uiPrefs";
 import { tx, txBackend } from "../locale";
 
-export const APP_VERSION = "0.1.6";
+export const APP_VERSION = "0.1.7";
 
 export function currentVersionMessage(language: AppLanguage, remoteTag: string): string {
   const normalize = (tag: string) => "v" + tag.trim().replace(/^v/i, "");

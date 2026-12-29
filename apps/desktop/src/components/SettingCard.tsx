@@ -7,6 +7,7 @@ import {
 } from "../types";
 import { IconExternal, IconStar } from "./Icons";
 import { FluentSelect } from "./FluentSelect";
+import { IN_APP_PANEL_IDS, InAppFeaturePanel } from "./InAppFeaturePanels";
 import {
   dnsFieldsFromSummary,
   encodeDnsCustom,
@@ -215,6 +216,10 @@ const EndpointPanel: React.FC<{
 
   const send = (command: string) =>
     onProposeChange(id, { type: "string", value: command });
+
+  if (IN_APP_PANEL_IDS.has(id)) {
+    return <InAppFeaturePanel detail={detail} onProposeChange={onProposeChange} />;
+  }
 
   if (id === "network.wifi_uri") {
     const state = takeField(raw, "state") ?? "unknown";
@@ -1720,6 +1725,11 @@ const ENDPOINT_IDS = new Set([
   "system.display_topology",
   "system.computer_name",
   "apps.app_execution_aliases",
+  "system.focus_session_duration",
+  "gaming.xbox_networking",
+  "system.troubleshoot",
+  "apps.startup_impact_view",
+  "apps.installed_apps_uri",
 ]);
 
 export const SettingCard: React.FC<Props> = ({

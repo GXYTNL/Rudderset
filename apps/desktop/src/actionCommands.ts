@@ -41,6 +41,10 @@ export const ACTION_COMMANDS: Record<string, string> = {
   "system.battery_saver": "refresh",
   "apps.app_execution_aliases": "refresh",
   "system.computer_name": "refresh",
+  "system.focus_session_duration": "refresh",
+  "gaming.xbox_networking": "check",
+  "system.troubleshoot": "diagnose:network",
+  "apps.startup_impact_view": "refresh",
 };
 
 export function actionCommandFor(settingId: string): string | null {
@@ -364,4 +368,227 @@ export function updateHistoryResultLabel(code: string): string {
     default:
       return code || "?";
   }
+}
+
+export interface FocusSessionInfo {
+  duration: number;
+  active: boolean;
+  endAt: number;
+  prevDnd: string;
+}
+
+export function parseFocusSessionSummary(raw: string): FocusSessionInfo {
+  const num = (k: string, def: number) => {
+    const m = raw.match(new RegExp(k + "=([0-9]+)"));
+    return m ? Number(m[1]) : def;
+  };
+  const prev = raw.match(/prev_dnd=([^;\s]+)/)?.[1] ?? "off";
+  return {
+    duration: num("duration", 25),
+    active: num("active", 0) === 1,
+    endAt: num("end_at", 0),
+    prevDnd: prev,
+  };
+}
+
+export interface XboxNetworkingInfo {
+  internet: string;
+  xboxLive: string;
+  teredo: string;
+  nat: string;
+  services: Array<{ name: string; status: string }>;
+  note: string;
+}
+
+export function parseXboxNetworkingSummary(raw: string): XboxNetworkingInfo {
+  const pick = (k: string) => raw.match(new RegExp(k + "=([^;]+)"))?.[1]?.trim() ?? "unknown";
+  const svcsRaw = pick("services");
+  const services =
+    svcsRaw && svcsRaw !== "unknown"
+      ? svcsRaw
+          .split("|")
+          .map((p) => {
+            const [name, status] = p.split(":");
+            return { name: (name ?? "").trim(), status: (status ?? "unknown").trim() };
+          })
+          .filter((s) => s.name)
+      : [];
+  return {
+    internet: pick("internet"),
+    xboxLive: pick("xbox_live"),
+    teredo: pick("teredo"),
+    nat: pick("nat"),
+    services,
+    note: pick("note"),
+  };
+}
+
+export interface FontEntryRow {
+  name: string;
+  scope: "system" | "user";
+  file: string;
+}
+
+export function parseFontsDetailedSummary(raw: string): FontEntryRow[] {
+  const itemsMatch = raw.match(/;\s*items=([^;]*)/);
+  if (itemsMatch && itemsMatch[1].trim() && itemsMatch[1].trim() !== "(none)") {
+    return itemsMatch[1]
+      .trim()
+      .split("||")
+      .map((row) => {
+        const parts = row.split("|");
+        const name = (parts[0] ?? "").trim();
+        const scope: "user" | "system" = parts[1]?.trim() === "user" ? "user" : "system";
+        const file = (parts[2] ?? "").trim();
+        return { name, scope, file };
+      })
+      .filter((r) => r.name);
+  }
+  const namesMatch = raw.match(/;\s*names=([^;]*)/);
+  if (namesMatch && namesMatch[1].trim()) {
+    return namesMatch[1]
+      .trim()
+      .split("||")
+      .map((n) => ({ name: n.trim(), scope: "system" as const, file: "" }))
+      .filter((r) => r.name);
+  }
+  return [];
+}
+
+export interface DiskCleanupRow {
+  id: string;
+  label: string;
+  bytes: number;
+  requiresAdmin: boolean;
+}
+
+export interface DiskCleanupSummary {
+  totalBytes: number;
+  freedBytes: number;
+  categories: DiskCleanupRow[];
+  note: string;
+}
+
+export function parseDiskCleanupV2Summary(raw: string): DiskCleanupSummary {
+  const totalBytes = Number(raw.match(/total_bytes=([0-9]+)/)?.[1] ?? 0);
+  const freedBytes = Number(raw.match(/freed_bytes=([0-9]+)/)?.[1] ?? 0);
+  const note = raw.match(/note=([^;]+)/)?.[1]?.trim() ?? "";
+  const itemsMatch = raw.match(/items=([^;]*)/);
+  const itemsRaw = itemsMatch?.[1]?.trim() ?? "";
+  const categories: DiskCleanupRow[] =
+    itemsRaw && itemsRaw !== "(none)"
+      ? itemsRaw
+          .split("||")
+          .map((row) => {
+            const p = row.split("|");
+            return {
+              id: (p[0] ?? "").trim(),
+              label: (p[1] ?? p[0] ?? "").trim(),
+              bytes: Number(p[2] ?? 0) || 0,
+              requiresAdmin: p[3]?.trim() === "1",
+            };
+          })
+          .filter((c) => c.id)
+      : [];
+  return { totalBytes, freedBytes, categories, note };
+}
+
+export interface TroubleshootCheckRow {
+  status: "pass" | "warn" | "fail";
+  name: string;
+  detail: string;
+}
+
+export interface TroubleshootSummary {
+  pack: string;
+  mode: string;
+  checks: TroubleshootCheckRow[];
+  note: string;
+}
+
+export function parseTroubleshootSummary(raw: string): TroubleshootSummary {
+  const pack = raw.match(/pack=([^;\s]+)/)?.[1]?.trim() ?? "network";
+  const mode = raw.match(/mode=([^;\s]+)/)?.[1]?.trim() ?? "idle";
+  const note = raw.match(/note=([^;]+)/)?.[1]?.trim() ?? "";
+  const checksRaw = raw.match(/checks=([^;]*)/)?.[1]?.trim() ?? "";
+  const checks: TroubleshootCheckRow[] =
+    checksRaw && checksRaw !== "(none)"
+      ? checksRaw
+          .split("||")
+          .map((row) => {
+            const p = row.split("|");
+            const st = p[0]?.trim();
+            const status: "pass" | "warn" | "fail" =
+              st === "pass" ? "pass" : st === "fail" ? "fail" : "warn";
+            return {
+              status,
+              name: (p[1] ?? "").trim(),
+              detail: (p[2] ?? "").trim(),
+            };
+          })
+          .filter((c) => c.name)
+      : [];
+  return { pack, mode, checks, note };
+}
+
+export interface StartupRow {
+  id: string;
+  enabled: boolean;
+  name: string;
+  scope: string;
+  command: string;
+}
+
+export function parseStartupItemsSummary(raw: string): StartupRow[] {
+  const itemsRaw = raw.match(/items=([^;]*)/)?.[1]?.trim() ?? "";
+  if (!itemsRaw || itemsRaw === "(none)") return [];
+  return itemsRaw
+    .split("||")
+    .map((row) => {
+      const p = row.split("|");
+      return {
+        id: (p[0] ?? "").trim(),
+        enabled: p[1]?.trim() === "1",
+        name: (p[2] ?? "").trim(),
+        scope: (p[3] ?? "").trim(),
+        command: (p[4] ?? "").trim(),
+      };
+    })
+    .filter((r) => r.id && r.name);
+}
+
+export interface InstalledAppRow {
+  name: string;
+  version: string;
+  publisher: string;
+  canUninstall: boolean;
+}
+
+export function parseInstalledAppsV2Summary(raw: string): InstalledAppRow[] {
+  const itemsRaw = raw.match(/items=([^;]*)/)?.[1]?.trim() ?? "";
+  if (!itemsRaw || itemsRaw === "(none)") return [];
+  return itemsRaw
+    .split("||")
+    .map((row) => {
+      const p = row.split("|");
+      return {
+        name: (p[0] ?? "").trim(),
+        version: (p[1] ?? "").trim(),
+        publisher: (p[2] ?? "").trim(),
+        canUninstall: p[3]?.trim() === "1",
+      };
+    })
+    .filter((r) => r.name);
+}
+
+export function formatBytesHuman(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let idx = 0;
+  let val = bytes;
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024;
+    idx += 1;
+  }
+  return idx === 0 ? `${Math.round(val)} B` : `${val.toFixed(1)} ${units[idx]}`;
 }

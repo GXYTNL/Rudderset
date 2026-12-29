@@ -105,7 +105,7 @@ pub fn is_startup_folder_entry(file_name: &str) -> bool {
 }
 
 #[cfg(windows)]
-pub use win::collect_advanced_snapshot;
+pub use win::{collect_advanced_snapshot, collect_startups_only};
 
 #[cfg(windows)]
 mod win {
@@ -209,6 +209,10 @@ mod win {
                 publisher: "启动文件夹".into(),
             });
         }
+    }
+
+    pub fn collect_startups_only() -> Vec<StartupItem> {
+        collect_startups()
     }
 
     fn collect_startups() -> Vec<StartupItem> {

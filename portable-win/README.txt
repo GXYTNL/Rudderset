@@ -1,20 +1,20 @@
-Rudderset portable Windows builds (cross-compiled on Linux)
+Rudderset 0.1.7 (Windows 11 x64)
+================================
+Open-source Windows 11 Settings & Advanced Management tool (MIT OR Apache-2.0).
 
-- Rudderset.exe — Tauri 2 desktop GUI (x86_64-pc-windows-gnu)
-- WebView2Loader.dll — companion loader
-- Rudderset-Setup-0.1.6.exe — simple NSIS installer (makensis)
+Files:
+- Rudderset.exe — standalone desktop application (requires WebView2 Runtime, pre-installed on Windows 11)
+- WebView2Loader.dll — WebView2 loader
+- Rudderset-Setup-0.1.7.exe — NSIS user-level installer (no admin required)
 
-Rebuilt 2026-12-28 Asia/Shanghai (v0.1.6 combined; HEAD 585bd03; not pushed).
-
-Combined 0.1.6 contents:
-1) In-app Windows Update (WUA): check / list / install pending updates inside Rudderset;
-   status shows 已是最新 / 有 N 个更新; system Settings page is fallback only.
-2) Full uninstall cleanup: Uninstall runs Rudderset.exe --uninstall-cleanup then removes
-   HKCU\Software\Rudderset, HKCU\Software\NewSettings, Classes\rudderset, Run\NewSettings,
-   Start Menu/Desktop shortcuts, %APPDATA%\dev.gxyt.rudderset and %LOCALAPPDATA%\dev.gxyt.rudderset.
-3) Safe in-app self-update: download setup from GitHub Release, close app, run installer,
-   heal protocol/startup paths after upgrade.
-
-Keeps 0.1.5 work: Win+I real hook, pause 90d/indefinite, CLI/shortcuts.
-NO rudderset-server.exe in packages.
-Not run on real Windows. Never touches SystemSettings.exe / user PC during packaging.
+0.1.7 Highlights:
+- All 6 replaceable external jumps moved in-app (0 URI-jump items remaining):
+  1. Focus Assist / Do Not Disturb & Focus Session timer (auto-DND)
+  2. Xbox Networking diagnostics & one-click Teredo/service repair
+  3. Installed Fonts & Font Manager (live preview, per-user install/uninstall)
+  4. In-app Disk Cleanup (real byte-size scan & selectable clean)
+  5. In-app Troubleshooters (Network, Audio, Windows Update, Bluetooth, Print Spooler)
+  6. Multiple Displays projection via direct Win32 QueryDisplayConfig / SetDisplayConfig
+- In-place Apps > Startup (direct ON/OFF switches via StartupApproved) and Apps > Installed apps (search + uninstall).
+- Windows 11 subcategory alignment & categoryNav.ts grouping collision fix.
+- Full Simplified Chinese & English UI.

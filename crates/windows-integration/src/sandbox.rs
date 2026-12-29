@@ -612,7 +612,22 @@ impl SystemProvider for SandboxProvider {
             if let SettingValue::String(cmd) = value {
                 let raw = cmd.trim();
                 let lower = raw.to_ascii_lowercase();
+                let default_machine = vec![
+                    ("Segoe UI (TrueType)".to_string(), "segoeui.ttf".to_string()),
+                    ("Microsoft YaHei (TrueType)".to_string(), "msyh.ttc".to_string()),
+                    ("Consolas (TrueType)".to_string(), "consola.ttf".to_string()),
+                ];
+                let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
                 if lower.is_empty() || lower == "refresh" || lower == "list" || lower == "idle" || lower == "open" {
+                    let has_summary = matches!(guard.values.get(setting_id), Some(SettingValue::String(s)) if s.starts_with("fonts_installed:"));
+                    if !has_summary {
+                        let summary = crate::format_fonts_detailed_summary(
+                            &default_machine,
+                            &[("JetBrains Mono (TrueType)".into(), r"C:\Users\demo\AppData\Local\Microsoft\Windows\Fonts\JetBrainsMono.ttf".into())],
+                        );
+                        guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                        self.persist(&guard)?;
+                    }
                     return Ok(());
                 }
                 if let Some(path) = raw.strip_prefix("install:") {
@@ -620,26 +635,33 @@ impl SystemProvider for SandboxProvider {
                     if path.is_empty() {
                         return Err(DomainError::ValidationFailed("install path empty".into()));
                     }
-                    let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
                     let name = std::path::Path::new(path)
                         .file_stem()
                         .and_then(|s| s.to_str())
                         .unwrap_or("InstalledFont");
                     let display = format!("{name} (TrueType)");
-                    let summary = format!(
-                        "fonts_installed: machine=1 user=0 total=1 truncated=0 ; names={display} ; note=sandbox_install; folder_open_is_fallback_only"
+                    let summary = crate::format_fonts_detailed_summary(
+                        &default_machine,
+                        &[(display, path.to_string())],
                     );
                     guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
                     self.persist(&guard)?;
                     return Ok(());
                 }
-                if raw.starts_with("confirm_uninstall:") {
-                    return Err(DomainError::OperationNotPermitted(
-                        setting_id.to_string(),
-                        "sandbox refuses font uninstall during development".into(),
-                    ));
+                if let Some(target) = raw.strip_prefix("confirm_uninstall:") {
+                    let target = target.trim();
+                    if default_machine.iter().any(|(n, _)| n.eq_ignore_ascii_case(target)) {
+                        return Err(DomainError::OperationNotPermitted(
+                            setting_id.to_string(),
+                            format!("'{target}' 为系统字体，拒绝卸载"),
+                        ));
+                    }
+                    let summary = crate::format_fonts_detailed_summary(&default_machine, &[]);
+                    guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                    self.persist(&guard)?;
+                    return Ok(());
                 }
-                return Err(DomainError::ValidationFailed(format!("unknown fonts cmd")));
+                return Err(DomainError::ValidationFailed("unknown fonts cmd".into()));
             }
         }
         if setting_id == "network.adapter_advanced" {
@@ -692,37 +714,196 @@ impl SystemProvider for SandboxProvider {
             }
         }
 
-if setting_id == "advanced.cleanmgr" {
+        if setting_id == "advanced.cleanmgr" {
             if let SettingValue::String(cmd) = value {
                 let lower = cmd.trim().to_ascii_lowercase();
+                let mut cats = vec![
+                    crate::DiskCleanupCategory { id: "user_temp".into(), label: "用户临时文件".into(), bytes: 128 * 1024 * 1024, requires_admin: false },
+                    crate::DiskCleanupCategory { id: "recycle_bin".into(), label: "回收站".into(), bytes: 256 * 1024 * 1024, requires_admin: false },
+                    crate::DiskCleanupCategory { id: "thumb_cache".into(), label: "缩略图与图标缓存".into(), bytes: 35 * 1024 * 1024, requires_admin: false },
+                    crate::DiskCleanupCategory { id: "win_temp".into(), label: "Windows 临时文件".into(), bytes: 42 * 1024 * 1024, requires_admin: true },
+                    crate::DiskCleanupCategory { id: "wu_cache".into(), label: "Windows 更新下载缓存".into(), bytes: 512 * 1024 * 1024, requires_admin: true },
+                    crate::DiskCleanupCategory { id: "do_cache".into(), label: "传递优化缓存".into(), bytes: 84 * 1024 * 1024, requires_admin: true },
+                ];
                 if lower == "ready" || lower == "idle" {
                     return Err(DomainError::ValidationFailed(
                         "disk cleanup ready/idle is not an executable command".into(),
                     ));
                 }
-                if lower.is_empty() || lower == "refresh" || lower == "list" || lower == "scan" {
+                if lower.is_empty() || lower == "refresh" || lower == "list" || lower == "scan" || lower == "open" {
                     let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
-                    let summary = "disk_cleanup: categories=2 truncated=0 items=Temporary Files|Temporary Files||Thumbnail Cache|Thumbnail Cache ; note=VolumeCaches_scan_only; open=cleanmgr_interactive_fallback; purge_not_implemented; sandbox".to_string();
+                    let summary = crate::format_disk_cleanup_v2_summary(&cats, 0, "in_app_disk_cleanup");
                     guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
                     self.persist(&guard)?;
                     return Ok(());
                 }
-                if lower == "open" || lower == "launch" {
-                    return sandbox_command(
-                        self,
-                        setting_id,
-                        value,
-                        &["open", "launch"],
-                        "opened_cleanmgr_fallback; disk_cleanup: categories=2 truncated=0 items=Temporary Files|Temporary Files||Thumbnail Cache|Thumbnail Cache ; note=sandbox; purge_not_implemented",
-                    );
+                if let Some(ids_raw) = lower.strip_prefix("clean:") {
+                    let ids: Vec<&str> = ids_raw.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+                    if ids.is_empty() {
+                        return Err(DomainError::ValidationFailed("请至少选择一个清理类别".into()));
+                    }
+                    let mut freed = 0u64;
+                    for id in &ids {
+                        let Some(c) = cats.iter_mut().find(|c| c.id == *id) else {
+                            return Err(DomainError::ValidationFailed(format!("未知清理类别 '{id}'")));
+                        };
+                        freed += c.bytes;
+                        c.bytes = 0;
+                    }
+                    let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                    let summary = crate::format_disk_cleanup_v2_summary(&cats, freed, &format!("cleaned:{}", ids.join(",")));
+                    guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                    self.persist(&guard)?;
+                    return Ok(());
                 }
-                if lower.starts_with("purge") || lower.starts_with("delete") || lower.starts_with("clean:") {
-                    return Err(DomainError::OperationNotPermitted(
-                        setting_id.to_string(),
-                        "sandbox refuses in-app purge".into(),
-                    ));
+                return Err(DomainError::ValidationFailed("unknown disk cleanup cmd".into()));
+            }
+        }
+        if setting_id == "system.focus_assist" {
+            if let SettingValue::String(mode) = value {
+                let norm = crate::in_app_ops_format::normalize_focus_assist_mode(mode)
+                    .ok_or_else(|| DomainError::ValidationFailed(format!("unsupported focus assist mode '{mode}'")))?;
+                let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                guard.values.insert(setting_id.to_string(), SettingValue::String(norm.into()));
+                self.persist(&guard)?;
+                return Ok(());
+            }
+        }
+        if setting_id == "system.focus_session_duration" {
+            if let SettingValue::String(cmd) = value {
+                let lower = cmd.trim().to_ascii_lowercase();
+                let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+                let prev_dnd = match guard.values.get("system.focus_assist") {
+                    Some(SettingValue::String(s)) => s.clone(),
+                    _ => "off".into(),
+                };
+                if lower.is_empty() || lower == "refresh" || lower == "idle" {
+                    if !matches!(guard.values.get(setting_id), Some(SettingValue::String(s)) if s.starts_with("focus_session:")) {
+                        let s = crate::in_app_ops_format::format_focus_session_summary(25, false, 0, &prev_dnd);
+                        guard.values.insert(setting_id.to_string(), SettingValue::String(s));
+                        self.persist(&guard)?;
+                    }
+                    return Ok(());
                 }
-                return Err(DomainError::ValidationFailed(format!("unknown disk cleanup cmd")));
+                if let Some(rest) = lower.strip_prefix("duration:") {
+                    let mins = crate::in_app_ops_format::parse_focus_duration(rest)
+                        .ok_or_else(|| DomainError::ValidationFailed("专注时长须在 5 至 240 分钟之间".into()))?;
+                    let s = crate::in_app_ops_format::format_focus_session_summary(mins, false, 0, &prev_dnd);
+                    guard.values.insert(setting_id.to_string(), SettingValue::String(s));
+                    self.persist(&guard)?;
+                    return Ok(());
+                }
+                if lower == "start" || lower.starts_with("start:") {
+                    let mins = if let Some(rest) = lower.strip_prefix("start:") {
+                        crate::in_app_ops_format::parse_focus_duration(rest)
+                            .ok_or_else(|| DomainError::ValidationFailed("专注时长须在 5 至 240 分钟之间".into()))?
+                    } else { 25 };
+                    guard.values.insert("system.focus_assist".into(), SettingValue::String("priority".into()));
+                    let s = crate::in_app_ops_format::format_focus_session_summary(mins, true, now + u64::from(mins) * 60, &prev_dnd);
+                    guard.values.insert(setting_id.to_string(), SettingValue::String(s));
+                    self.persist(&guard)?;
+                    return Ok(());
+                }
+                if lower == "stop" {
+                    let cur = match guard.values.get(setting_id) {
+                        Some(SettingValue::String(s)) => s.clone(),
+                        _ => String::new(),
+                    };
+                    let restore = cur.split(';').find_map(|p| p.trim().strip_prefix("prev_dnd=")).unwrap_or("off").to_string();
+                    let dur: u32 = cur.split(';').find_map(|p| p.trim().strip_prefix("duration=").and_then(|v| v.parse().ok())).unwrap_or(25);
+                    guard.values.insert("system.focus_assist".into(), SettingValue::String(restore.clone()));
+                    let s = crate::in_app_ops_format::format_focus_session_summary(dur, false, 0, &restore);
+                    guard.values.insert(setting_id.to_string(), SettingValue::String(s));
+                    self.persist(&guard)?;
+                    return Ok(());
+                }
+                return Err(DomainError::ValidationFailed("unknown focus session cmd".into()));
+            }
+        }
+        if setting_id == "gaming.xbox_networking" {
+            if let SettingValue::String(cmd) = value {
+                let lower = cmd.trim().to_ascii_lowercase();
+                let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                let summary = if lower == "fix" || lower == "repair" {
+                    crate::in_app_ops_format::format_xbox_networking_summary(
+                        true,
+                        true,
+                        "qualified",
+                        "open",
+                        &[("XboxNetApiSvc", "running"), ("iphlpsvc", "running"), ("XblAuthManager", "running"), ("XblGameSave", "running")],
+                        "repaired_teredo_and_services",
+                    )
+                } else if lower.is_empty() || lower == "check" || lower == "refresh" || lower == "idle" {
+                    crate::in_app_ops_format::format_xbox_networking_summary(
+                        true,
+                        true,
+                        "dormant",
+                        "moderate",
+                        &[("XboxNetApiSvc", "stopped"), ("iphlpsvc", "running"), ("XblAuthManager", "running"), ("XblGameSave", "stopped")],
+                        "sandbox_probe",
+                    )
+                } else {
+                    return Err(DomainError::ValidationFailed("unknown xbox networking cmd".into()));
+                };
+                guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                self.persist(&guard)?;
+                return Ok(());
+            }
+        }
+        if setting_id == "system.troubleshoot" {
+            if let SettingValue::String(cmd) = value {
+                let lower = cmd.trim().to_ascii_lowercase();
+                let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                if lower.is_empty() || lower == "idle" || lower == "refresh" {
+                    let s = crate::in_app_ops_format::format_troubleshoot_summary("network", "idle", &[], "ready");
+                    guard.values.insert(setting_id.to_string(), SettingValue::String(s));
+                    self.persist(&guard)?;
+                    return Ok(());
+                }
+                let (mode, pack) = if let Some(p) = lower.strip_prefix("repair:") {
+                    ("repair", p.trim())
+                } else if let Some(p) = lower.strip_prefix("diagnose:") {
+                    ("diagnose", p.trim())
+                } else {
+                    ("diagnose", lower.as_str())
+                };
+                if !matches!(pack, "network" | "audio" | "windows_update" | "bluetooth" | "print_spooler") {
+                    return Err(DomainError::ValidationFailed(format!("未知疑难解答包 '{pack}'")));
+                }
+                let checks = vec![
+                    ("pass".into(), format!("{pack} 核心服务检查"), "服务运行正常".into()),
+                    (if mode == "repair" { "pass" } else { "warn" }.into(), format!("{pack} 缓存与配置"), if mode == "repair" { "已重置并恢复正常" } else { "存在可优化项" }.into()),
+                ];
+                let s = crate::in_app_ops_format::format_troubleshoot_summary(pack, mode, &checks, if mode == "repair" { "all_checks_passed" } else { "completed_with_warnings" });
+                guard.values.insert(setting_id.to_string(), SettingValue::String(s));
+                self.persist(&guard)?;
+                return Ok(());
+            }
+        }
+        if setting_id == "apps.startup_impact_view" {
+            if let SettingValue::String(cmd) = value {
+                let raw = cmd.trim();
+                let lower = raw.to_ascii_lowercase();
+                let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
+                if let Some(id) = raw.strip_prefix("enable:") {
+                    let item = guard.startups.iter_mut().find(|s| s.id.eq_ignore_ascii_case(id.trim()))
+                        .ok_or_else(|| DomainError::ValidationFailed(format!("未找到启动项 '{id}'")))?;
+                    item.enabled = true;
+                } else if let Some(id) = raw.strip_prefix("disable:") {
+                    let item = guard.startups.iter_mut().find(|s| s.id.eq_ignore_ascii_case(id.trim()))
+                        .ok_or_else(|| DomainError::ValidationFailed(format!("未找到启动项 '{id}'")))?;
+                    item.enabled = false;
+                } else if !(lower.is_empty() || lower == "refresh" || lower == "idle") {
+                    return Err(DomainError::ValidationFailed("unknown startup cmd".into()));
+                }
+                let rows: Vec<(String, bool, String, String, String)> = guard.startups.iter()
+                    .map(|s| (s.id.clone(), s.enabled, s.name.clone(), s.publisher.clone(), s.command.clone()))
+                    .collect();
+                let summary = crate::in_app_ops_format::format_startup_items_summary(&rows);
+                guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
+                self.persist(&guard)?;
+                return Ok(());
             }
         }
         if setting_id == "system.system_restore" {
@@ -835,10 +1016,13 @@ if setting_id == "advanced.cleanmgr" {
         }
         if setting_id == "apps.installed_apps_uri" {
             let mut guard = self.state.write().map_err(|_| DomainError::ProviderError("lock poisoned".into()))?;
-            guard.values.insert(
-                setting_id.to_string(),
-                SettingValue::String("installed_apps (3): Sandbox App || Demo Browser || Toolchain".into()),
-            );
+            let rows = vec![
+                ("Visual Studio Code".into(), "1.96.0".into(), "Microsoft".into(), true),
+                ("Git".into(), "2.47.1".into(), "The Git Development Community".into(), true),
+                ("7-Zip".into(), "24.09".into(), "Igor Pavlov".into(), true),
+            ];
+            let summary = crate::in_app_ops_format::format_installed_apps_summary(&rows);
+            guard.values.insert(setting_id.to_string(), SettingValue::String(summary));
             self.persist(&guard)?;
             return Ok(());
         }
@@ -1330,5 +1514,56 @@ mod tests {
         provider
             .write_setting("system.storage_spaces", &SettingValue::String("preview".into()))
             .expect("preview must be allowed");
+    }
+
+    #[test]
+    fn in_app_replacements_017_work_in_sandbox() {
+        let dir = std::env::temp_dir().join(format!(
+            "rudderset-017-{}",
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let catalog = SettingsCatalog::new();
+        let provider = SandboxProvider::new(&dir, &catalog).unwrap();
+
+        // 1. Focus assist & Focus session auto-DND
+        provider.write_setting("system.focus_assist", &SettingValue::String("off".into())).unwrap();
+        provider.write_setting("system.focus_session_duration", &SettingValue::String("start:30".into())).unwrap();
+        assert_eq!(provider.read_setting("system.focus_assist").unwrap(), SettingValue::String("priority".into()));
+        let fs = provider.read_setting("system.focus_session_duration").unwrap();
+        assert!(matches!(fs, SettingValue::String(ref s) if s.contains("active=1") && s.contains("duration=30")));
+        provider.write_setting("system.focus_session_duration", &SettingValue::String("stop".into())).unwrap();
+        assert_eq!(provider.read_setting("system.focus_assist").unwrap(), SettingValue::String("off".into()));
+
+        // 2. Xbox networking check & fix
+        provider.write_setting("gaming.xbox_networking", &SettingValue::String("check".into())).unwrap();
+        assert!(matches!(provider.read_setting("gaming.xbox_networking").unwrap(), SettingValue::String(s) if s.contains("teredo=dormant")));
+        provider.write_setting("gaming.xbox_networking", &SettingValue::String("fix".into())).unwrap();
+        assert!(matches!(provider.read_setting("gaming.xbox_networking").unwrap(), SettingValue::String(s) if s.contains("teredo=qualified") && s.contains("nat=open")));
+
+        // 3. Disk cleanup scan & clean
+        provider.write_setting("advanced.cleanmgr", &SettingValue::String("scan".into())).unwrap();
+        assert!(matches!(provider.read_setting("advanced.cleanmgr").unwrap(), SettingValue::String(s) if s.contains("categories=6")));
+        provider.write_setting("advanced.cleanmgr", &SettingValue::String("clean:user_temp,recycle_bin".into())).unwrap();
+        assert!(matches!(provider.read_setting("advanced.cleanmgr").unwrap(), SettingValue::String(s) if s.contains("freed_bytes=402653184")));
+
+        // 4. Troubleshoot diagnose & repair
+        provider.write_setting("system.troubleshoot", &SettingValue::String("diagnose:network".into())).unwrap();
+        assert!(matches!(provider.read_setting("system.troubleshoot").unwrap(), SettingValue::String(s) if s.contains("pack=network; mode=diagnose")));
+        provider.write_setting("system.troubleshoot", &SettingValue::String("repair:audio".into())).unwrap();
+        assert!(matches!(provider.read_setting("system.troubleshoot").unwrap(), SettingValue::String(s) if s.contains("pack=audio; mode=repair")));
+
+        // 5. Startup apps in-app toggle
+        provider.write_setting("apps.startup_impact_view", &SettingValue::String("refresh".into())).unwrap();
+        let st = provider.read_setting("apps.startup_impact_view").unwrap();
+        assert!(matches!(st, SettingValue::String(ref s) if s.starts_with("startup_items: count=")));
+
+        // 6. Fonts install & refuse system font uninstall
+        provider.write_setting("personalization.fonts_installed", &SettingValue::String("install:C:\\Fonts\\MyCustom.ttf".into())).unwrap();
+        assert!(matches!(provider.read_setting("personalization.fonts_installed").unwrap(), SettingValue::String(s) if s.contains("MyCustom (TrueType)|user|")));
+        assert!(provider.write_setting("personalization.fonts_installed", &SettingValue::String("confirm_uninstall:Segoe UI (TrueType)".into())).is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

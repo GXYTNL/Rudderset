@@ -3675,10 +3675,10 @@ impl SystemProvider for WindowsNativeProvider {
                 }.into())
             }
             "system.user_profiles" => SettingValue::String(crate::windows_managed_ops::user_profiles_summary()),
-            "personalization.fonts_installed" => SettingValue::String(crate::windows_managed_ops::fonts_installed_summary()),
+            "personalization.fonts_installed" => SettingValue::String(crate::windows_in_app_ops::fonts_detailed_summary()),
             "advanced.flush_dns_cache" => SettingValue::String("ready".into()),
             "advanced.restart_explorer" => SettingValue::String("running".into()),
-            "advanced.cleanmgr" => SettingValue::String(crate::windows_managed_ops::disk_cleanup_summary()),
+            "advanced.cleanmgr" => SettingValue::String(crate::windows_in_app_ops::disk_cleanup_v2_summary()),
             "update.pause_restore" => {
                 let v = Self::read_pause_updates_value();
                 SettingValue::String(if v == "off" { "off".into() } else { "paused".into() })
@@ -3766,7 +3766,7 @@ impl SystemProvider for WindowsNativeProvider {
             "devices.connected_devices" => SettingValue::String(crate::windows_managed_ops::connected_devices_summary()),
             "time.language_features" => SettingValue::String(crate::windows_managed_ops::language_features_detailed()),
 
-            "apps.installed_apps_uri" => SettingValue::String(crate::windows_managed_ops::installed_apps_summary()),
+            "apps.installed_apps_uri" => SettingValue::String(crate::windows_in_app_ops::installed_apps_v2_summary()),
             "advanced.uac_prompt_policy" => {
                 let v = Self::read_hklm_dword(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "ConsentPromptBehaviorAdmin", 5);
                 SettingValue::String(v.to_string())
@@ -3878,7 +3878,7 @@ impl SystemProvider for WindowsNativeProvider {
                 SettingValue::Bool(s.to_ascii_lowercase().contains("consent=allow"))
             }
             "accessibility.keyboard_page" => SettingValue::String(Self::accessibility_keyboard_summary()),
-            "gaming.xbox_networking" => SettingValue::String("xbox_networking: open_system_page_for_nat_check".into()),
+            "gaming.xbox_networking" => SettingValue::String(crate::windows_in_app_ops::xbox_networking_cached_or_idle()),
             "network.mobile_hotspot" => {
                 SettingValue::Bool(crate::windows_tethering::hotspot_is_on().unwrap_or_else(|_| {
                     let _ = crate::windows_tethering::hotspot_summary();
@@ -3950,10 +3950,9 @@ impl SystemProvider for WindowsNativeProvider {
             ) != 0),
             "update.history_uri" => SettingValue::String(crate::windows_managed_ops::update_history_summary()),
             "system.storage_spaces" => SettingValue::String("list".into()),
-            // focus_assist / focus_session_duration / xbox_networking: honest URI in catalog
-            "system.multiple_displays" => SettingValue::String(
-                Self::read_hkcu_string(r"Software\Rudderset\Display", "ProjectionMode", "extend"),
-            ),
+            "system.focus_assist" => SettingValue::String(crate::windows_in_app_ops::focus_assist_read()),
+            "system.focus_session_duration" => SettingValue::String(crate::windows_in_app_ops::focus_session_summary()),
+            "system.multiple_displays" => SettingValue::String(crate::windows_in_app_ops::multiple_displays_read()),
             "system.activation" => {
                 let name = Self::read_hklm_string(
                     r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
@@ -3972,7 +3971,7 @@ impl SystemProvider for WindowsNativeProvider {
                 );
                 SettingValue::String(format!("{name} | {edition} | {ver}"))
             }
-            "system.troubleshoot" => SettingValue::String("idle".into()),
+            "system.troubleshoot" => SettingValue::String(crate::windows_in_app_ops::troubleshoot_summary()),
             "system.recovery_advanced_startup" => SettingValue::String("idle".into()),
             "personalization.fonts_cleartype" => SettingValue::Bool(
                 Self::read_hkcu_dword(r"Control Panel\Desktop", "FontSmoothingType", 2) == 2,
@@ -4412,7 +4411,7 @@ impl SystemProvider for WindowsNativeProvider {
                 SettingValue::String(crate::windows_managed_ops::windows_features_summary())
             }
             "apps.startup_impact_view" => {
-                SettingValue::String(crate::windows_managed_ops::startup_impact_redirect_summary())
+                SettingValue::String(crate::windows_in_app_ops::startup_items_summary())
             }
             "accounts.local_account_path" => {
                 SettingValue::String(crate::windows_managed_ops::local_account_emphasis_raw())
@@ -5242,7 +5241,7 @@ impl SystemProvider for WindowsNativeProvider {
                 let _ = crate::windows_managed_ops::user_profiles_apply(cmd)?;
             }
             ("personalization.fonts_installed", SettingValue::String(cmd)) => {
-                let _ = crate::windows_managed_ops::fonts_installed_apply(cmd)?;
+                let _ = crate::windows_in_app_ops::fonts_installed_v2_apply(cmd)?;
             }
             ("advanced.flush_dns_cache", SettingValue::String(cmd)) => {
                 let _ = crate::windows_managed_ops::flush_dns_cache(cmd)?;
@@ -5251,7 +5250,7 @@ impl SystemProvider for WindowsNativeProvider {
                 let _ = crate::windows_managed_ops::restart_explorer(cmd)?;
             }
             ("advanced.cleanmgr", SettingValue::String(cmd)) => {
-                let _ = crate::windows_managed_ops::open_disk_cleanup(cmd)?;
+                let _ = crate::windows_in_app_ops::disk_cleanup_v2_apply(cmd)?;
             }
             ("system.system_restore", SettingValue::String(cmd)) => {
                 let _result = crate::windows_managed_ops::apply_system_restore_command(cmd)?;
@@ -5291,13 +5290,8 @@ impl SystemProvider for WindowsNativeProvider {
             ("time.auto_dst", SettingValue::Bool(on)) => {
                 Self::set_auto_dst(*on)?;
             }
-            ("apps.installed_apps_uri", SettingValue::String(_)) => {
-                // Refresh is a read-only enumeration; value is sourced on next read.
-                let summary = crate::windows_managed_ops::installed_apps_summary();
-                if summary.starts_with("installed_apps: none") {
-                    // still ok — empty machine
-                }
-                let _ = summary;
+            ("apps.installed_apps_uri", SettingValue::String(cmd)) => {
+                let _ = crate::windows_in_app_ops::installed_apps_v2_apply(cmd)?;
             }
             ("advanced.uac_prompt_policy", SettingValue::String(level)) => {
                 let v: u32 = level.parse().unwrap_or(5);
@@ -6023,39 +6017,20 @@ impl SystemProvider for WindowsNativeProvider {
                     ));
                 }
             }
-            ("system.multiple_displays", SettingValue::String(mode)) => {
-                let arg = match mode.as_str() {
-                    "internal" => "/internal",
-                    "clone" => "/clone",
-                    "external" => "/external",
-                    _ => "/extend",
-                };
-                crate::hidden_command("DisplaySwitch.exe")
-                    .arg(arg)
-                    .spawn()
-                    .map_err(|e| DomainError::ProviderError(format!("DisplaySwitch 失败: {e}")))?;
-                Self::write_hkcu_string(r"Software\Rudderset\Display", "ProjectionMode", mode)?;
+            ("system.focus_assist", SettingValue::String(mode)) => {
+                let _ = crate::windows_in_app_ops::focus_assist_write(mode)?;
             }
-            ("system.troubleshoot", SettingValue::String(pack)) => {
-                let id = match pack.as_str() {
-                    "network" => Some("NetworkDiagnosticsNetwork"),
-                    "audio" => Some("AudioPlaybackDiagnostic"),
-                    "windows_update" => Some("WindowsUpdateDiagnostic"),
-                    "power" => Some("PowerDiagnostic"),
-                    "search" => Some("SearchDiagnostic"),
-                    "idle" | "" => None,
-                    _ => {
-                        return Err(DomainError::ValidationFailed(format!(
-                            "未知疑难解答包 '{pack}'"
-                        )));
-                    }
-                };
-                if let Some(diag) = id {
-                    crate::hidden_command("msdt.exe")
-                        .args(["/id", diag])
-                        .spawn()
-                        .map_err(|e| DomainError::ProviderError(format!("msdt 启动失败: {e}")))?;
-                }
+            ("system.focus_session_duration", SettingValue::String(cmd)) => {
+                let _ = crate::windows_in_app_ops::focus_session_apply(cmd)?;
+            }
+            ("gaming.xbox_networking", SettingValue::String(cmd)) => {
+                let _ = crate::windows_in_app_ops::xbox_networking_apply(cmd)?;
+            }
+            ("system.multiple_displays", SettingValue::String(mode)) => {
+                crate::windows_in_app_ops::multiple_displays_write(mode)?;
+            }
+            ("system.troubleshoot", SettingValue::String(cmd)) => {
+                let _ = crate::windows_in_app_ops::troubleshoot_apply(cmd)?;
             }
             ("system.recovery_advanced_startup", SettingValue::String(cmd)) => {
                 let c = cmd.trim();
@@ -6709,7 +6684,9 @@ impl SystemProvider for WindowsNativeProvider {
             ("apps.windows_features", SettingValue::String(cmd)) => {
                 let _ = crate::windows_managed_ops::windows_features_apply(cmd)?;
             }
-            ("apps.startup_impact_view", SettingValue::String(_)) => {}
+            ("apps.startup_impact_view", SettingValue::String(cmd)) => {
+                let _ = crate::windows_in_app_ops::startup_items_apply(cmd)?;
+            }
             ("accounts.local_account_path", SettingValue::String(mode)) => {
                 let _ = crate::windows_managed_ops::local_account_preference_apply(mode)?;
             }
@@ -6983,10 +6960,7 @@ impl SystemProvider for WindowsNativeProvider {
         crate::advanced_inventory::collect_advanced_snapshot()
     }
 
-    fn set_startup_enabled(&self, id: &str, _enabled: bool) -> Result<(), DomainError> {
-        Err(DomainError::OperationNotPermitted(
-            id.to_string(),
-            "原生启动项启停需通过安全计划确认后执行".to_string(),
-        ))
+    fn set_startup_enabled(&self, id: &str, enabled: bool) -> Result<(), DomainError> {
+        crate::windows_in_app_ops::set_startup_item_enabled(id, enabled)
     }
 }

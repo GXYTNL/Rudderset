@@ -25,12 +25,12 @@
 
 ## 下载
 
-当前版本 **0.1.6**，安装包来自 `main` 分支的最新构建（不含开发用 `rudderset-server.exe`）。
+当前版本 **0.1.7**，安装包来自 `main` 分支的最新构建（不含开发用 `rudderset-server.exe`）。
 
 | 文件 | 说明 | 大小 |
 | --- | --- | --- |
-| [**Rudderset-Setup-0.1.6.exe**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.6/Rudderset-Setup-0.1.6.exe) | NSIS 安装程序，安装到当前用户目录，不需要管理员权限 | 5,593,486 字节 |
-| [**Rudderset-0.1.6-portable-win-x64.zip**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.6/Rudderset-0.1.6-portable-win-x64.zip) | 便携版，解压后直接运行 `Rudderset.exe` | 7,797,213 字节 |
+| [**Rudderset-Setup-0.1.7.exe**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.7/Rudderset-Setup-0.1.7.exe) | NSIS 安装程序，安装到当前用户目录，不需要管理员权限 | 5,650,337 字节 |
+| [**Rudderset-0.1.7-portable-win-x64.zip**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.7/Rudderset-0.1.7-portable-win-x64.zip) | 便携版，解压后直接运行 `Rudderset.exe` | 7,873,337 字节 |
 
 所有版本见 [Releases](https://github.com/GXYTNL/Rudderset/releases)。
 
@@ -38,14 +38,14 @@
 <summary>SHA-256 校验值</summary>
 
 ```text
-Rudderset-Setup-0.1.6.exe              f7235487da41cb56a8964ae8c03755d3c35fe080bfd200c04615229ccbe97193
-Rudderset-0.1.6-portable-win-x64.zip   2131fbe7dfa71d8675ce9d2147ec1cdb86fc32bb7334d74389a4d2c65c3ecb23
+Rudderset-Setup-0.1.7.exe              c64c08735d1b024bf0889ad3cc19a7677ab78c1aee653876580af7763a2323e4
+Rudderset-0.1.7-portable-win-x64.zip   bde9eab1667a0bbeee277390339abc956209330fdc73ebbeb3262b590e779e14
 ```
 
 在 PowerShell 中校验：
 
 ```powershell
-Get-FileHash .\Rudderset-Setup-0.1.6.exe -Algorithm SHA256
+Get-FileHash .\Rudderset-Setup-0.1.7.exe -Algorithm SHA256
 ```
 
 </details>
@@ -69,13 +69,13 @@ Rudderset 不会把“跳转到系统设置页”写成“已在应用内实现�
 | 标注 | 含义 | 数量 |
 | --- | --- | ---: |
 | NATIVE 原生 | 通过注册表或 Windows API 在应用内读写，并回读校验 | 312 |
-| MANAGED 受控 | 通过受控的管理流程完成，例如电源计划、DNS、Win+I 接管、快捷方式 | 64 |
+| MANAGED 受控 | 通过受控的管理流程完成，例如电源计划、DNS、专注助手、Xbox 网络、磁盘清理、疑难解答、Win+I 接管 | 67 |
 | READ ONLY 只读 | 只读取并显示状态 | 19 |
-| URI 跳转 | 打开对应的 Windows 原生设置页 | 3 |
+| URI 跳转 | 打开对应的 Windows 原生设置页 | 0 |
 | 应用偏好 | 只影响 Rudderset 自身界面 | 1 |
 | 不适用 | 当前系统或版本不适用 | 1 |
 
-目前仍以跳转方式打开的 3 项是：**专注助手**、**专注时段时长**和 **Xbox 网络**。Rudderset 的目标是逐步覆盖更多设置，但目前还不能替代 Windows 设置中的全部功能。
+当前目录已实现 **0 项纯 URI 跳转**（专注助手、专注时段、Xbox 网络、字体管理、磁盘清理、疑难解答与多显示器投影均已改为应用内原生实现）。仅默认应用修改（受 Windows 11 `UCPD.sys` / `UserChoice` 加密保护）、重置此电脑（WinRE）与新蓝牙设备安全配对受系统硬锁，界面已明确标注。
 
 ## 界面截图
 
@@ -103,13 +103,13 @@ Rudderset 不会把“跳转到系统设置页”写成“已在应用内实现�
 
 ### 安装程序
 
-1. 下载并运行 `Rudderset-Setup-0.1.6.exe`。
+1. 下载并运行 `Rudderset-Setup-0.1.7.exe`。
 2. 默认安装到 `%LOCALAPPDATA%\Rudderset`，同时创建开始菜单和桌面快捷方式。
 3. 卸载可以在“设置 → 应用 → 已安装的应用”中进行，或使用开始菜单里的卸载快捷方式。
 
 ### 便携版
 
-1. 下载 `Rudderset-0.1.6-portable-win-x64.zip` 并解压到任意文件夹。
+1. 下载 `Rudderset-0.1.7-portable-win-x64.zip` 并解压到任意文件夹。
 2. 运行 `Rudderset.exe`。请把 `WebView2Loader.dll` 保留在同一目录。
 
 > [!TIP]
