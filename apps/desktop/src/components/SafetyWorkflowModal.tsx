@@ -43,7 +43,16 @@ export const SafetyWorkflowModal: React.FC<Props> = ({
 
         {/* Workflow Pipeline Visual */}
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 16 }}>
-          {["DISCOVER", "VALIDATE", "SNAPSHOT", "PREVIEW", "USER_CONFIRM", "EXECUTE", "VERIFY", "COMMIT"].map((st) => {
+          {([
+              ["DISCOVER", "发现"],
+              ["VALIDATE", "校验"],
+              ["SNAPSHOT", "快照"],
+              ["PREVIEW", "预览"],
+              ["USER_CONFIRM", "确认"],
+              ["EXECUTE", "执行"],
+              ["VERIFY", "验证"],
+              ["COMMIT", "提交"],
+            ] as const).map(([st, label]) => {
             const active = result ? st === result.final_stage : st === "PREVIEW" || st === "USER_CONFIRM";
             return (
               <span
@@ -56,7 +65,7 @@ export const SafetyWorkflowModal: React.FC<Props> = ({
                   fontSize: 10.5,
                 }}
               >
-                {st}
+                {tx(label)}
               </span>
             );
           })}
@@ -104,10 +113,10 @@ export const SafetyWorkflowModal: React.FC<Props> = ({
           >
             <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>
               {result.success
-                ? tx("执行成功并已通过回读验证 (VERIFY → COMMIT)")
+                ? tx("执行成功并已通过回读验证")
                 : result.rolled_back && result.rollback_verified
-                ? tx("执行失败 — 已自动回滚并验证恢复原值 (VERIFY_ROLLBACK)")
-                : tx("执行失败 (REPORT_ERROR)")}
+                ? tx("执行失败 — 已自动回滚并验证恢复原值")
+                : tx("执行失败")}
             </div>
             {result.error_message && (
               <div style={{ fontSize: 12.5, marginBottom: 6 }}>{txBackend(result.error_message)}</div>

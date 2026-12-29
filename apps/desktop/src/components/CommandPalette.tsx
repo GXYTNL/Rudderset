@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api/client";
-import { formatSettingValue, type SearchHit, type SettingCategory } from "../types";
+import { formatCurrentValueFor, type SearchHit, type SettingCategory } from "../types";
 import { needsAdminPermission, statusBadgeMeta } from "../uiPrefs";
 import { IconSearch } from "./Icons";
 import { tx, locTitle, locSubcategory, locDescription, locSourceHint } from "../locale";
@@ -10,6 +10,7 @@ interface Props {
   searchHistory: string[];
   onClose: () => void;
   onSelectSetting: (cat: SettingCategory, settingId: string) => void;
+  advanced?: boolean;
 }
 
 export const CommandPalette: React.FC<Props> = ({
@@ -17,6 +18,7 @@ export const CommandPalette: React.FC<Props> = ({
   searchHistory,
   onClose,
   onSelectSetting,
+  advanced = false,
 }) => {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
@@ -125,9 +127,9 @@ export const CommandPalette: React.FC<Props> = ({
                     {locDescription(hit.item)}
                   </div>
                   <div className="search-hit-live">
-                    {tx("当前：")}{hit.current_value ? formatSettingValue(hit.current_value) : "—"}
+                    {tx("当前：")}{hit.current_value ? formatCurrentValueFor(hit.item, hit.current_value) : "—"}
                     {hit.requires_restart ? tx(" · 可能需重启") : ""}
-                    {hit.value_source_hint_zh ? " · " + locSourceHint(hit.value_source_hint_zh) : ""}
+                    {advanced && hit.value_source_hint_zh ? " · " + locSourceHint(hit.value_source_hint_zh) : ""}
                   </div>
                 </div>
               </button>

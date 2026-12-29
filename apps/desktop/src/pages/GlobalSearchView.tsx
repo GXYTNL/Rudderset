@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api/client";
 import {
-  formatSettingValue,
+  formatCurrentValueFor,
   type ImplementationStatus,
   RiskLevel,
   SearchHit,
@@ -15,6 +15,8 @@ interface Props {
   searchHistory: string[];
   initialQuery?: string;
   onNavigateSetting: (cat: SettingCategory, settingId: string) => void;
+  /** Advanced mode may append the read-back source to the current-value line. */
+  advanced?: boolean;
 }
 
 const SUGGESTIONS = [
@@ -28,7 +30,7 @@ const SUGGESTIONS = [
   "游戏模式",
 ];
 
-export const GlobalSearchView: React.FC<Props> = ({ searchHistory, initialQuery = "", onNavigateSetting }) => {
+export const GlobalSearchView: React.FC<Props> = ({ searchHistory, initialQuery = "", onNavigateSetting, advanced = false }) => {
   const [text, setText] = useState(initialQuery);
   useEffect(() => {
     if (initialQuery) setText(initialQuery);
@@ -194,9 +196,20 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, initialQuery 
                   <div className="setting-desc">
                     {locDescription(hit.item)}
                     <div className="search-hit-live">
-                      {tx("当前：")}{hit.current_value ? formatSettingValue(hit.current_value) : "—"}
-                      {hit.value_source_hint_zh ? " · " + locSourceHint(hit.value_source_hint_zh) : ""}
+                      {tx("当前：")}{hit.current_value ? formatCurrentValueFor(hit.item, hit.current_value) : "—"}
+                      {advanced && hit.value_source_hint_zh ? " · " + locSourceHint(hit.value_source_hint_zh) : ""}
                     </div>
+                    {!advanced && hit.value_source_hint_zh ? (
+                      <details className="setting-details search-hit-details">
+                        <summary>{tx("详情")}</summary>
+                        <div className="setting-details-body">
+                          <div className="setting-details-row">
+                            <span className="setting-details-label">{tx("回读来源")}</span>
+                            <span>{locSourceHint(hit.value_source_hint_zh)}</span>
+                          </div>
+                        </div>
+                      </details>
+                    ) : null}
                   </div>
                 </div>
                 <div className="setting-control">

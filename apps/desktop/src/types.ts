@@ -1,5 +1,5 @@
 import { summarizeForDisplay } from "./wireSummary";
-import { tx, txValue } from "./locale";
+import { tx, txValue, locOptionLabel } from "./locale";
 import { labelWireValue } from "./valueLabels";
 export type ImplementationStatus =
   | "NATIVE"
@@ -52,6 +52,52 @@ export type SettingControl =
   | { kind: "action"; action_label: string }
   | { kind: "uri_link" }
   | { kind: "read_only" };
+
+const POWER_MODE_LABELS: Record<string, string> = {
+  balanced: "平衡",
+  power_saver: "节能",
+  high_performance: "高性能",
+  ultimate_performance: "卓越性能",
+};
+
+const PLACEHOLDER_READS = new Set(["idle", "refresh", "ready", "scan", "list", "probing"]);
+
+/**
+ * Human current value for a specific setting (search results, palette, history).
+ * Uses the setting's own option labels, so timeouts show 「从不」/「N 分钟」/「N 小时」
+ * and power modes show 「平衡」 instead of raw wire tokens.
+ */
+export function formatCurrentValueFor(
+  item: Pick<SettingItem, "id" | "control"> | null | undefined,
+  val: SettingValue | null | undefined
+): string {
+  if (!val) return "—";
+  if (!item) return formatSettingValue(val);
+  if (item.id === "system.display_brightness_content") {
+    return tx("内容自适应亮度由显示驱动决定，应用内仅探测，不能直接开关。");
+  }
+  if (val.type === "string" || val.type === "int") {
+    const raw = String(val.value).trim();
+    if (item.id === "system.power_plan" || item.id === "system.power_plan_custom") {
+      const mode = POWER_MODE_LABELS[raw.toLowerCase()];
+      if (mode) return tx(mode);
+    }
+    if (item.control.kind === "select") {
+      const opt = item.control.options.find((o) => o.value === raw);
+      if (opt) return locOptionLabel(opt);
+    }
+    if (/timeout/i.test(item.id) && /^\d+$/.test(raw)) {
+      const n = Number(raw);
+      if (n === 0) return tx("从不");
+      if (n >= 60 && n % 60 === 0) return String(n / 60) + " " + tx("小时");
+      return String(n) + " " + tx("分钟");
+    }
+    if (val.type === "string" && PLACEHOLDER_READS.has(raw.toLowerCase())) {
+      return tx("尚未读取");
+    }
+  }
+  return formatSettingValue(val);
+}
 
 export interface SettingItem {
   id: string;

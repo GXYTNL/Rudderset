@@ -69,6 +69,9 @@ function friendlyCurrent(detail: SettingDetail): string {
   const v = detail.current_value;
   if (v.type !== "string") return formatSettingValue(v);
   const s = v.value;
+  if (id === "system.display_brightness_content") {
+    return tx("内容自适应亮度由显示驱动决定，应用内仅探测，不能直接开关。");
+  }
   if (id === "system.about_info") {
     const host = takeField(s, "host") ?? "";
     const os = takeField(s, "os") ?? "";

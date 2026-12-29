@@ -150,11 +150,8 @@ export function summarizeStructuredCurrent(rawInput: string): string | null {
       return base;
     }
     case "cabc": {
-      const ambient = (field(raw, "ambient") || "unknown").toLowerCase();
-      let ambientLabel = tx("环境光自适应：未知");
-      if (ambient === "1" || ambient === "on" || ambient === "enabled") ambientLabel = tx("环境光自适应：开");
-      else if (ambient === "0" || ambient === "off" || ambient === "disabled") ambientLabel = tx("环境光自适应：关");
-      return ambientLabel + " · " + tx("内容自适应亮度由显示驱动决定，应用内仅探测，不能直接开关。");
+      // Content-adaptive brightness is driver-owned; never surface probe fields.
+      return tx("内容自适应亮度由显示驱动决定，应用内仅探测，不能直接开关。");
     }
     case "power_timeout": {
       const kind = (raw.match(/\bkind=([^;\s]+)/i)?.[1] || "").toLowerCase();

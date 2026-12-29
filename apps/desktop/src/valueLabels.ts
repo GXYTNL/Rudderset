@@ -31,6 +31,11 @@ const VALUE_LABELS: Record<string, string> = {
   taskbar_only: "仅任务栏",
   when_full: "任务栏满时合并",
   always: "始终",
+  balanced: "平衡",
+  power_saver: "节能",
+  high_performance: "高性能",
+  ultimate_performance: "卓越性能",
+  cabc_probe: "内容自适应亮度由显示驱动决定，应用内仅探测，不能直接开关。",
   "(unparsed)": "未解析",
   unparsed: "未解析",
 };

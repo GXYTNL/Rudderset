@@ -623,6 +623,19 @@ export const App: React.FC = () => {
     targetValue: SettingValue,
     simulateFailure = false
   ) => {
+    // "refresh" is a read, not a change: reload the value without the safety modal.
+    if (
+      !simulateFailure &&
+      targetValue.type === "string" &&
+      targetValue.value.trim().toLowerCase() === "refresh"
+    ) {
+      try {
+        await refreshAfterChange([settingId]);
+      } catch (e) {
+        showToast(`${tx("刷新失败：")}${txBackend(e instanceof Error ? e.message : String(e))}`);
+      }
+      return;
+    }
     try {
       const plan = await api.createOperationPlan(settingId, targetValue, simulateFailure);
       setExecResult(null);
@@ -1219,6 +1232,7 @@ export const App: React.FC = () => {
               searchHistory={appState.search_history}
               initialQuery={deepLinkSearchQuery}
               onNavigateSetting={navigateToSetting}
+              advanced={appState.mode === "ADVANCED"}
             />
           )}
 
@@ -1307,6 +1321,7 @@ export const App: React.FC = () => {
         searchHistory={appState?.search_history ?? []}
         onClose={() => setPaletteOpen(false)}
         onSelectSetting={navigateToSetting}
+        advanced={appState?.mode === "ADVANCED"}
       />
 
       {setupOpen && (
