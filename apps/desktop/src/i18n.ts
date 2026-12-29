@@ -145,7 +145,7 @@ const ZH: AppStrings = {
     appSettings: "软件设置",
     modeAdvanced: "高级模式",
     modeStandard: "标准模式",
-    modeHint: "不自动提权 · 保留确认",
+    modeHint: "不自动提权 · 常规项直接生效",
   },
   topbar: {
     envNative: "Windows 11 原生后端",
@@ -277,7 +277,7 @@ const EN: AppStrings = {
     appSettings: "App Settings",
     modeAdvanced: "Advanced Mode",
     modeStandard: "Standard Mode",
-    modeHint: "No auto-elevation · Confirm first",
+    modeHint: "No auto-elevation · Normal changes apply directly",
   },
   topbar: {
     envNative: "Windows 11 Native Backend",

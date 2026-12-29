@@ -1,4 +1,5 @@
 import { isEnglishUi, tx, txBackend } from "./locale";
+import { formatWifiStatus } from "./wifiDisplay";
 import {
   formatBytesHuman,
   parseDiskCleanupV2Summary,
@@ -77,6 +78,8 @@ export function isStructuredPayload(raw: string): boolean {
 
 export function summarizeStructuredCurrent(rawInput: string): string | null {
   const raw = rawInput.trim();
+  const wifi = formatWifiStatus(raw);
+  if (wifi !== null) return wifi;
   const m = raw.match(WIRE_PREFIX);
   if (!m) return null;
   const prefix = m[1];
@@ -212,6 +215,9 @@ export function summarizeStructuredCurrent(rawInput: string): string | null {
 
 /** Summaries may still contain backend Chinese labels; translate those in English mode. */
 export function summarizeForDisplay(raw: string): string | null {
+  // Preserve case-sensitive network names; the Wi-Fi summary is already localized.
+  const wifi = formatWifiStatus(raw);
+  if (wifi !== null) return wifi;
   const s = summarizeStructuredCurrent(raw);
   return s === null ? null : txBackend(s);
 }

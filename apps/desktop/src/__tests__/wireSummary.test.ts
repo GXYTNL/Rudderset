@@ -3,7 +3,7 @@ import { summarizeStructuredCurrent } from "../wireSummary";
 import { setUiLanguage } from "../locale";
 
 const STARTUP =
-  'startup_items: count=8; items=hkcu\\run::argus|1|Argus|当前用户 Run|"C:\\Program Files\\Argus Privileged\\runtime\\dev.argus.taskmanager\\S-1-5-21-1072618784-2429106647-3811780860-1001\\argus-launcher.exe" --argus-launch dev.argus.taskmanager --hidden||hklm\\run::b|0|B|本机 Run|b.exe||hklm\\run::c|1|C|本机 Run|c.exe ; note=in_app_startup_manager';
+  'startup_items: count=8; items=hkcu\\run::example|1|Example App|当前用户 Run|"C:\\Program Files\\Example App\\runtime\\example-app\\S-1-5-21-0-0-0-1001\\example-launcher.exe" --example-launch example-app --hidden||hklm\\run::b|0|B|本机 Run|b.exe||hklm\\run::c|1|C|本机 Run|c.exe ; note=in_app_startup_manager';
 
 afterEach(() => setUiLanguage("zh-CN"));
 

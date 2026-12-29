@@ -11,6 +11,7 @@ import {
   parseXboxNetworkingSummary,
 } from "../actionCommands";
 import { tx, txBackend } from "../locale";
+import { startupNeedsConfirmation } from "../operationPolicy";
 
 export const IN_APP_PANEL_IDS = new Set([
   "system.focus_session_duration",
@@ -606,7 +607,7 @@ export const InAppFeaturePanel: React.FC<PanelProps> = ({
                 : impact.includes("中")
                   ? "badge-managed"
                   : "badge-readonly";
-              const needsPreview = machine || /高|中/.test(impact);
+              const needsPreview = startupNeedsConfirmation(row);
               const iconUrl = startupIcons[row.command];
               return (
                 <div className="endpoint-row" key={row.id} style={{ gap: 12 }}>

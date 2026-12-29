@@ -20,6 +20,7 @@ import {
 } from "../dnsProfile";
 import { actionCommandFor, parseDeviceSummary, parseTraySummary, parseOtherUsersSummary, parseVideoPlayback, parseMetered, parseMixerSummary, parseDisplayTopology, parseWindowsUpdateSummary, parseUpdateHistorySummary, windowsUpdateStateLabel, updateHistoryResultLabel } from "../actionCommands";
 import { summarizeForDisplay } from "../wireSummary";
+import { formatWifiStatus, isWifiPayload, parseWifiPayload } from "../wifiDisplay";
 import { labelWireValue } from "../valueLabels";
 import { isEnglishUi, tx, locTitle, locSubcategory, locDescription, locVisibleDescription, isAdvancedUi, locControlText, locSourceHint, locOptionLabel } from "../locale";
 import { riskLabel } from "../userFacingText";
@@ -100,10 +101,7 @@ function friendlyCurrent(detail: SettingDetail): string {
     return s;
   }
   if (id === "network.wifi_uri") {
-    const state = takeField(s, "state") ?? "unknown";
-    const ssids = parsePipeList(takeField(s, "ssids")).length;
-    const profiles = parsePipeList(takeField(s, "profiles")).length;
-    return tx("状态 ") + state + tx(" · 扫描 ") + ssids + tx(" · 已保存 ") + profiles;
+    return formatWifiStatus(s) ?? tx("无线网络状态未知");
   }
   if (id === "network.vpn_uri") {
     const entries = parsePipeList(takeField(s, "entries")).length;
@@ -265,13 +263,14 @@ const EndpointPanel: React.FC<{
   }
 
   if (id === "network.wifi_uri") {
-    const state = takeField(raw, "state") ?? "unknown";
-    const ssids = parsePipeList(takeField(raw, "ssids"));
-    const profiles = parsePipeList(takeField(raw, "profiles"));
+    const wifi = parseWifiPayload(raw);
+    const ssids = Array.from(new Set(wifi.flatMap((w) => w.ssids)));
+    const profiles = Array.from(new Set(wifi.flatMap((w) => w.profiles)));
+    const wifiStatus = formatWifiStatus(raw) ?? tx("尚未读取");
     return (
       <div className="endpoint-panel">
         <div className="endpoint-toolbar">
-          <span className="meta-chip">{tx("状态：")}{state}</span>
+          <span className="meta-chip">{wifiStatus}</span>
           <button className="btn" onClick={() => send("scan")}>{tx("刷新扫描")}</button>
           <button className="btn" onClick={() => send("disconnect")}>{tx("断开")}</button>
           {detail.item.ms_settings_uri && (
@@ -1846,6 +1845,13 @@ export const SettingCard: React.FC<Props> = ({
         <details className="setting-details">
           <summary>{tx("详情")}</summary>
           <div className="setting-details-body">
+            {current_value.type === "string" && isWifiPayload(current_value.value) ? (
+              <div className="setting-details-row">
+                <span className="setting-details-label">{tx("原始值")}</span>
+                <code style={{ overflowWrap: "anywhere" }}>{current_value.value}</code>
+                <button type="button" className="btn btn-sm" onClick={() => void navigator.clipboard?.writeText(current_value.value)}>{tx("复制")}</button>
+              </div>
+            ) : null}
             <div className="setting-details-row">
               <span className="setting-details-label">Setting ID</span>
               <code>{item.id}</code>

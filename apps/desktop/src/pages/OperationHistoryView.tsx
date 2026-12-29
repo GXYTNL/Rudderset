@@ -2,11 +2,11 @@ import React, { useMemo, useState } from "react";
 import type { OperationHistoryEntry } from "../types";
 import {
   filterOperationHistory,
-  formatHistoryValue,
+  formatHistoryChangeValue,
   isEntryRestorable,
   type HistoryFilterStatus,
 } from "../uiPrefs";
-import { tx, txBackend, locTitleById } from "../locale";
+import { tx, txBackend, locTitleById, isEnglishUi } from "../locale";
 
 function fmtTime(iso: string): string {
   try {
@@ -112,12 +112,18 @@ export const OperationHistoryView: React.FC<Props> = ({ entries, onRestore }) =>
                   </div>
                   <div className="history-diff">
                     <span className="diff-label">{tx("变更前")}</span>
-                    <span className="diff-before">{formatHistoryValue(e.previous_value)}</span>
+                    <span className="diff-before">{formatHistoryChangeValue(e.previous_value, e.setting_id, "before")}</span>
                     <span className="diff-arrow">→</span>
                     <span className="diff-label">{tx("变更后")}</span>
-                    <span className="diff-after">{formatHistoryValue(e.new_value)}</span>
+                    <span className="diff-after">{formatHistoryChangeValue(e.new_value, e.setting_id, "after")}</span>
                   </div>
-                  <div className="history-details">{txBackend(e.details_zh)}</div>
+                  <div className="history-details">
+                    {e.setting_id === "network.wifi_uri"
+                      ? (isEnglishUi()
+                          ? formatHistoryChangeValue(e.previous_value, e.setting_id, "before") + " → " + formatHistoryChangeValue(e.new_value, e.setting_id, "after")
+                          : "已从 " + formatHistoryChangeValue(e.previous_value, e.setting_id, "before") + " 变更为 " + formatHistoryChangeValue(e.new_value, e.setting_id, "after"))
+                      : txBackend(e.details_zh)}
+                  </div>
                   <div className="history-id">{e.setting_id}</div>
                 </div>
                 <div className="history-actions">

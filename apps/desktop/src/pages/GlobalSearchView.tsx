@@ -11,6 +11,7 @@ import { needsAdminPermission, statusBadgeMeta } from "../uiPrefs";
 import { FluentSelect } from "../components/FluentSelect";
 import { isEnglishUi, tx, txBackend, locTitle, locSubcategory, locDescription, locVisibleDescription, locSourceHint } from "../locale";
 import { riskLabel } from "../userFacingText";
+import { isWifiPayload } from "../wifiDisplay";
 
 interface Props {
   searchHistory: string[];
@@ -200,10 +201,20 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, initialQuery 
                       {tx("当前：")}{hit.current_value ? formatCurrentValueFor(hit.item, hit.current_value) : "—"}
                       {advanced && hit.value_source_hint_zh ? " · " + locSourceHint(hit.value_source_hint_zh) : ""}
                     </div>
-                    {!advanced && (hit.value_source_hint_zh || locVisibleDescription(hit.item, false) !== locDescription(hit.item)) ? (
+                    {((!advanced && (hit.value_source_hint_zh || locVisibleDescription(hit.item, false) !== locDescription(hit.item))) ||
+                        (hit.current_value?.type === "string" && isWifiPayload(hit.current_value.value))) ? (
                       <details className="setting-details search-hit-details">
                         <summary>{tx("详情")}</summary>
                         <div className="setting-details-body">
+                          {hit.current_value?.type === "string" && isWifiPayload(hit.current_value.value) ? (
+                            <div className="setting-details-row">
+                              <span className="setting-details-label">{tx("原始值")}</span>
+                              <code style={{ overflowWrap: "anywhere" }}>{hit.current_value.value}</code>
+                              <button type="button" className="btn btn-sm" onClick={() => {
+                                if (hit.current_value?.type === "string") void navigator.clipboard?.writeText(hit.current_value.value);
+                              }}>{tx("复制")}</button>
+                            </div>
+                          ) : null}
                           {locVisibleDescription(hit.item, false) !== locDescription(hit.item) ? (
                             <div className="setting-details-row">
                               <span className="setting-details-label">{tx("原始说明")}</span>

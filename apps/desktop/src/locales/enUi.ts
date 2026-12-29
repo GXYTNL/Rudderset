@@ -1,5 +1,18 @@
 /** English translations for Simplified Chinese UI literals. Keys are the exact source strings. */
 export const EN_UI: Record<string, string> = {
+  "设置": "Settings",
+  "原始值": "Original value",
+  "扫描附近网络": "Scan for nearby networks",
+  "无线网络状态未知": "Wireless status unknown",
+  "已撤销更改": "Change undone",
+  "操作已完成": "Operation completed",
+  "执行失败，已恢复原设置": "Failed — previous settings restored",
+  "确认高风险操作": "Confirm high-risk operation",
+  "此操作可能影响系统运行，且部分更改无法自动恢复。": "This may affect your system, and some changes cannot be restored automatically.",
+  "此操作可能影响系统运行，请确认后继续。": "This may affect your system. Confirm to continue.",
+  "请输入 ": "Enter ",
+  " 以确认此操作": " to confirm this action",
+  "确认更改": "Confirm change",
   "原始说明": "Original description",
   "计划编号": "Plan ID",
   "运行模式": "Runtime",

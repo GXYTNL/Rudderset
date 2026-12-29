@@ -3985,12 +3985,7 @@ button, input, select, textarea {
   width: 100vw;
   overflow: hidden;
 }
-.app-frame > .app-shell {
-  flex: 1 1 auto;
-  min-height: 0;
-  height: auto;
-  width: 100%;
-}
+
 .app-titlebar {
   flex: 0 0 36px;
   height: 36px;
@@ -5623,3 +5618,36 @@ body,
   margin-left: auto;
 }
 
+
+/* Fit the zoomed shell to the space below the unscaled window title bar.
+   Compensate inverse zoom with viewport units; do not cap the shell at 100vw. */
+.app-frame {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+}
+.app-frame > .app-shell {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  align-self: flex-start;
+  min-height: 0;
+  min-width: 0;
+  height: calc((100vh - 36px) / var(--app-font-scale, 1));
+  width: calc(100vw / var(--app-font-scale, 1));
+  max-width: none;
+  max-height: none;
+  grid-template-rows: minmax(0, 1fr);
+}
+.app-frame > .app-shell > .sidebar,
+.app-frame > .app-shell > .main-area {
+  box-sizing: border-box;
+  min-height: 0;
+  height: 100%;
+}
+
+.modal-panel.safety-confirm-compact {
+  width: 100%;
+  max-width: 440px;
+  padding: 18px 20px;
+  box-sizing: border-box;
+}

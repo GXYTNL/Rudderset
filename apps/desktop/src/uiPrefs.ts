@@ -11,6 +11,7 @@ import type {
 import { isPlaceholderRead } from "./types";
 import { tx, txValue } from "./locale";
 import { labelWireValue } from "./valueLabels";
+import { wifiActionLabel } from "./wifiDisplay";
 
 export type DensityMode = "standard" | "compact";
 export type HistoryFilterStatus = "all" | "restorable" | "rolled_back" | "failed";
@@ -97,6 +98,14 @@ export function groupSettingsBySubcategory(
     if (ra !== rb) return ra - rb;
     return 0;
   });
+}
+
+export function formatHistoryChangeValue(v: SettingValue, settingId: string, position: "before" | "after"): string {
+  if (settingId === "network.wifi_uri" && v && "type" in v && v.type === "string" && position === "after") {
+    const action = wifiActionLabel(v.value);
+    if (action !== null) return action;
+  }
+  return formatHistoryValue(v);
 }
 
 export function formatHistoryValue(v: SettingValue): string {

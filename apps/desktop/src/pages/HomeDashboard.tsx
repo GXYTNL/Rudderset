@@ -7,7 +7,7 @@ import type {
   SettingValue,
   SystemOverview,
 } from "../types";
-import { formatHistoryValue, isEntryRestorable } from "../uiPrefs";
+import { formatHistoryChangeValue, isEntryRestorable } from "../uiPrefs";
 import { SettingCard } from "../components/SettingCard";
 import { tx, txBackend, locTitleById, locCategoryTitle, locCategoryDescription } from "../locale";
 
@@ -200,7 +200,7 @@ export const HomeDashboard: React.FC<Props> = ({
                   </span>
                 </div>
                 <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 6 }}>
-                  {formatHistoryValue(e.previous_value)} → {formatHistoryValue(e.new_value)}
+                  {formatHistoryChangeValue(e.previous_value, e.setting_id, "before")} → {formatHistoryChangeValue(e.new_value, e.setting_id, "after")}
                 </div>
               </button>
             ))}

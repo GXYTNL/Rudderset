@@ -1,4 +1,5 @@
 import { summarizeForDisplay } from "./wireSummary";
+import { wifiActionLabel } from "./wifiDisplay";
 import { tx, txValue, locOptionLabel } from "./locale";
 import { labelWireValue } from "./valueLabels";
 export type ImplementationStatus =
@@ -80,6 +81,10 @@ export function formatCurrentValueFor(
   if (!item) return formatSettingValue(val);
   if (item.id === "system.display_brightness_content") {
     return tx("内容自适应亮度由显示驱动决定，应用内仅探测，不能直接开关。");
+  }
+  if (item.id === "network.wifi_uri" && val.type === "string") {
+    const action = wifiActionLabel(val.value);
+    if (action !== null) return action;
   }
   if (val.type === "string" || val.type === "int") {
     const raw = String(val.value).trim();

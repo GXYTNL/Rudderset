@@ -83,7 +83,18 @@ import {
   type MaterialStyle,
   type ThemePreference,
 } from "./uiPrefs";
-import { setUiLanguage, rememberTitles, rememberSubcategories, tx, txBackend, locCategoryTitle, locCategoryDescription, isEnglishUi } from "./locale";
+import { setUiLanguage, rememberTitles, rememberSubcategories, tx, txBackend, locTitleById, locCategoryTitle, locCategoryDescription, isEnglishUi } from "./locale";
+
+import {
+  findStartupChange,
+  isReadOnlyOperation,
+  isReadOnlyPlan,
+  planNeedsConfirmation,
+  rememberOperationSettings,
+} from "./operationPolicy";
+import { formatWifiStatus } from "./wifiDisplay";
+
+const startupId = "apps.startup_impact_view";
 
 const ACCENTS = [
   { id: "windows", color: FALLBACK_WINDOWS_ACCENT, label: "跟随 Windows" },
@@ -237,6 +248,7 @@ export const App: React.FC = () => {
   const [advancedReloadKey, setAdvancedReloadKey] = useState(0);
   const [allSettings, setAllSettings] = useState<SettingDetail[]>([]);
   rememberTitles(allSettings);
+  rememberOperationSettings(allSettings);
   rememberSubcategories(allSettings);
   const [snapshots, setSnapshots] = useState<SnapshotSummary[]>([]);
   const [activeDiff, setActiveDiff] = useState<SnapshotDiff | null>(null);
@@ -246,6 +258,7 @@ export const App: React.FC = () => {
   const [pendingPlan, setPendingPlan] = useState<OperationPlan | null>(null);
   const [execResult, setExecResult] = useState<OperationResult | null>(null);
   const [executing, setExecuting] = useState(false);
+  const confirmBusyRef = useRef(false);
   const [toast, setToast] = useState<{ msg: string; undo?: () => void } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -622,6 +635,161 @@ export const App: React.FC = () => {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const operationQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const activeOperationsRef = useRef<Set<string>>(new Set());
+  const activeRangesRef = useRef<Set<string>>(new Set());
+  const pendingRangesRef = useRef<Map<string, SettingValue>>(new Map());
+
+  const errorText = (e: unknown) => txBackend(e instanceof Error ? e.message : String(e));
+
+  const operationFailure = (res: OperationResult): string => {
+    const base = res.rolled_back && res.rollback_verified
+      ? tx("执行失败，已恢复原设置")
+      : tx("执行失败");
+    if (!res.error_message) return base;
+    const msg = txBackend(res.error_message);
+    // Keep backend dumps out of transient notifications.
+    if (/iface=|profiles=|\|\|/.test(msg) || msg.length > 120) return base;
+    return base + (isEnglishUi() ? ": " : "：") + msg;
+  };
+
+  const executeDirectPlan = async (plan: OperationPlan, isUndo = false, undoOverride?: () => Promise<void>) => {
+    const ids = (plan.changes ?? []).map((c) => c.setting_id);
+    try {
+      const res = await api.confirmAndExecutePlan(plan.plan_id, true);
+      const touched = ids.length ? ids : (res.applied_changes ?? []).map((c) => c.setting_id);
+      await refreshAfterChange(touched);
+      if (!res.success) {
+        showToast(operationFailure(res));
+        return;
+      }
+      if (isUndo) {
+        showToast(tx("已撤销更改"));
+        return;
+      }
+
+      const first = plan.changes[0];
+      const title = first ? locTitleById(first.setting_id, first.title_zh) : tx("设置");
+      const en = isEnglishUi();
+      if (isReadOnlyPlan(plan)) {
+        let message = en ? title + " updated" : "已更新「" + title + "」";
+        if (first?.setting_id === "network.wifi_uri") {
+          const applied = res.applied_changes?.find((c) => c.setting_id === first.setting_id);
+          const value = applied?.verified_value;
+          const wifi = value?.type === "string" ? formatWifiStatus(value.value) : null;
+          message = (en ? "Wi-Fi scan complete" : "无线网络扫描完成") +
+            (wifi ? " · " + wifi : "");
+        }
+        showToast(message);
+        return;
+      }
+
+      const startup = plan.changes.length === 1 && first ? findStartupChange(first) : null;
+      const message = startup
+        ? tx("已更新启动项") + "「" + (startup.row?.name || title) + "」"
+        : plan.changes.length === 1
+          ? (en ? title + " applied" : "已应用「" + title + "」")
+          : (en ? "Applied " + plan.changes.length + " changes" : "已应用 " + plan.changes.length + " 项更改");
+
+      let history: OperationHistoryEntry[] = [];
+      try {
+        history = (await api.listOperationHistory(200)).filter(
+          (e) => e.plan_id === plan.plan_id && e.success && !e.rolled_back && e.restore_available === true
+        );
+      } catch {
+        // The change succeeded; lack of undo information must not turn it into a failure.
+      }
+
+      let undo: (() => void) | undefined;
+      const runUndo = (action: () => Promise<void>) => () => {
+        void enqueueOperation(async () => {
+          try {
+            await action();
+          } catch (e) {
+            showToast(tx("撤销失败：") + errorText(e));
+          }
+        });
+      };
+
+      if (undoOverride) {
+        undo = runUndo(undoOverride);
+      } else if (startup) {
+        const inverse = (startup.enable ? "disable:" : "enable:") + startup.id;
+        undo = runUndo(async () => {
+          const undoPlan = await api.createOperationPlan(startupId, { type: "string", value: inverse }, false);
+          await executeOrPrompt(undoPlan, true);
+        });
+      } else if (history.length > 0 && history.length === plan.changes.length) {
+        undo = runUndo(async () => {
+          if (history.length === 1) {
+            const undoPlan = await api.planRestoreFromHistory(history[0].id);
+            await executeOrPrompt(undoPlan, true);
+            return;
+          }
+          const restored: string[] = [];
+          try {
+            for (const entry of [...history].reverse()) {
+              const undoPlan = await api.planRestoreFromHistory(entry.id);
+              if (planNeedsConfirmation(undoPlan)) {
+                setExecResult(null);
+                setPendingPlan(undoPlan);
+                return;
+              }
+              const restoredResult = await api.confirmAndExecutePlan(undoPlan.plan_id, true);
+              if (!restoredResult.success) throw new Error(operationFailure(restoredResult));
+              restored.push(entry.setting_id);
+            }
+            showToast(tx("已撤销更改"));
+          } finally {
+            await refreshAfterChange(restored.length ? restored : ids);
+          }
+        });
+      }
+      showToast(message, undo);
+    } catch (e) {
+      showToast((isUndo ? tx("撤销失败：") : tx("操作失败：")) + errorText(e));
+    }
+  };
+
+  const enqueueOperation = (action: () => Promise<void>): Promise<void> => {
+    const next = operationQueueRef.current.then(action, action);
+    operationQueueRef.current = next.catch(() => {});
+    return next;
+  };
+
+  const executeOrPrompt = async (plan: OperationPlan, isUndo = false, undoOverride?: () => Promise<void>) => {
+    if (planNeedsConfirmation(plan)) {
+      setExecResult(null);
+      setPendingPlan(plan);
+      return;
+    }
+    await executeDirectPlan(plan, isUndo, undoOverride);
+  };
+
+  const dispatchPlan = async (
+    create: () => Promise<OperationPlan>,
+    lockKey?: string,
+    planningError = tx("操作失败："),
+    undoOverride?: () => Promise<void>
+  ) => {
+    if (lockKey && activeOperationsRef.current.has(lockKey)) return;
+    if (lockKey) activeOperationsRef.current.add(lockKey);
+    try {
+      await enqueueOperation(async () => {
+        let plan: OperationPlan;
+        try {
+          plan = await create();
+        } catch (e) {
+          showToast(planningError + errorText(e));
+          return;
+        }
+        await executeOrPrompt(plan, false, undoOverride);
+      });
+    } finally {
+      if (lockKey) activeOperationsRef.current.delete(lockKey);
+    }
+  };
+
   const handleProposeChange = async (
     settingId: string,
     targetValue: SettingValue,
@@ -636,44 +804,54 @@ export const App: React.FC = () => {
       try {
         await refreshAfterChange([settingId]);
       } catch (e) {
-        showToast(`${tx("刷新失败：")}${txBackend(e instanceof Error ? e.message : String(e))}`);
+        showToast(tx("刷新失败：") + errorText(e));
       }
       return;
     }
-    try {
-      const plan = await api.createOperationPlan(settingId, targetValue, simulateFailure);
-      setExecResult(null);
-      setPendingPlan(plan);
-    } catch (e) {
-      showToast(`${tx("无法创建操作计划：")}${txBackend(e instanceof Error ? e.message : String(e))}`);
+    const detail = allSettings.find((d) => d.item.id === settingId);
+    if (!simulateFailure && detail?.item.control.kind === "range" &&
+        (detail.item.risk_level === "LOW" || detail.item.risk_level === "MEDIUM")) {
+      // Apply the latest slider value after the in-flight change finishes.
+      pendingRangesRef.current.set(settingId, targetValue);
+      if (activeRangesRef.current.has(settingId)) return;
+      activeRangesRef.current.add(settingId);
+      try {
+        while (pendingRangesRef.current.has(settingId)) {
+          const next = pendingRangesRef.current.get(settingId)!;
+          pendingRangesRef.current.delete(settingId);
+          await dispatchPlan(
+            () => api.createOperationPlan(settingId, next, false),
+            undefined,
+            tx("无法创建操作计划：")
+          );
+        }
+      } finally {
+        activeRangesRef.current.delete(settingId);
+      }
+      return;
     }
+    await dispatchPlan(
+      () => api.createOperationPlan(settingId, targetValue, simulateFailure),
+      settingId + ":" + JSON.stringify(targetValue) + ":" + String(simulateFailure),
+      tx("无法创建操作计划：")
+    );
   };
 
   const handleQuickApply = async (
     settingId: string,
     targetValue: SettingValue,
     undoValue: SettingValue,
-    successMessage: string
+    _successMessage: string
   ) => {
-    try {
-      const plan = await api.createOperationPlan(settingId, targetValue, false);
-      await api.confirmAndExecutePlan(plan.plan_id, true);
-      await refreshAfterChange([settingId]);
-      showToast(successMessage, () => {
-        void (async () => {
-          try {
-            const undoPlan = await api.createOperationPlan(settingId, undoValue, false);
-            await api.confirmAndExecutePlan(undoPlan.plan_id, true);
-            await refreshAfterChange([settingId]);
-            showToast(tx("已撤销启动项更改"));
-          } catch (e) {
-            showToast(`${tx("撤销失败：")}${txBackend(e instanceof Error ? e.message : String(e))}`);
-          }
-        })();
-      });
-    } catch (e) {
-      showToast(`${tx("操作失败：")}${txBackend(e instanceof Error ? e.message : String(e))}`);
-    }
+    await dispatchPlan(
+      () => api.createOperationPlan(settingId, targetValue, false),
+      settingId,
+      tx("操作失败："),
+      async () => {
+        const undoPlan = await api.createOperationPlan(settingId, undoValue, false);
+        await executeOrPrompt(undoPlan, true);
+      }
+    );
   };
 
   const resolveStartupIcon = useCallback(async (command: string) => {
@@ -685,33 +863,65 @@ export const App: React.FC = () => {
   }, []);
 
   const handleOneClickReplace = async (enableAll: boolean) => {
-    try {
-      const plan = await api.createOneClickIntegrationPlan(enableAll);
-      setExecResult(null);
-      setPendingPlan(plan);
-    } catch (e) {
-      showToast(`${tx("操作失败：")}${txBackend(e instanceof Error ? e.message : String(e))}`);
-    }
+    await dispatchPlan(() => api.createOneClickIntegrationPlan(enableAll), "integration");
   };
 
   const handleConfirmPlan = async (doubleConfirmInput: string) => {
-    if (!pendingPlan) return;
+    if (!pendingPlan || confirmBusyRef.current) return;
+    confirmBusyRef.current = true;
     setExecuting(true);
+    const plan = pendingPlan;
     try {
-      const plannedIds = (pendingPlan.changes ?? []).map((c) => c.setting_id);
-      const res = await api.confirmAndExecutePlan(
-        pendingPlan.plan_id,
-        true,
-        doubleConfirmInput || undefined
-      );
-      setExecResult(res);
-      const touched = plannedIds.length
-        ? plannedIds
-        : (res.applied_changes ?? []).map((c) => c.setting_id);
-      await refreshAfterChange(touched);
+      await enqueueOperation(async () => {
+        const plannedIds = (plan.changes ?? []).map((c) => c.setting_id);
+        const res = await api.confirmAndExecutePlan(
+          plan.plan_id,
+          true,
+          doubleConfirmInput || undefined
+        );
+        const touched = plannedIds.length
+          ? plannedIds
+          : (res.applied_changes ?? []).map((c) => c.setting_id);
+        await refreshAfterChange(touched);
+        setPendingPlan(null);
+        setExecResult(null);
+
+        if (!res.success) {
+          showToast(operationFailure(res));
+          return;
+        }
+        let undo: (() => void) | undefined;
+        const startup = plan.changes.length === 1 ? findStartupChange(plan.changes[0]) : null;
+        try {
+          if (startup) {
+            undo = () => {
+              void dispatchPlan(
+                () => api.createOperationPlan(startupId, {
+                  type: "string",
+                  value: (startup.enable ? "disable:" : "enable:") + startup.id,
+                }, false),
+                startupId
+              );
+            };
+          } else if (!plan.changes.every((c) => isReadOnlyOperation(c.setting_id, c.target_value))) {
+            const history = (await api.listOperationHistory(200)).filter(
+              (e) => e.plan_id === plan.plan_id && e.success && !e.rolled_back && e.restore_available === true
+            );
+            if (history.length === 1 && plan.changes.length === 1) {
+              undo = () => {
+                void dispatchPlan(() => api.planRestoreFromHistory(history[0].id), history[0].setting_id);
+              };
+            }
+          }
+        } catch {
+          // Undo is optional; the confirmed operation already completed.
+        }
+        showToast(tx("操作已完成"), undo);
+      });
     } catch (e) {
-      showToast(`${tx("确认被拒绝：")}${txBackend(e instanceof Error ? e.message : String(e))}`);
+      showToast(tx("确认被拒绝：") + errorText(e));
     } finally {
+      confirmBusyRef.current = false;
       setExecuting(false);
     }
   };
@@ -768,13 +978,7 @@ export const App: React.FC = () => {
   };
 
   const handlePlanRestore = async (id: string) => {
-    try {
-      const plan = await api.planSnapshotRestore(id);
-      setExecResult(null);
-      setPendingPlan(plan);
-    } catch (e) {
-      showToast(txBackend(e instanceof Error ? e.message : String(e)));
-    }
+    await dispatchPlan(() => api.planSnapshotRestore(id), "restore");
   };
 
   const currentCategory = activeView.startsWith("cat:")
@@ -1254,13 +1458,7 @@ export const App: React.FC = () => {
             <OperationHistoryView
               entries={operationHistory}
               onRestore={async (id) => {
-                try {
-                  const plan = await api.planRestoreFromHistory(id);
-                  setPendingPlan(plan);
-                  setExecResult(null);
-                } catch (e) {
-                  showToast(txBackend(e instanceof Error ? e.message : String(e)));
-                }
+                await dispatchPlan(() => api.planRestoreFromHistory(id), "restore");
               }}
             />
           )}

@@ -1,3 +1,4 @@
+// Rudderset interface icons.
 import React from "react";
 
 interface IconProps {
@@ -18,8 +19,7 @@ const base = (size = 18) => ({
 
 export const IconLogo: React.FC<IconProps> = ({ size = 20 }) => (
   <svg {...base(size)}>
-    <circle cx="12" cy="12" r="3.2" />
-    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+    <path d="M12.00 4.70 L13.35 2.50 L15.53 3.07 L15.62 5.66 L17.16 6.84 L19.68 6.24 L20.81 8.19 L19.04 10.07 L19.30 12.00 L21.50 13.35 L20.93 15.53 L18.34 15.62 L17.16 17.16 L17.76 19.68 L15.81 20.81 L13.93 19.04 L12.00 19.30 L10.65 21.50 L8.47 20.93 L8.38 18.34 L6.84 17.16 L4.32 17.76 L3.19 15.81 L4.96 13.93 L4.70 12.00 L2.50 10.65 L3.07 8.47 L5.66 8.38 L6.84 6.84 L6.24 4.32 L8.19 3.19 L10.07 4.96 Z" /><rect x="9.4" y="9.4" width="5.2" height="5.2" rx="1" transform="rotate(45 12 12)" />
   </svg>
 );
 
@@ -38,7 +38,7 @@ export const IconHome: React.FC<IconProps> = ({ size = 17 }) => (
 
 export const IconZap: React.FC<IconProps> = ({ size = 17 }) => (
   <svg {...base(size)}>
-    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+    <path d="M14.2 2.8L5.2 13.1h5.5l-.9 8.1 9-10.6h-5.6z" />
   </svg>
 );
 
@@ -50,9 +50,7 @@ export const IconShield: React.FC<IconProps> = ({ size = 17 }) => (
 
 export const IconHistory: React.FC<IconProps> = ({ size = 17 }) => (
   <svg {...base(size)}>
-    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-    <path d="M3 3v5h5" />
-    <path d="M12 7v5l3 2" />
+    <path d="M5.2 17.6A8.5 8.5 0 1 0 3.6 10" /><path d="M3.2 5.6l.3 4.7 4.7-.8" /><path d="M11.5 8.2v4.5l3.8-2" />
   </svg>
 );
 
@@ -86,24 +84,22 @@ export const IconMoon: React.FC<IconProps> = ({ size = 16 }) => (
 
 export const IconExternal: React.FC<IconProps> = ({ size = 15 }) => (
   <svg {...base(size)}>
-    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-    <polyline points="15 3 21 3 21 9" />
-    <line x1="10" y1="14" x2="21" y2="3" />
+    <path d="M10.5 5.2H4.3v14.5h14.5v-6.2" /><path d="M11 13l9.2-9.2M14.4 3.6h5.9v5.9" />
   </svg>
 );
 
 export const IconStar: React.FC<IconProps & { filled?: boolean }> = ({ size = 15, filled }) => (
   <svg {...base(size)} fill={filled ? "currentColor" : "none"}>
-    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+    <path d="M12.00 2.80 L14.53 8.52 L20.75 9.16 L16.09 13.33 L17.41 19.44 L12.00 16.30 L6.59 19.44 L7.91 13.33 L3.25 9.16 L9.47 8.52 Z" />
   </svg>
 );
 
 export const CategoryIcon: React.FC<{ id: string; size?: number }> = ({ id, size = 17 }) => {
   switch (id) {
     case "system":
-      return <svg {...base(size)}><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" /></svg>;
+      return <svg {...base(size)}><rect x="3.2" y="4.2" width="17.6" height="12.6" rx="1" /><path d="M3.2 13.4h17.6M12 16.8v3.5M7.5 20.3h9" /></svg>;
     case "bluetooth_and_devices":
-      return <svg {...base(size)}><path d="m7 7 10 10-5 5V2l5 5L7 17" /></svg>;
+      return <svg {...base(size)}><path d="M11.5 3.5l6.2 4.8-11 7.2" /><path d="M6.7 7l11 7.2-6.2 5.8z" /></svg>;
     case "network_and_internet":
       return <svg {...base(size)}><circle cx="12" cy="12" r="10" /><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z" /></svg>;
     case "personalization":
@@ -121,7 +117,7 @@ export const CategoryIcon: React.FC<{ id: string; size?: number }> = ({ id, size
     case "privacy_and_security":
       return <IconShield size={size} />;
     case "windows_update":
-      return <svg {...base(size)}><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" /><path d="M16 16h5v5" /></svg>;
+      return <svg {...base(size)}><path d="M4.5 10.2C5.4 6.2 8.5 3.8 12.4 3.8c3.2 0 5.6 1.5 7.1 3.8" /><path d="M19.8 3.2v4.8H15" /><path d="M19.5 13.8c-.9 4-4 6.4-7.9 6.4-3.2 0-5.6-1.5-7.1-3.8" /><path d="M4.2 20.8V16H9" /></svg>;
     case "advanced_management":
       return <svg {...base(size)}><path d="M4 17l6-6-6-6M12 19h8" /></svg>;
     case "integration_center":
@@ -133,8 +129,7 @@ export const CategoryIcon: React.FC<{ id: string; size?: number }> = ({ id, size
 
 export const IconSettings: React.FC<IconProps> = ({ size = 16 }) => (
   <svg {...base(size)}>
-    <circle cx="12" cy="12" r="3" />
-    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    <path d="M12.00 4.70 L13.35 2.50 L15.53 3.07 L15.62 5.66 L17.16 6.84 L19.68 6.24 L20.81 8.19 L19.04 10.07 L19.30 12.00 L21.50 13.35 L20.93 15.53 L18.34 15.62 L17.16 17.16 L17.76 19.68 L15.81 20.81 L13.93 19.04 L12.00 19.30 L10.65 21.50 L8.47 20.93 L8.38 18.34 L6.84 17.16 L4.32 17.76 L3.19 15.81 L4.96 13.93 L4.70 12.00 L2.50 10.65 L3.07 8.47 L5.66 8.38 L6.84 6.84 L6.24 4.32 L8.19 3.19 L10.07 4.96 Z" /><rect x="9.4" y="9.4" width="5.2" height="5.2" rx="1" transform="rotate(45 12 12)" />
   </svg>
 );
 
@@ -147,25 +142,19 @@ export const IconGlobe: React.FC<IconProps> = ({ size = 16 }) => (
 
 export const IconRefresh: React.FC<IconProps> = ({ size = 16 }) => (
   <svg {...base(size)}>
-    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-    <path d="M3 3v5h5" />
-    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-    <path d="M16 16h5v5" />
+    <path d="M4.5 10.2C5.4 6.2 8.5 3.8 12.4 3.8c3.2 0 5.6 1.5 7.1 3.8" /><path d="M19.8 3.2v4.8H15" /><path d="M19.5 13.8c-.9 4-4 6.4-7.9 6.4-3.2 0-5.6-1.5-7.1-3.8" /><path d="M4.2 20.8V16H9" />
   </svg>
 );
 
 export const IconInfo: React.FC<IconProps> = ({ size = 16 }) => (
   <svg {...base(size)}>
-    <circle cx="12" cy="12" r="10" />
-    <path d="M12 16v-4" />
-    <path d="M12 8h.01" />
+    <rect x="3.5" y="3.5" width="17" height="17" rx="5" /><path d="M11 11h1.2v5.5M11 16.5h2.8M12.2 7.6v.3" />
   </svg>
 );
 
 export const IconPower: React.FC<IconProps> = ({ size = 16 }) => (
   <svg {...base(size)}>
-    <path d="M12 2v10" />
-    <path d="M18.4 6.6a9 9 0 1 1-12.77.04" />
+    <path d="M12 3.2v7.4" /><path d="M7.1 5.5L4.2 8.2v8.1L7 20.3h10l2.8-4V8.2l-2.9-2.7" />
   </svg>
 );
 
@@ -180,11 +169,11 @@ export const IconTray: React.FC<IconProps> = ({ size = 16 }) => (
 export const SubcategoryIcon: React.FC<{ id: string; size?: number }> = ({ id, size = 20 }) => {
   switch (id) {
     case "display":
-      return <svg {...base(size)}><rect x="2" y="4" width="20" height="14" rx="2" /><path d="M8 21h8" /></svg>;
+      return <svg {...base(size)}><rect x="2.8" y="3.8" width="18.4" height="13.2" rx="1" /><path d="M9 20.5l1-3.5h4l1 3.5z" /></svg>;
     case "sound":
       return <svg {...base(size)}><path d="M11 5 6 9H2v6h4l5 4V5z" /><path d="M15.5 8.5a5 5 0 0 1 0 7" /></svg>;
     case "notification":
-      return <svg {...base(size)}><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg>;
+      return <svg {...base(size)}><path d="M7 17.2v-7.5c0-3.2 2-5.4 5-5.4s5 2.2 5 5.4v7.5l2.2 1.8H4.8z" /><path d="M12 2.8v1.5M10 21h4" /></svg>;
     case "focus":
       return <svg {...base(size)}><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /></svg>;
     case "power":
@@ -202,7 +191,7 @@ export const SubcategoryIcon: React.FC<{ id: string; size?: number }> = ({ id, s
     case "screenshot":
       return <svg {...base(size)}><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" /><circle cx="12" cy="12" r="3" /></svg>;
     case "phone":
-      return <svg {...base(size)}><rect x="7" y="2" width="10" height="20" rx="2" /><path d="M11 18h2" /></svg>;
+      return <svg {...base(size)}><rect x="6.8" y="2.8" width="10.4" height="18.4" rx="2.6" /><path d="M10.5 5.7h3M11 17.8h2.4" /></svg>;
     case "colors":
       return <svg {...base(size)}><circle cx="12" cy="12" r="9" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none" /></svg>;
     case "taskbar":
@@ -226,7 +215,7 @@ export const SubcategoryIcon: React.FC<{ id: string; size?: number }> = ({ id, s
     case "fonts":
       return <svg {...base(size)}><path d="M5 19 11 5h2l6 14M7.5 14h9" /></svg>;
     case "deviceusage":
-      return <svg {...base(size)}><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /><path d="m7 11 3-3 2 2 4-4" /></svg>;
+      return <svg {...base(size)}><rect x="2.8" y="3.8" width="18.4" height="13.2" rx="1" /><path d="M8.5 20.5h7M12 17v3.5M6.5 12.8l3.2-3.5 2.8 2.3 4.8-4.6" /></svg>;
     case "touchkeyboard":
       return <svg {...base(size)}><rect x="2" y="6" width="20" height="12" rx="2" /><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" /></svg>;
     case "general":
@@ -234,9 +223,9 @@ export const SubcategoryIcon: React.FC<{ id: string; size?: number }> = ({ id, s
     case "diagnostics":
       return <svg {...base(size)}><path d="M3 12h4l2-6 4 12 2-6h6" /></svg>;
     case "history":
-      return <svg {...base(size)}><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /><path d="M12 8v4l3 2" /></svg>;
+      return <svg {...base(size)}><path d="M5.2 17.6A8.5 8.5 0 1 0 3.6 10" /><path d="M3.2 5.6l.3 4.7 4.7-.8" /><path d="M11.5 8.2v4.5l3.8-2" /></svg>;
     case "security":
-      return <svg {...base(size)}><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6z" /><path d="m9 12 2 2 4-4" /></svg>;
+      return <svg {...base(size)}><path d="M12 2.8l8.2 3.5-1.1 8.1c-.5 2.9-3.1 5.2-7.1 6.8-4-1.6-6.6-3.9-7.1-6.8L3.8 6.3z" /><path d="M8.6 11.8l2.5 2.6 4.5-4.8" /></svg>;
     case "permissions":
       return <svg {...base(size)}><circle cx="8" cy="14" r="4" /><path d="m11 11 8-8M16 6l2 2M14 8l2 2" /></svg>;
     case "encryption":
@@ -254,7 +243,7 @@ export const SubcategoryIcon: React.FC<{ id: string; size?: number }> = ({ id, s
     case "keyboard":
       return <svg {...base(size)}><rect x="2" y="6" width="20" height="12" rx="2" /><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" /></svg>;
     case "bluetooth":
-      return <svg {...base(size)}><path d="m7 7 10 10-5 5V2l5 5L7 17" /></svg>;
+      return <svg {...base(size)}><path d="M11.5 3.5l6.2 4.8-11 7.2" /><path d="M6.7 7l11 7.2-6.2 5.8z" /></svg>;
     case "printer":
       return <svg {...base(size)}><path d="M6 9V3h12v6" /><rect x="3" y="9" width="18" height="8" rx="2" /><rect x="6" y="14" width="12" height="7" /></svg>;
     case "devices":
@@ -292,7 +281,7 @@ export const SubcategoryIcon: React.FC<{ id: string; size?: number }> = ({ id, s
     case "datausage":
       return <svg {...base(size)}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>;
     case "signin":
-      return <svg {...base(size)}><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /><path d="m10 17 5-5-5-5M15 12H3" /></svg>;
+      return <svg {...base(size)}><path d="M13.8 4.2h6.4v15.6h-6.4" /><path d="M3.5 12h11.7M11.2 7.6L15.6 12l-4.4 4.4" /></svg>;
     case "yourinfo":
       return <svg {...base(size)}><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" /></svg>;
     case "family":
@@ -348,11 +337,11 @@ export const SubcategoryIcon: React.FC<{ id: string; size?: number }> = ({ id, s
     case "delivery":
       return <svg {...base(size)}><path d="M12 3v11M8 10l4 4 4-4" /><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /><circle cx="4" cy="6" r="1.5" /><circle cx="20" cy="6" r="1.5" /></svg>;
     case "windowsupdate":
-      return <svg {...base(size)}><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" /><path d="M16 16h5v5" /></svg>;
+      return <svg {...base(size)}><path d="M4.5 10.2C5.4 6.2 8.5 3.8 12.4 3.8c3.2 0 5.6 1.5 7.1 3.8" /><path d="M19.8 3.2v4.8H15" /><path d="M19.5 13.8c-.9 4-4 6.4-7.9 6.4-3.2 0-5.6-1.5-7.1-3.8" /><path d="M4.2 20.8V16H9" /></svg>;
     case "otheroptions":
       return <svg {...base(size)}><circle cx="5" cy="12" r="1.6" fill="currentColor" /><circle cx="12" cy="12" r="1.6" fill="currentColor" /><circle cx="19" cy="12" r="1.6" fill="currentColor" /></svg>;
     case "updatehistory":
-      return <svg {...base(size)}><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /><path d="M12 8v4l3 2" /></svg>;
+      return <svg {...base(size)}><path d="M5.2 17.6A8.5 8.5 0 1 0 3.6 10" /><path d="M3.2 5.6l.3 4.7 4.7-.8" /><path d="M11.5 8.2v4.5l3.8-2" /></svg>;
     case "insider":
       return <svg {...base(size)}><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3" /><path d="M7.5 15h9" /></svg>;
     case "policy":
@@ -364,7 +353,7 @@ export const SubcategoryIcon: React.FC<{ id: string; size?: number }> = ({ id, s
     case "controlpanel":
       return <svg {...base(size)}><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18M9 9v12" /><path d="M12 13h6M12 17h4" /></svg>;
     case "maintenance":
-      return <svg {...base(size)}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" /></svg>;
+      return <svg {...base(size)}><path d="M12.00 4.70 L13.35 2.50 L15.53 3.07 L15.62 5.66 L17.16 6.84 L19.68 6.24 L20.81 8.19 L19.04 10.07 L19.30 12.00 L21.50 13.35 L20.93 15.53 L18.34 15.62 L17.16 17.16 L17.76 19.68 L15.81 20.81 L13.93 19.04 L12.00 19.30 L10.65 21.50 L8.47 20.93 L8.38 18.34 L6.84 17.16 L4.32 17.76 L3.19 15.81 L4.96 13.93 L4.70 12.00 L2.50 10.65 L3.07 8.47 L5.66 8.38 L6.84 6.84 L6.24 4.32 L8.19 3.19 L10.07 4.96 Z" /><rect x="9.4" y="9.4" width="5.2" height="5.2" rx="1" transform="rotate(45 12 12)" /></svg>;
     case "hotkey":
       return <svg {...base(size)}><rect x="2" y="6" width="20" height="12" rx="2" /><path d="M6 10h2M11 10h2M16 10h2M7 14h10" /></svg>;
     case "protocol":
@@ -390,17 +379,17 @@ export const SubcategoryIcon: React.FC<{ id: string; size?: number }> = ({ id, s
     case "troubleshoot":
       return <svg {...base(size)}><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-2.4z" /><path d="M17 3v3M21 5l-2 2" /></svg>;
     case "recovery":
-      return <svg {...base(size)}><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /></svg>;
+      return <svg {...base(size)}><path d="M5.2 17.6A8.5 8.5 0 1 0 3.6 10" /><path d="M3.2 5.6l.3 4.7 4.7-.8" /><path d="M8.8 12.4l2.3 2.3 4.4-4.5" /></svg>;
     case "project":
       return <svg {...base(size)}><rect x="2" y="4" width="14" height="10" rx="1.5" /><path d="M6 18h6" /><path d="M18 9h4M20 7v4" /><rect x="17" y="14" width="5" height="7" rx="1" /></svg>;
     case "remote":
-      return <svg {...base(size)}><rect x="2" y="4" width="20" height="13" rx="2" /><path d="M8 21h8M12 17v4" /><path d="m9 10 2 2 4-4" /></svg>;
+      return <svg {...base(size)}><rect x="2.8" y="3.8" width="18.4" height="13.2" rx="1" /><path d="M8.5 20.5h7M12 17v3.5M8.5 10.5l2.4 2.4 4.8-5" /></svg>;
     case "share":
       return <svg {...base(size)}><circle cx="18" cy="5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="19" r="2.5" /><path d="m8.2 10.8 7.6-4.6M8.2 13.2l7.6 4.6" /></svg>;
     case "developer":
       return <svg {...base(size)}><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" /></svg>;
     case "themedesktop":
-      return <svg {...base(size)}><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /><path d="M3 13h18" /></svg>;
+      return <svg {...base(size)}><rect x="2.8" y="3.8" width="18.4" height="13.2" rx="1" /><path d="M8.5 20.5h7M12 17v3.5M2.8 8h18.4" /></svg>;
     case "advsys":
       return <svg {...base(size)}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 8h18" /><circle cx="12" cy="14" r="2.5" /><path d="M12 10.5v1M12 16.5v1M8.5 14h1M14.5 14h1" /></svg>;
     case "privacygeneral":
@@ -412,7 +401,7 @@ export const SubcategoryIcon: React.FC<{ id: string; size?: number }> = ({ id, s
     case "aboutpc":
       return <svg {...base(size)}><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>;
     case "mobiledevices":
-      return <svg {...base(size)}><rect x="7" y="2" width="10" height="20" rx="2" /><path d="M11 18h2" /><path d="M3 8v8M21 8v8" /></svg>;
+      return <svg {...base(size)}><rect x="6.8" y="2.8" width="10.4" height="18.4" rx="2.6" /><path d="M10.5 5.7h3M11 17.8h2.4M3.2 8.5v7M20.8 8.5v7" /></svg>;
     default:
       return <CategoryIcon id={id} size={size} />;
   }
