@@ -8,6 +8,7 @@ import type {
   SettingDetail,
   SettingValue,
 } from "./types";
+import { isPlaceholderRead } from "./types";
 import { tx, txValue } from "./locale";
 import { labelWireValue } from "./valueLabels";
 
@@ -107,6 +108,7 @@ export function formatHistoryValue(v: SettingValue): string {
     if (t === "none") return tx("未设置");
     if (t === "string") {
       const raw = String(val ?? "");
+      if (isPlaceholderRead(raw)) return tx("尚未读取");
       const summary = summarizeForDisplay(raw);
       if (summary !== null) return summary;
       const labeled = labelWireValue(raw);

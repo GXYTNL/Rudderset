@@ -4,6 +4,7 @@ import {
   type SettingDetail,
   type SettingValue,
   type SelectOption,
+  isPlaceholderRead,
 } from "../types";
 import { IconExternal, IconStar } from "./Icons";
 import { FluentSelect } from "./FluentSelect";
@@ -51,6 +52,17 @@ function statusLabelFor(status: string): { text: string; cls: string } | undefin
   return statusLabel[status];
 }
 
+const COMMAND_PLACEHOLDERS = new Set(["idle", "refresh", "ready", "scan", "list", "probing", "check"]);
+
+/** Default-app association rows; a bare command placeholder such as "idle" means nothing was read yet. */
+function defaultAppAssociations(raw: string): string[] {
+  const s = raw.trim();
+  if (!s || COMMAND_PLACEHOLDERS.has(s.toLowerCase())) return [];
+  return parsePipeList(s.replace(/^defaults:\s*/, "").split(" ;")[0]).filter(
+    (p) => !COMMAND_PLACEHOLDERS.has(p.toLowerCase())
+  );
+}
+
 function parsePipeList(raw: string | undefined): string[] {
   if (!raw || raw === "(none)") return [];
   return raw
@@ -70,6 +82,7 @@ function friendlyCurrent(detail: SettingDetail): string {
   const v = detail.current_value;
   if (v.type !== "string") return formatSettingValue(v);
   const s = v.value;
+  if (isPlaceholderRead(s)) return tx("尚未读取");
   if (id === "system.display_brightness_content") {
     return tx("内容自适应亮度由显示驱动决定，应用内仅探测，不能直接开关。");
   }
@@ -116,8 +129,8 @@ function friendlyCurrent(detail: SettingDetail): string {
   }
 
   if (id === "apps.default_apps_uri") {
-    const parts = parsePipeList(s.replace(/^defaults:\s*/, "").split(" ;")[0]);
-    return parts.length ? tx("已读取 ") + parts.length + tx(" 项关联") : s;
+    const parts = defaultAppAssociations(s);
+    return parts.length ? tx("已读取 ") + parts.length + tx(" 项关联") : tx("尚未读取");
   }
   if (id === "system.sound_volume_mixer") {
     const rows = parseMixerSummary(s);
@@ -559,9 +572,7 @@ const EndpointPanel: React.FC<{
   }
 
   if (id === "apps.default_apps_uri") {
-    const blob = raw.replace(/^defaults:\s*/, "");
-    const main = blob.split(" ;")[0] ?? blob;
-    const parts = parsePipeList(main);
+    const parts = defaultAppAssociations(raw);
     return (
       <div className="endpoint-panel">
         <div className="endpoint-toolbar">
@@ -573,7 +584,7 @@ const EndpointPanel: React.FC<{
           )}
         </div>
         {parts.length === 0 ? (
-          <div className="endpoint-empty">{tx("未能读取关联")}</div>
+          <div className="endpoint-empty">{tx("尚未读取。点击“刷新关联”查看当前默认应用。")}</div>
         ) : (
           parts.map((p) => (
             <div className="endpoint-row" key={p}>
@@ -581,7 +592,7 @@ const EndpointPanel: React.FC<{
             </div>
           ))
         )}
-        <div className="endpoint-hint">{tx("UserChoice 受系统保护，应用内只读展示，拒绝伪造写入")}</div>
+        <div className="endpoint-hint">{tx("默认应用由 Windows 保护，这里只能查看，不能直接修改。")}</div>
       </div>
     );
   }
@@ -799,7 +810,7 @@ const EndpointPanel: React.FC<{
             </div>
           </div>
         ))}
-        <div className="endpoint-hint">{tx("写入 HKCU NotifyIconSettings IsPromoted；更改会记入操作历史并可恢复。")}</div>
+        <div className="endpoint-hint">{tx("选择哪些托盘图标显示在任务栏角落；更改会记入操作历史并可恢复。")}</div>
       </div>
     );
   }
@@ -829,7 +840,7 @@ const EndpointPanel: React.FC<{
             {v.lowres ? tx("关闭") : tx("开启")}
           </button>
         </div>
-        <div className="endpoint-hint">{tx("写入 HKCU VideoSettings；编解码器商店等仍可回落系统页。")}</div>
+        <div className="endpoint-hint">{tx("更改会保存到当前用户的视频播放设置；编解码器相关选项仍可在系统设置中调整。")}</div>
       </div>
     );
   }
@@ -913,7 +924,7 @@ const EndpointPanel: React.FC<{
             {m.wifi ? tx("改为不计费") : tx("设为计费")}
           </button>
         </div>
-        <div className="endpoint-hint">{tx("写入 DefaultMediaCost（通常需管理员）。单个 WLAN 配置文件计费仍可回落系统页。")}</div>
+        <div className="endpoint-hint">{tx("设置按流量计费的连接（通常需管理员）。单个 Wi-Fi 的计费设置仍可在系统设置中调整。")}</div>
       </div>
     );
   }
@@ -924,7 +935,7 @@ const EndpointPanel: React.FC<{
     return (
       <div className="endpoint-panel">
         <div className="endpoint-toolbar">
-          <span className="meta-chip">{tx("DC 阈值索引")} {dc}</span>
+          <span className="meta-chip">{tx("节能阈值")} {dc === "?" ? tx("尚未读取") : dc}</span>
           <button className="btn" onClick={() => send("refresh")}>{tx("刷新")}</button>
         </div>
         <div className="endpoint-actions" style={{ gap: 8, flexWrap: "wrap" }}>
@@ -934,7 +945,7 @@ const EndpointPanel: React.FC<{
             </button>
           ))}
         </div>
-        <div className="endpoint-hint">{tx("通过 powercfg 设置 ESBATTTHRESHOLD（电池低于该百分比时节能）。")}</div>
+        <div className="endpoint-hint">{tx("设置电池电量低于所选百分比时自动开启节能模式。")}</div>
       </div>
     );
   }

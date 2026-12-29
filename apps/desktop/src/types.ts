@@ -62,6 +62,11 @@ const POWER_MODE_LABELS: Record<string, string> = {
 
 const PLACEHOLDER_READS = new Set(["idle", "refresh", "ready", "scan", "list", "probing"]);
 
+/** True when a stored string is only a command placeholder (e.g. "idle"), not a real read-back value. */
+export function isPlaceholderRead(raw: string): boolean {
+  return PLACEHOLDER_READS.has(raw.trim().toLowerCase());
+}
+
 /**
  * Human current value for a specific setting (search results, palette, history).
  * Uses the setting's own option labels, so timeouts show 「从不」/「N 分钟」/「N 小时」

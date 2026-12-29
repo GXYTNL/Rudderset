@@ -69,7 +69,7 @@ export const IntegrationCenter: React.FC<Props> = ({
           <div className="metric-value" style={{ fontSize: 19 }}>
             {status.protocol_registered ? tx("已注册") : tx("未注册")}
           </div>
-          <div className="metric-sub">HKCU\Software\Classes\rudderset</div>
+          <div className="metric-sub">{tx("用于从浏览器或其他应用打开 Rudderset")}</div>
         </div>
         <div className="metric-card kpi-card">
           <div className="metric-label">{tx("托盘驻留极速呼出")}</div>
