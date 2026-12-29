@@ -1,8 +1,11 @@
 <div align="center">
 
-<img src="docs/images/icon.png" alt="Rudderset 图标" width="112" height="112">
-
-# Rudderset
+<h1>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/Rudderset-Logo-Horizontal-Dark.png">
+  <img src="docs/brand/Rudderset-Logo-Horizontal.png" alt="Rudderset" width="360">
+</picture>
+</h1>
 
 **Your Windows, Your Control.**
 

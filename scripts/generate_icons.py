@@ -1,127 +1,119 @@
 #!/usr/bin/env python3
-"""Generate Rudderset HyperOS "soft glass" icon assets from the approved artwork.
+"""Regenerate all Rudderset desktop, tray, documentation and NSIS branding.
 
-The source has a pure WHITE background around the rounded-square squircle.
-This script crops tightly around the squircle, applies an anti-aliased
-superellipse alpha mask fitted to the squircle contour, and removes the white
-backdrop from anti-aliased edge pixels (un-compositing over white) so there is
-no white fringe on dark taskbars or dark UI.
-
-Exports every PNG referenced by Tauri, a multi-resolution icon.ico, icon.icns
-and the in-app brand PNG (apps/desktop/src/assets/app-icon.png).
-
-Usage: python3 scripts/generate_icons.py [source.jpg]
+Sources are the user-approved ribbon-R brand kit stored in docs/brand/.
+Usage: python3 scripts/generate_icons.py
 """
-import io
-import struct
-import sys
 from pathlib import Path
+import shutil
+import struct
+import io
 
-import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(
-    "/cursor/stores/user/grok-bot/agents/96c204df-245f-4182-9e65-b8bafdc1be07/assets/"
-    "d1c74526b6e583ddafe00844d535d36ebd73fd9ff175d0d0ecbb7bfcc50a1117.jpg")
+BRAND = ROOT / "docs" / "brand"
 ICONS = ROOT / "src-tauri" / "icons"
 ASSETS = ROOT / "apps" / "desktop" / "src" / "assets"
-
-# Superellipse fitted (least squares) to the squircle contour of the 1024px source.
-CX, CY, A, B, N = 513.75, 500.25, 411.75, 417.0, 4.8
-SS = 4  # supersampling factor for the mask
-PAD = 0.015  # small transparent margin so the edge is never clipped
-INSET = 0.8  # pull mask slightly inward to drop the outermost white-blended fringe
-
-
-def _unpremultiply(o: np.ndarray) -> np.ndarray:
-    al = o[..., 3:4]
-    o[..., :3] = np.where(al > 0, o[..., :3] * 255.0 / np.maximum(al, 1), 0)
-    return o
-
-
-def master() -> Image.Image:
-    src = np.asarray(Image.open(SRC).convert("RGB")).astype(np.float64)
-    h, w = src.shape[:2]
-    yy, xx = np.mgrid[0 : h * SS, 0 : w * SS]
-    x = (xx + 0.5) / SS - 0.5
-    y = (yy + 0.5) / SS - 0.5
-    inside = (np.abs((x - CX) / (A - INSET)) ** N + np.abs((y - CY) / (B - INSET)) ** N) <= 1.0
-    alpha = inside.reshape(h, SS, w, SS).mean(axis=(1, 3))
-
-    # Source is composited over pure white: C = a*F + (1-a)*255  =>  F = (C - (1-a)*255) / a
-    safe = np.clip(alpha, 1e-3, 1.0)[..., None]
-    rgb = (src - (1.0 - safe) * 255.0) / safe
-    rgb = np.clip(rgb, 0, 255)
-    rgb[alpha <= 0.002] = 0
-    rgba = np.dstack([rgb, alpha * 255.0])
-
-    side = max(2 * A, 2 * B) * (1 + 2 * PAD)
-    half = side / 2
-    x0, y0 = int(np.floor(CX - half)), int(np.floor(CY - half))
-    x1, y1 = int(np.ceil(CX + half)), int(np.ceil(CY + half))
-    pad = 4
-    canvas = np.zeros((y1 - y0 + 2 * pad, x1 - x0 + 2 * pad, 4), dtype=np.float64)
-    sy0, sx0 = max(y0, 0), max(x0, 0)
-    sy1, sx1 = min(y1, h), min(x1, w)
-    canvas[sy0 - y0 + pad : sy1 - y0 + pad, sx0 - x0 + pad : sx1 - x0 + pad] = rgba[sy0:sy1, sx0:sx1]
-    canvas[..., :3] *= canvas[..., 3:4] / 255.0
-    pmimg = Image.fromarray(canvas.round().astype(np.uint8), "RGBA")
-    fx, fy = (CX - half) - x0 + pad, (CY - half) - y0 + pad
-    fw, fh = x1 - x0, y1 - y0
-    size = 1024
-    out = pmimg.transform((size, size), Image.EXTENT, (fx, fy, fx + fw, fy + fh), resample=Image.BICUBIC)
-    o = _unpremultiply(np.asarray(out).astype(np.float64))
-    return Image.fromarray(np.clip(o, 0, 255).round().astype(np.uint8), "RGBA")
-
-
-def scaled(m: Image.Image, size: int) -> Image.Image:
-    a = np.asarray(m).astype(np.float64)
-    a[..., :3] *= a[..., 3:4] / 255.0
-    pm = Image.fromarray(a.round().astype(np.uint8), "RGBA").resize(
-        (size, size), Image.BOX if size < m.size[0] else Image.BICUBIC)
-    o = _unpremultiply(np.asarray(pm).astype(np.float64))
-    return Image.fromarray(np.clip(o, 0, 255).round().astype(np.uint8), "RGBA")
-
-
-def write_ico(m: Image.Image, path: Path, sizes):
-    blobs = []
-    for s in sizes:
-        buf = io.BytesIO()
-        scaled(m, s).save(buf, format="PNG", optimize=True)
-        blobs.append(buf.getvalue())
-    header = struct.pack("<HHH", 0, 1, len(sizes))
-    offset = 6 + 16 * len(sizes)
-    entries = b""
-    for s, b in zip(sizes, blobs):
-        entries += struct.pack("<BBBBHHII", s % 256, s % 256, 0, 0, 1, 32, len(b), offset)
-        offset += len(b)
-    path.write_bytes(header + entries + b"".join(blobs))
+PUBLIC = ROOT / "apps" / "desktop" / "public"
+DOCS = ROOT / "docs" / "images"
+PW = ROOT / "portable-win"
 
 
 def main():
-    m = master()
-    ICONS.mkdir(parents=True, exist_ok=True)
-    ASSETS.mkdir(parents=True, exist_ok=True)
+    master = Image.open(BRAND / "Rudderset-App-Icon-1024.png").convert("RGBA")
+    assert master.size == (1024, 1024)
+
+    def scaled(size):
+        return master.resize((size, size), Image.Resampling.LANCZOS)
+
+    def save(path, size):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        scaled(size).save(path, format="PNG", optimize=True)
+
+    ico = (BRAND / "Rudderset.ico").read_bytes()
+    reserved, kind, count = struct.unpack_from("<HHH", ico)
+    assert (reserved, kind) == (0, 1)
+    sizes = []
+    for i in range(count):
+        w, h, _, _, _, bits, length, offset = struct.unpack_from("<BBBBHHII", ico, 6 + 16 * i)
+        size = w or 256
+        frame = Image.open(io.BytesIO(ico[offset:offset + length])).convert("RGBA")
+        assert frame.size == (size, h or 256) and bits == 32
+        assert frame.tobytes() == scaled(size).tobytes(), f"ICO and master differ at {size}px"
+        sizes.append(size)
+    assert sizes == [16, 24, 32, 48, 64, 128, 256]
+    shutil.copyfile(BRAND / "Rudderset.ico", ICONS / "icon.ico")
+
     for name, size in {
         "32x32.png": 32,
         "128x128.png": 128,
         "128x128@2x.png": 256,
-        "icon.png": 512,
+        "icon.png": 256,
     }.items():
-        scaled(m, size).save(ICONS / name, optimize=True)
-    scaled(m, 128).save(ASSETS / "app-icon.png", optimize=True)
-    write_ico(m, ICONS / "icon.ico", [16, 24, 32, 48, 64, 128, 256])
-    icns_types = {b"icp4": 16, b"icp5": 32, b"icp6": 64, b"ic07": 128, b"ic08": 256,
-                  b"ic09": 512, b"ic10": 1024, b"ic11": 32, b"ic12": 64, b"ic13": 256, b"ic14": 512}
-    chunks = b""
-    for t, s in icns_types.items():
-        buf = io.BytesIO()
-        scaled(m, s).save(buf, format="PNG", optimize=True)
-        data = buf.getvalue()
-        chunks += t + struct.pack(">I", len(data) + 8) + data
-    (ICONS / "icon.icns").write_bytes(b"icns" + struct.pack(">I", len(chunks) + 8) + chunks)
-    print("icons written")
+        save(ICONS / name, size)
+    master.save(ICONS / "icon.icns", format="ICNS")
+
+    save(ASSETS / "app-icon.png", 128)
+    for size in [16, 24, 32, 36, 64, 128]:
+        save(ASSETS / f"app-icon-{size}.png", size)
+    save(DOCS / "icon.png", 512)
+
+    PUBLIC.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(BRAND / "favicon.ico", PUBLIC / "favicon.ico")
+    shutil.copyfile(BRAND / "favicon.svg", PUBLIC / "favicon.svg")
+
+    # The tray uses the same ribbon-R silhouette, cropped to remain legible.
+    mark = Image.open(BRAND / "Rudderset-Mark-Transparent-1200x900.png").convert("RGBA")
+    alpha = mark.getchannel("A")
+    alpha = alpha.crop(alpha.getbbox())
+    width = 30
+    height = round(alpha.height * width / alpha.width)
+    alpha = alpha.resize((width, height), Image.Resampling.LANCZOS)
+    canvas = Image.new("L", (32, 32), 0)
+    canvas.paste(alpha, ((32 - width) // 2, (32 - height) // 2))
+    # tray-dark.png is used on a light taskbar; tray-light.png on a dark one.
+    for name, color in [("tray-dark.png", (32, 32, 32)), ("tray-light.png", (245, 245, 245))]:
+        tray = Image.new("RGBA", (32, 32), color + (0,))
+        tray.putalpha(canvas)
+        tray.save(ASSETS / name, optimize=True)
+
+    def panel(w, h):
+        top = (250, 252, 255)
+        bottom = (222, 238, 255)
+        img = Image.new("RGB", (w, h))
+        for y in range(h):
+            t = y / max(1, h - 1)
+            rgb = tuple(round(a + (b - a) * t) for a, b in zip(top, bottom))
+            img.paste(rgb, (0, y, w, y + 1))
+        return img.convert("RGBA")
+
+    def paste_center(bg, fg, y, x=None):
+        if x is None:
+            x = (bg.width - fg.width) // 2
+        bg.alpha_composite(fg, (x, y))
+
+    wordmark = Image.open(BRAND / "Rudderset-Wordmark.png").convert("RGBA")
+    wordmark = wordmark.crop(wordmark.getchannel("A").getbbox())
+
+    def word(width):
+        height = max(1, round(wordmark.height * width / wordmark.width))
+        return wordmark.resize((width, height), Image.Resampling.LANCZOS)
+
+    welcome = panel(164, 314)
+    paste_center(welcome, scaled(108), 72)
+    paste_center(welcome, word(104), 198)
+    welcome.convert("RGB").save(PW / "nsis-welcome.bmp", format="BMP")
+
+    # NSIS Modern UI headers are white by default.
+    header = Image.new("RGBA", (150, 57), (255, 255, 255, 255))
+    icon = scaled(42)
+    text = word(92)
+    gap = 6
+    x = (header.width - icon.width - gap - text.width) // 2
+    paste_center(header, icon, (57 - icon.height) // 2, x)
+    paste_center(header, text, (57 - text.height) // 2, x + icon.width + gap)
+    header.convert("RGB").save(PW / "nsis-header.bmp", format="BMP")
 
 
 if __name__ == "__main__":

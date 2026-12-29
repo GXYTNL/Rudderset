@@ -20,6 +20,7 @@ fn main() {
     println!("cargo:rerun-if-changed=Cargo.toml");
     println!("cargo:rerun-if-changed=tauri.conf.json");
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=icons");
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         complete_windows_version_info();
