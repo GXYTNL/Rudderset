@@ -5551,10 +5551,60 @@ body,
 .app-shell:not(.density-compact) .setting-card .setting-extra-badge { display: none; }
 
 .settings-breadcrumb {
-  position: sticky; top: 0; z-index: 5;
-  background: color-mix(in srgb, var(--bg-content) 92%, transparent);
-  backdrop-filter: blur(8px);
-  padding-top: 4px; margin-top: 0;
+  position: sticky; top: 0; z-index: 20;
+  isolation: isolate;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  background-color: var(--bg-mica);
+  background-image: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--text-primary);
+  padding: 8px 10px;
+  margin-top: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0 0 8px 8px;
+}
+/* Hide scrolled content in the padding area above the sticky breadcrumb. */
+.content-scroll .settings-list .settings-breadcrumb::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -28px;
+  height: 28px;
+  background-color: var(--bg-mica);
+  pointer-events: none;
+}
+@media (max-width: 1120px) {
+  .content-scroll .settings-list .settings-breadcrumb::before {
+    top: -22px;
+    height: 22px;
+  }
+}
+
+.density-compact .content-scroll .settings-list .settings-breadcrumb::before {
+  top: -14px;
+  height: 14px;
+}
+
+.settings-breadcrumb > .breadcrumb-link,
+.settings-breadcrumb > .breadcrumb-current {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  .settings-breadcrumb {
+    background-color: Canvas;
+    color: CanvasText;
+  }
+  .content-scroll .settings-list .settings-breadcrumb::before {
+    background-color: Canvas;
+  }
 }
 
 .startup-app-icon {
