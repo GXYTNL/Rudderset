@@ -1,3 +1,4 @@
+import { summarizeForDisplay } from "./wireSummary";
 import { tx, txValue } from "./locale";
 export type ImplementationStatus =
   | "NATIVE"
@@ -349,8 +350,11 @@ export function formatSettingValue(val: SettingValue): string {
       return val.value ? tx("开启") : tx("关闭");
     case "int":
       return String(val.value);
-    case "string":
+    case "string": {
+      const summary = summarizeForDisplay(val.value);
+      if (summary !== null) return summary;
       return txValue(val.value) || tx("（空）");
+    }
     case "string_list":
       return val.value.join(", ");
     case "json":

@@ -18,6 +18,7 @@ import {
   type DnsCustomFields,
 } from "../dnsProfile";
 import { actionCommandFor, parseDeviceSummary, parseTraySummary, parseOtherUsersSummary, parseVideoPlayback, parseMetered, parseMixerSummary, parseDisplayTopology, parseWindowsUpdateSummary, parseUpdateHistorySummary, windowsUpdateStateLabel, updateHistoryResultLabel } from "../actionCommands";
+import { summarizeForDisplay } from "../wireSummary";
 import { tx, locTitle, locSubcategory, locDescription, locControlText, locSourceHint, locOptionLabel } from "../locale";
 
 interface Props {
@@ -185,7 +186,9 @@ function friendlyCurrent(detail: SettingDetail): string {
     const toggle = /toggle=1/.test(s) ? tx("切换键开") : tx("切换键关");
     return sticky + " · " + filter + " · " + toggle;
   }
-    if (id === "update.pause_updates") {
+  const structured = summarizeForDisplay(s);
+  if (structured !== null) return structured;
+  if (id === "update.pause_updates") {
     const mode = s.split("|")[0] ?? s;
     const until = takeField(s.replace(/\|until=/g, ";until="), "until");
     if (mode === "off") return tx("未暂停");

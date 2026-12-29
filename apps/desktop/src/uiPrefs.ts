@@ -1,3 +1,4 @@
+import { summarizeForDisplay } from "./wireSummary";
 import type {
   CategorySummary,
   ImplementationStatus,
@@ -71,7 +72,10 @@ export function formatHistoryValue(v: SettingValue): string {
     const val = (v as { type: string; value?: unknown }).value;
     if (t === "bool") return val ? tx("开启") : tx("关闭");
     if (t === "none") return tx("未设置");
-    if (t === "string") return txValue(String(val ?? ""));
+    if (t === "string") {
+      const raw = String(val ?? "");
+      return summarizeForDisplay(raw) ?? txValue(raw);
+    }
     return String(val ?? "");
   }
   return JSON.stringify(v);

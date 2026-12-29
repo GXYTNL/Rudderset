@@ -16,6 +16,10 @@
   - Merged duplicate subcategories and moved misplaced subcategories to their real Windows 11 locations.
   - Scoped `categoryNav.ts` Level-3 grouping rules by subcategory to prevent cross-subcategory regex collisions.
 - **Honest OS-lock notices**: clearly documented Windows 11 OS/kernel protections for Default Apps (`UCPD.sys` / `UserChoice`), Reset this PC (WinRE), and new Bluetooth/BLE device pairing.
+- **Responsive layout fix for narrow windows**:
+  - Setting cards no longer print raw structured backend payloads (for example `startup_items: count=8; items=...||...`) on the "当前：" line. Startup items, installed apps, fonts, disk cleanup, troubleshooters, Xbox networking, focus sessions, Windows Update, and other structured payloads now show a short Chinese/English summary such as "8 项启动项（已启用 6 项）" / "8 startup items (6 enabled)". Search results, the command palette, operation history, and snapshot diffs use the same summaries.
+  - Endpoint cards (Startup, Installed apps, Fonts, Disk Cleanup, and similar panels) no longer size themselves to their longest unwrapped text. Long paths and commands are ellipsized, and switches, uninstall buttons, and other controls stay inside the card and the window.
+
 - Version bump to 0.1.7.
 
 ## 0.1.6 — 2026-12-28

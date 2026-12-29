@@ -5341,3 +5341,170 @@ body > .fluent-select-menu {
   color: var(--text-primary);
   background: var(--bg-elevated);
 }
+
+/* ---------- Responsive overflow discipline (narrow windows) ---------- */
+html,
+body,
+#root {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+.app-shell {
+  grid-template-columns: 268px minmax(0, 1fr);
+  max-width: 100vw;
+  overflow: hidden;
+}
+.main-area,
+.content-scroll,
+.page-stack,
+.settings-list,
+.category-browser,
+.win11-category,
+.settings-subcategory,
+.settings-subcategory-body,
+.search-results-list {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.content-scroll {
+  overflow-x: hidden;
+}
+
+.setting-card,
+.history-card,
+.metric-card {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.setting-card.setting-card-endpoint {
+  align-items: stretch;
+}
+.setting-info,
+.setting-title-row,
+.setting-desc,
+.setting-meta-row,
+.setting-meta,
+.endpoint-panel,
+.endpoint-section,
+.endpoint-list,
+.endpoint-row,
+.endpoint-toolbar {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.setting-card-endpoint > .setting-info,
+.setting-info > .endpoint-panel {
+  width: 100%;
+}
+.setting-meta > span,
+.setting-desc,
+.setting-title {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
+}
+.setting-hint {
+  min-width: 0;
+  max-width: min(100%, 480px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.setting-control {
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+/* Rows with text on the left and a control on the right */
+.endpoint-row {
+  min-width: 0;
+}
+.endpoint-row > * {
+  min-width: 0;
+}
+.endpoint-row > :not(button):not(.fluent-toggle):not(input):not(.badge):not(.meta-chip):not(.endpoint-actions) {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.endpoint-row > button,
+.endpoint-row > .fluent-toggle,
+.endpoint-row > .endpoint-actions,
+.endpoint-row > .badge,
+.endpoint-row > .meta-chip,
+.endpoint-row .fluent-toggle,
+.endpoint-row > input[type="checkbox"] {
+  flex: 0 0 auto;
+  flex-shrink: 0;
+}
+.endpoint-row .col-mono,
+.endpoint-row strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.endpoint-toolbar {
+  flex-wrap: wrap;
+}
+.endpoint-toolbar .fluent-input,
+.endpoint-toolbar input {
+  flex: 1 1 180px;
+  min-width: 0;
+  max-width: 100%;
+}
+.endpoint-join {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.endpoint-join .fluent-input {
+  min-width: 0;
+  max-width: 100%;
+}
+.table-wrap {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+.diff-before,
+.diff-after {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+@media (max-width: 1000px) {
+  .app-shell {
+    grid-template-columns: 208px minmax(0, 1fr);
+  }
+  .topbar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .content-scroll {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .setting-card:not(.setting-card-endpoint) {
+    flex-wrap: wrap;
+  }
+  .setting-card:not(.setting-card-endpoint) > .setting-info {
+    flex: 1 1 260px;
+  }
+}
+@media (max-width: 860px) {
+  .app-shell {
+    grid-template-columns: 188px minmax(0, 1fr);
+  }
+  .sidebar {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}
