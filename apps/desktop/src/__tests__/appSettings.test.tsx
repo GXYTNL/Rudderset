@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AppSettings } from "../pages/AppSettings";
+import { APP_VERSION, AppSettings, currentVersionMessage } from "../pages/AppSettings";
+import { getStrings } from "../i18n";
 import { CloseConfirmDialog } from "../components/CloseConfirmDialog";
 import {
   compareVersions,
@@ -245,5 +246,42 @@ describe("Rudderset self-update helpers", () => {
     expect(cargoVersion).toBe(APP_VERSION);
     expect(desktopCargoVersion).toBe(APP_VERSION);
     expect(pkg.version).toBe(APP_VERSION);
+
+    expect(nsi).toContain('VIProductVersion "${APP_VERSION}.0"');
+    expect(nsi).toContain('VIFileVersion "${APP_VERSION}.0"');
+    expect(nsi).toContain('VIAddVersionKey "FileVersion" "${APP_VERSION}.0"');
+    expect(nsi).toContain('VIAddVersionKey "ProductVersion" "${APP_VERSION}"');
+    for (const key of ["ProductName", "FileDescription", "InternalName", "OriginalFilename", "CompanyName", "LegalCopyright"]) {
+      expect(nsi).toContain("VIAddVersionKey \"" + key + "\"");
+    }
+    expect(nsi).toContain("SetCompressor /FINAL lzma");
+    expect(nsi).toContain("--uninstall-cleanup");
+    expect(nsi).not.toMatch(/^\s*File\s+.*rudderset-server\.exe/m);
+
+    const build = fs.readFileSync(root + "src-tauri/build.rs", "utf8");
+    expect(build).toContain('env!("CARGO_PKG_VERSION")');
+    for (const key of ["FileVersion", "ProductVersion", "ProductName", "FileDescription", "OriginalFilename", "InternalName", "CompanyName", "LegalCopyright"]) {
+      expect(build).toContain(key);
+    }
+  });
+
+  it("shows the local version when it equals the latest GitHub release", () => {
+    for (const tag of [APP_VERSION, "v" + APP_VERSION]) {
+      expect(currentVersionMessage("zh-CN", tag)).toBe("当前已是最新版本（v" + APP_VERSION + "）");
+      expect(currentVersionMessage("en-US", tag)).toBe("Up to date (v" + APP_VERSION + ")");
+    }
+  });
+
+  it("distinguishes a local version newer than the latest GitHub release", () => {
+    expect(compareVersions(APP_VERSION, "v0.0.1")).toBe(1);
+    expect(currentVersionMessage("zh-CN", "v0.0.1")).toBe(
+      "当前为较新版本（v" + APP_VERSION + "，GitHub 最新发布为 v0.0.1）",
+    );
+    expect(currentVersionMessage("en-US", "0.0.1")).toBe(
+      "Newer than latest release (v" + APP_VERSION + "; GitHub latest is v0.0.1)",
+    );
+    expect(getStrings("zh-CN").settings.currentVersionStatus("v0.1.6", "v0.1.4", compareVersions("0.1.6", "v0.1.4"))).toBe(
+      "当前为较新版本（v0.1.6，GitHub 最新发布为 v0.1.4）",
+    );
   });
 });

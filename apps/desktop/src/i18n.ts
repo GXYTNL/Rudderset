@@ -120,6 +120,7 @@ export interface AppStrings {
     checkUpdateBtn: string;
     checkingUpdate: string;
     upToDate: string;
+    currentVersionStatus: (local: string, remote: string, comparison: number) => string;
     updateAvailable: string;
     openReleasePage: string;
     updateErrorPrefix: string;
@@ -248,6 +249,10 @@ const ZH: AppStrings = {
     checkUpdateBtn: "检查更新",
     checkingUpdate: "正在检查 GitHub 最新版本...",
     upToDate: "当前已是最新版本",
+    currentVersionStatus: (local: string, remote: string, comparison: number) =>
+      comparison > 0
+        ? "当前为较新版本（" + local + "，GitHub 最新发布为 " + remote + "）"
+        : "当前已是最新版本（" + local + "）",
     updateAvailable: "发现新版本",
     openReleasePage: "前往发布页下载",
     updateErrorPrefix: "检查更新失败：",
@@ -376,6 +381,10 @@ const EN: AppStrings = {
     checkUpdateBtn: "Check for Updates",
     checkingUpdate: "Checking latest GitHub release...",
     upToDate: "You are up to date",
+    currentVersionStatus: (local: string, remote: string, comparison: number) =>
+      comparison > 0
+        ? "Newer than latest release (" + local + "; GitHub latest is " + remote + ")"
+        : "Up to date (" + local + ")",
     updateAvailable: "New version available",
     openReleasePage: "Open Release Page",
     updateErrorPrefix: "Update check failed: ",

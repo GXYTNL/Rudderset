@@ -22,6 +22,18 @@ RequestExecutionLevel user
 ; Non-solid LZMA avoids decompressing the entire 33 MB payload before showing the Welcome page,
 ; which previously kept the Windows wait cursor spinning on startup.
 SetCompressor /FINAL lzma
+; Windows File Properties -> Details
+VIProductVersion "${APP_VERSION}.0"
+VIFileVersion "${APP_VERSION}.0"
+VIAddVersionKey "ProductName" "${APP_NAME}"
+VIAddVersionKey "ProductVersion" "${APP_VERSION}"
+VIAddVersionKey "FileDescription" "Rudderset - Windows 11 Settings Setup"
+VIAddVersionKey "FileVersion" "${APP_VERSION}.0"
+VIAddVersionKey "InternalName" "Rudderset-Setup"
+VIAddVersionKey "OriginalFilename" "Rudderset-Setup-${APP_VERSION}.exe"
+VIAddVersionKey "CompanyName" "${APP_PUBLISHER}"
+VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 GXYTNL (MIT OR Apache-2.0)"
+
 BrandingText "${APP_NAME} ${APP_VERSION} — Windows 11 原生设置增强工具"
 
 ; Icons & custom soft-glass UI bitmaps
@@ -107,13 +119,13 @@ FunctionEnd
 
 Section "创建桌面快捷方式" SecDesktop
   SetOutPath "$INSTDIR"
-  CreateShortCut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
+  CreateShortCut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0 "" "" "Rudderset ${APP_VERSION} - Windows 11 Settings"
 SectionEnd
 
 Section "创建开始菜单快捷方式" SecStartMenu
   SetOutPath "$INSTDIR"
   CreateDirectory "$SMPROGRAMS\${APP_NAME}"
-  CreateShortCut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
+  CreateShortCut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0 "" "" "Rudderset ${APP_VERSION} - Windows 11 Settings"
   CreateShortCut "$SMPROGRAMS\${APP_NAME}\卸载 ${APP_NAME}.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\Uninstall.exe" 0
 SectionEnd
 

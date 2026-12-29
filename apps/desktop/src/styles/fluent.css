@@ -761,23 +761,6 @@ html, body, #root {
   .two-col-grid { grid-template-columns: 1fr; }
 }
 
-/* Sleek Windows 11 Fluent Overlay Scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
-  border-radius: 99px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.45);
-}
-
-
 /* --- Rudderset denser desktop layout + operation history --- */
 :root {
   --card-pad: 12px 14px;
@@ -2461,10 +2444,79 @@ button.setting-card,
   transition: width 600ms var(--spring);
 }
 
-/* Scrollbars */
+/* Subtle Windows 11 Fluent scrollbars */
+:root {
+  --scrollbar-thumb: rgba(15, 23, 42, 0.06);
+  --scrollbar-thumb-hover: rgba(15, 23, 42, 0.20);
+  --scrollbar-thumb-active: rgba(15, 23, 42, 0.32);
+}
+[data-theme="dark"] {
+  --scrollbar-thumb: rgba(255, 255, 255, 0.06);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.20);
+  --scrollbar-thumb-active: rgba(255, 255, 255, 0.32);
+}
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+  background: transparent;
+}
+.sidebar::-webkit-scrollbar,
+.sidebar *::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-track-piece,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+/* Change the inherited color on the container: Chromium repaints scrollbars
+   when a custom property on that container changes. */
+* {
+  --scrollbar-current: var(--scrollbar-thumb);
+}
+*:hover {
+  --scrollbar-current: var(--scrollbar-thumb-hover);
+}
 ::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--text-muted) 35%, transparent);
-  transition: background 200ms ease;
+  background: var(--scrollbar-current);
+  border: 0;
+  border-radius: 99px;
+}
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background: var(--scrollbar-thumb-active);
+}
+
+/* Chromium ignores WebKit scrollbar styles when standard properties apply,
+   so use the standard properties only in browsers without WebKit support. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+  *:hover {
+    scrollbar-color: var(--scrollbar-thumb-hover) transparent;
+  }
+}
+
+@media (forced-colors: active) {
+  ::-webkit-scrollbar-thumb,
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active {
+    background: ButtonText;
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    *,
+    *:hover {
+      scrollbar-color: auto;
+    }
+  }
 }
 
 /* ---------- Reduced motion ---------- */
@@ -5274,4 +5326,18 @@ input.fluent-input,
   .category-hub-title {
     font-size: 26px;
   }
+}
+
+/* Dropdowns rendered in a body portal, above cards and modal dialogs. */
+body > .fluent-select-menu {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  min-width: 0;
+  box-sizing: border-box;
+  z-index: 10000;
+  overscroll-behavior: contain;
+  font-family: var(--app-font-family, var(--font-sans));
+  color: var(--text-primary);
+  background: var(--bg-elevated);
 }

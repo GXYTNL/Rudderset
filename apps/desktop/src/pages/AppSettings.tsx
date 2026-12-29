@@ -18,6 +18,15 @@ import {
 import { tx, txBackend } from "../locale";
 
 export const APP_VERSION = "0.1.6";
+
+export function currentVersionMessage(language: AppLanguage, remoteTag: string): string {
+  const normalize = (tag: string) => "v" + tag.trim().replace(/^v/i, "");
+  return getStrings(language).settings.currentVersionStatus(
+    normalize(APP_VERSION),
+    normalize(remoteTag),
+    compareVersions(APP_VERSION, remoteTag),
+  );
+}
 export const REPO_URL = "https://github.com/GXYTNL/Rudderset";
 export const RELEASES_URL = "https://github.com/GXYTNL/Rudderset/releases";
 export const LATEST_RELEASE_API = "https://api.github.com/repos/GXYTNL/Rudderset/releases/latest";
@@ -645,7 +654,7 @@ export const AppSettings: React.FC<AppSettingsProps> = ({
                 <div className="app-update-banner-text">
                   {updateState.status === "up_to_date" && (
                     <span>
-                      ✓ {t.upToDate}（{updateState.latestTag}）
+                      ✓ {currentVersionMessage(language, updateState.latestTag)}
                     </span>
                   )}
                   {updateState.status === "available" && (
