@@ -10,11 +10,11 @@
 **Your Windows, Your Control.**
 
 面向 Windows 11 的开源设置与高级管理工具。<br>
-用更清爽的液态玻璃界面集中管理系统设置，每一项都标明它是在应用内直接修改，还是跳转到系统页面。
+用液态玻璃界面集中管理系统设置，支持离线搜索、配置快照与可逆的 Windows 集成。
 
-[![Release](https://img.shields.io/github/v/release/GXYTNL/Rudderset?label=release&color=2f7cf6)](https://github.com/GXYTNL/Rudderset/releases/latest) [![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0078d4)](#系统要求) [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-3da639)](#许可证) [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust%20%2B%20React-24c8db)](#从源码构建)
+[![Website](https://img.shields.io/badge/website-rudderset.pages.dev-2f7cf6)](https://rudderset.pages.dev) [![Release](https://img.shields.io/github/v/release/GXYTNL/Rudderset?label=release&color=2f7cf6)](https://github.com/GXYTNL/Rudderset/releases/latest) [![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0078d4)](#系统要求) [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-3da639)](#许可证) [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20Rust%20%2B%20React-24c8db)](#从源码构建)
 
-[下载](#下载) · [功能](#功能概览) · [界面截图](#界面截图) · [安装与使用](#安装与使用) · [从源码构建](#从源码构建) · [更新记录](CHANGELOG.md)
+[**官网**](https://rudderset.pages.dev) · [**下载 0.1.8**](#下载) · [功能](#功能概览) · [界面截图](#界面截图) · [安装与使用](#安装与使用) · [从源码构建](#从源码构建) · [更新记录](CHANGELOG.md) · [English](#english)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
@@ -23,17 +23,14 @@
 
 </div>
 
-> [!NOTE]
-> 截图来自当前界面在 Linux 预览环境中的运行画面，因此顶部标有“Sandbox 仿真模式 (Linux)”，其中的设备信息和数值来自该预览环境。
-
 ## 下载
 
-当前版本 **0.1.8**（本地构建；GitHub Releases 尚未发布 0.1.8），安装包来自 `main` 分支的最新构建（不含开发用 `rudderset-server.exe`）。
+最新版本 **[0.1.8](https://github.com/GXYTNL/Rudderset/releases/tag/v0.1.8)**，提供安装程序和便携版，均不含开发用 `rudderset-server.exe`。也可以在 [官方网站](https://rudderset.pages.dev) 查看功能介绍和下载方式。
 
 | 文件 | 说明 | 大小 |
 | --- | --- | --- |
-| [**Rudderset-Setup-0.1.7.exe**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.7/Rudderset-Setup-0.1.7.exe) | NSIS 安装程序，安装到当前用户目录，不需要管理员权限 | 5,651,401 字节 |
-| [**Rudderset-0.1.7-portable-win-x64.zip**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.7/Rudderset-0.1.7-portable-win-x64.zip) | 便携版，解压后直接运行 `Rudderset.exe` | 7,933,935 字节 |
+| [**Rudderset-Setup-0.1.8.exe**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.8/Rudderset-Setup-0.1.8.exe) | NSIS 安装程序，安装到当前用户目录，不需要管理员权限 | 6,321,678 字节 |
+| [**Rudderset-0.1.8-portable-win-x64.zip**](https://github.com/GXYTNL/Rudderset/releases/download/v0.1.8/Rudderset-0.1.8-portable-win-x64.zip) | 便携版，解压后直接运行 `Rudderset.exe` | 8,986,567 字节 |
 
 所有版本见 [Releases](https://github.com/GXYTNL/Rudderset/releases)。
 
@@ -41,14 +38,14 @@
 <summary>SHA-256 校验值</summary>
 
 ```text
-Rudderset-Setup-0.1.7.exe              06287d9349049a0cdb8e811a91a96b5f41e82700942788f11a34649d771f27c3
-Rudderset-0.1.7-portable-win-x64.zip   38fa71433a7e7c064d16e902c148de3ba89896f829127f52784305b4cc2f2065
+Rudderset-Setup-0.1.8.exe              c4863a2776ea7ba213153bf38ed2cfb9bf44d9d352a86829f7122c87b01827e3
+Rudderset-0.1.8-portable-win-x64.zip   2cb6a89e4262abd1253bd009c108ae1588e33aa233fb70bafa832b99561a0c4d
 ```
 
 在 PowerShell 中校验：
 
 ```powershell
-Get-FileHash .\Rudderset-Setup-0.1.7.exe -Algorithm SHA256
+Get-FileHash .\Rudderset-Setup-0.1.8.exe -Algorithm SHA256
 ```
 
 </details>
@@ -58,7 +55,7 @@ Get-FileHash .\Rudderset-Setup-0.1.7.exe -Algorithm SHA256
 - **应用内 Windows 更新**：在 Rudderset 内检查、列出并安装待装更新（WUA），不只打开系统更新页。
 - **按 Windows 11 的分类浏览设置**：系统、蓝牙和设备、网络和 Internet、个性化、应用、账户、时间和语言、游戏、辅助功能、隐私和安全、Windows 更新，共 11 个分类。
 - **离线智能搜索（Ctrl+K）**：支持中文、英文、全拼和拼音首字母（如 `rwldq`），也能处理少量拼写错误，不依赖任何在线服务。
-- **修改前先确认**：写操作会先生成变更计划，确认后才执行，执行后回读校验；失败时自动回滚。高风险操作需要额外输入确认。
+- **可验证、可恢复的修改**：常规低、中风险设置直接执行；高风险操作及需要二次确认的操作会先显示变更内容，确认后执行。执行后回读校验，失败时自动回滚。
 - **快照与恢复**：可以手动创建配置快照，快照带 SHA-256 完整性校验，可与当前状态对比，并按计划恢复。
 - **操作历史**：每次变更都会记录前后的值，可恢复的项目支持一键还原。
 - **可逆的快捷集成入口**：支持注册 `rudderset://` 协议（如 `rudderset://settings/system`、`rudderset://search?q=...`）、开机静默托盘驻留（`--minimized`）与开始菜单快捷方式，并可随时一键还原。开启“接管 Win+I”后，Rudderset 在运行期间通过可逆的低级键盘钩子拦截 `Win+I` 并显示自身窗口，关闭开关即卸载钩子；Rudderset 绝不修改受系统保护的 `SystemSettings.exe`。
@@ -82,10 +79,12 @@ Rudderset 不会把“跳转到系统设置页”写成“已在应用内实现�
 
 ## 界面截图
 
+以下为 Rudderset 0.1.8 界面（使用示例数据）。
+
 <table>
   <tr>
     <td width="50%" align="center"><img src="docs/images/search-palette-light.png" alt="Ctrl+K 命令面板搜索"><br><sub>Ctrl+K 命令面板</sub></td>
-    <td width="50%" align="center"><img src="docs/images/search-light.png" alt="全局智能搜索结果，带实现状态与当前值"><br><sub>全局智能搜索</sub></td>
+    <td width="50%" align="center"><img src="docs/images/search-light.png" alt="全局智能搜索结果与当前设置值"><br><sub>全局智能搜索</sub></td>
   </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/images/snapshots-light.png" alt="配置版本与快照"><br><sub>配置版本与快照</sub></td>
@@ -106,13 +105,13 @@ Rudderset 不会把“跳转到系统设置页”写成“已在应用内实现�
 
 ### 安装程序
 
-1. 下载并运行 `Rudderset-Setup-0.1.7.exe`。
+1. 下载并运行 `Rudderset-Setup-0.1.8.exe`。
 2. 默认安装到 `%LOCALAPPDATA%\Rudderset`，同时创建开始菜单和桌面快捷方式。
 3. 卸载可以在“设置 → 应用 → 已安装的应用”中进行，或使用开始菜单里的卸载快捷方式。
 
 ### 便携版
 
-1. 下载 `Rudderset-0.1.7-portable-win-x64.zip` 并解压到任意文件夹。
+1. 下载 `Rudderset-0.1.8-portable-win-x64.zip` 并解压到任意文件夹。
 2. 运行 `Rudderset.exe`。请把 `WebView2Loader.dll` 保留在同一目录。
 
 > [!TIP]
@@ -161,7 +160,9 @@ cargo tauri build
 
 ## English
 
-Rudderset is an open-source settings and system-management app for Windows 11 x64, built with Tauri 2, Rust and React. It groups settings the way Windows 11 does, adds offline search (Chinese, English and pinyin), and labels every item by how it is implemented: changed in the app, handled by a managed flow, read-only, or opened in the Windows Settings page. Changes go through a preview-and-confirm step, are verified afterwards, and can be rolled back from history or snapshots. It provides an optional, reversible Win+I takeover (a low-level keyboard hook active while Rudderset runs brings Rudderset to the foreground instead of Windows Settings), reversible `rudderset://` deep-link registration, `--minimized` system-tray startup, and Start Menu shortcuts; it never touches `SystemSettings.exe`. Three items still open the Windows Settings page: Focus assist, Focus session duration and Xbox networking. Download the installer or the portable zip from [Releases](https://github.com/GXYTNL/Rudderset/releases/latest).
+Rudderset is an open-source settings and system-management app for Windows 11 x64, built with Tauri 2, Rust and React. It groups settings the way Windows 11 does, adds offline search (Chinese, English and pinyin), and records how each item is implemented: changed directly in the app, handled by a managed flow, or read-only. Regular low- and medium-risk changes apply directly; high-risk changes require confirmation. Changes are verified afterwards, and supported items can be restored from history or snapshots. It provides an optional, reversible Win+I takeover (a low-level keyboard hook active while Rudderset runs brings Rudderset to the foreground instead of Windows Settings), reversible `rudderset://` deep-link registration, `--minimized` system-tray startup, and Start Menu shortcuts; it never touches `SystemSettings.exe`. The current catalog contains no items that only open a Windows Settings page; Focus assist, Focus sessions and Xbox networking are handled in the app. Changing default apps, resetting this PC and securely pairing new Bluetooth devices remain subject to Windows restrictions, which the app identifies. Download the installer or the portable zip from [Releases](https://github.com/GXYTNL/Rudderset/releases/latest).
+
+Visit the [official website](https://rudderset.pages.dev) for an overview of features, screenshots and downloads.
 
 ## 许可证
 
