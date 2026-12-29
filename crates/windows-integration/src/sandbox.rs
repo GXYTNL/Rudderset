@@ -897,8 +897,8 @@ impl SystemProvider for SandboxProvider {
                 } else if !(lower.is_empty() || lower == "refresh" || lower == "idle") {
                     return Err(DomainError::ValidationFailed("unknown startup cmd".into()));
                 }
-                let rows: Vec<(String, bool, String, String, String)> = guard.startups.iter()
-                    .map(|s| (s.id.clone(), s.enabled, s.name.clone(), s.publisher.clone(), s.command.clone()))
+                let rows: Vec<(String, bool, String, String, String, String)> = guard.startups.iter()
+                    .map(|s| (s.id.clone(), s.enabled, s.name.clone(), s.publisher.clone(), s.command.clone(), s.impact.clone()))
                     .collect();
                 let summary = crate::in_app_ops_format::format_startup_items_summary(&rows);
                 guard.values.insert(setting_id.to_string(), SettingValue::String(summary));

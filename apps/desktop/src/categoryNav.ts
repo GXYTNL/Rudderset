@@ -129,3 +129,67 @@ export function sectionKeyForSetting(items: SettingDetail[], settingId: string):
   const hit = groups.find((g) => g.items.some((d) => d.item.id === settingId));
   return hit ? hit.key : null;
 }
+
+/** Short human blurb for System (and shared) subcategory hub cards. */
+export function subcategoryBlurb(name: string): string {
+  const map: Record<string, string> = {
+    "显示": "亮度、缩放、夜间模式与多显示器",
+    "声音": "输出设备、音量与空间音效",
+    "通知": "横幅、勿扰与应用通知",
+    "专注": "专注时段与勿扰联动",
+    "电源和电池": "屏幕、睡眠、电源按钮与电池",
+    "存储": "存储感知、磁盘与临时文件",
+    "多任务处理": "贴靠布局、桌面与切换",
+    "激活": "Windows 激活状态",
+    "疑难解答": "常用诊断与修复入口",
+    "恢复": "重置、启动设置与恢复选项",
+    "投影到此电脑": "无线投影接收",
+    "远程桌面": "远程桌面开关与相关选项",
+    "剪贴板": "云剪贴板与历史记录",
+    "附近共享": "附近共享开关",
+    "开发者选项": "开发人员功能",
+    "系统信息": "设备名称、硬件与 Windows 规格",
+    "关于": "设备名称、硬件与 Windows 规格",
+    "关于 / 高级系统设置": "高级系统属性与相关入口",
+    "启动": "登录时自动启动的应用",
+    "已安装的应用": "已安装应用列表与卸载",
+    "默认应用": "按文件类型与协议的默认应用",
+    "可选功能": "可选 Windows 功能",
+    "高级应用设置": "应用执行别名与终端等",
+    "离线地图": "离线地图下载与存储",
+    "视频播放": "HDR 视频与播放选项",
+  };
+  return map[name] || "";
+}
+
+/** Icon key for subcategory hub cards (mapped in Icons.tsx). */
+export function subcategoryIconKey(category: string, name: string): string {
+  const map: Record<string, string> = {
+    "显示": "display",
+    "声音": "sound",
+    "通知": "notification",
+    "专注": "focus",
+    "电源和电池": "power",
+    "存储": "storage",
+    "多任务处理": "multitask",
+    "激活": "activation",
+    "疑难解答": "troubleshoot",
+    "恢复": "recovery",
+    "投影到此电脑": "project",
+    "远程桌面": "remote",
+    "剪贴板": "clipboard",
+    "附近共享": "share",
+    "开发者选项": "developer",
+    "系统信息": "about",
+    "关于": "about",
+    "关于 / 高级系统设置": "about",
+    "启动": "startup",
+    "已安装的应用": "apps",
+    "默认应用": "defaults",
+    "可选功能": "optional",
+    "高级应用设置": "advanced",
+    "离线地图": "maps",
+    "视频播放": "video",
+  };
+  return map[name] || category;
+}

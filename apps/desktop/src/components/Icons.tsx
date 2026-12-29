@@ -176,3 +176,30 @@ export const IconTray: React.FC<IconProps> = ({ size = 16 }) => (
     <path d="M12 8v4m0 0-2-2m2 2 2-2" />
   </svg>
 );
+
+export const SubcategoryIcon: React.FC<{ id: string; size?: number }> = ({ id, size = 20 }) => {
+  switch (id) {
+    case "display":
+      return <svg {...base(size)}><rect x="2" y="4" width="20" height="14" rx="2" /><path d="M8 21h8" /></svg>;
+    case "sound":
+      return <svg {...base(size)}><path d="M11 5 6 9H2v6h4l5 4V5z" /><path d="M15.5 8.5a5 5 0 0 1 0 7" /></svg>;
+    case "notification":
+      return <svg {...base(size)}><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg>;
+    case "focus":
+      return <svg {...base(size)}><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /></svg>;
+    case "power":
+      return <IconPower size={size} />;
+    case "storage":
+      return <svg {...base(size)}><ellipse cx="12" cy="6" rx="8" ry="3" /><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6" /><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" /></svg>;
+    case "multitask":
+      return <svg {...base(size)}><rect x="3" y="4" width="10" height="8" rx="1" /><rect x="11" y="12" width="10" height="8" rx="1" /></svg>;
+    case "clipboard":
+      return <svg {...base(size)}><rect x="8" y="3" width="8" height="4" rx="1" /><path d="M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3" /></svg>;
+    case "startup":
+      return <IconTray size={size} />;
+    case "about":
+      return <IconInfo size={size} />;
+    default:
+      return <CategoryIcon id={id} size={size} />;
+  }
+};

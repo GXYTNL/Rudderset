@@ -31,7 +31,7 @@ export const IntegrationCenter: React.FC<Props> = ({
       <div className="hero-banner">
         <div className="hero-banner-main">
           <div className="hero-badges">
-            <span className="badge badge-native">{tx("100% 安全可逆")}</span>
+            <span className="badge badge-native">{tx("修改前预览，失败可恢复")}</span>
             <span className="badge badge-managed">
               {tx("SystemSettings.exe 状态：")}{status.system_settings_intact ? tx("完好无损") : tx("已变更")}
             </span>
@@ -76,7 +76,7 @@ export const IntegrationCenter: React.FC<Props> = ({
           <div className="metric-value" style={{ fontSize: 19 }}>
             {status.auto_start_tray ? tx("已开启") : tx("未开启")}
           </div>
-          <div className="metric-sub">{tx("毫秒级热启动，不占高内存")}</div>
+          <div className="metric-sub">{tx("登录后常驻托盘，Win+I 可直接打开")}</div>
         </div>
         <div className="metric-card kpi-card">
           <div className="metric-label">{tx("开始菜单快捷方式")}</div>

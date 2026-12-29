@@ -3547,7 +3547,7 @@ impl SystemProvider for WindowsNativeProvider {
                 let hkcu = RegKey::predef(HKEY_CURRENT_USER);
                 let exists = hkcu
                     .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
-                    .and_then(|k| k.get_value::<String, _>("NewSettings"))
+                    .and_then(|k| k.get_value::<String, _>("Rudderset").or_else(|_| k.get_value::<String, _>("NewSettings")))
                     .is_ok();
                 SettingValue::Bool(exists)
             }
@@ -4929,8 +4929,10 @@ impl SystemProvider for WindowsNativeProvider {
                 let (run_key, _) = hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run").map_err(|e| DomainError::ProviderError(e.to_string()))?;
                 if *enable {
                     let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "new-settings.exe".into());
-                    run_key.set_value("NewSettings", &format!("\"{}\" --minimized", exe)).map_err(|e| DomainError::ProviderError(e.to_string()))?;
+                    run_key.set_value("Rudderset", &format!("\"{}\" --minimized", exe)).map_err(|e| DomainError::ProviderError(e.to_string()))?;
+                    let _ = run_key.delete_value("NewSettings");
                 } else {
+                    let _ = run_key.delete_value("Rudderset");
                     let _ = run_key.delete_value("NewSettings");
                 }
             }
@@ -6774,7 +6776,7 @@ impl SystemProvider for WindowsNativeProvider {
             "integration.protocol_handler" => hkcu.open_subkey(r"Software\Classes\rudderset").is_ok(),
             "integration.auto_start_tray" => hkcu
                 .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
-                .and_then(|k| k.get_raw_value("NewSettings"))
+                .and_then(|k| k.get_raw_value("Rudderset").or_else(|_| k.get_raw_value("NewSettings")))
                 .is_ok(),
             _ => true,
         };
@@ -6843,11 +6845,18 @@ impl SystemProvider for WindowsNativeProvider {
                 let _ = hkcu.delete_subkey_all(r"Software\Classes\rudderset");
                 Ok(())
             }
-            "integration.auto_start_tray" => delete_reg_value(
-                &hkcu,
-                r"Software\Microsoft\Windows\CurrentVersion\Run",
-                "NewSettings",
-            ),
+            "integration.auto_start_tray" => {
+                let _ = delete_reg_value(
+                    &hkcu,
+                    r"Software\Microsoft\Windows\CurrentVersion\Run",
+                    "Rudderset",
+                );
+                delete_reg_value(
+                    &hkcu,
+                    r"Software\Microsoft\Windows\CurrentVersion\Run",
+                    "NewSettings",
+                )
+            },
             _ => Err(DomainError::OperationNotPermitted(
                 setting_id.to_string(),
                 "该设置项未定义底层值删除路径".to_string(),
@@ -6870,16 +6879,16 @@ impl SystemProvider for WindowsNativeProvider {
             system_settings_intact: true,
             explanation_zh: {
                 let base = if crate::win_i_hook::is_active() {
-                    "Win+I 已由 Rudderset 的低级键盘钩子接管：按下 Win+I 会把 Rudderset 带到前台，而不是打开 Windows 设置。"
+                    "Win+I 已由 Rudderset 接管（仅本进程运行期间）：按下 Win+I 会打开 Rudderset，而不是 Windows 设置。"
                 } else if crate::win_i_hook::preference_enabled() {
                     "Win+I 接管已开启偏好，但键盘钩子当前未生效，因此 Win+I 仍会打开 Windows 设置。"
                 } else {
-                    "Win+I 接管未开启。开启后 Rudderset 通过可逆的低级键盘钩子拦截 Win+I 并显示自身窗口。"
+                    "Win+I 接管未开启。开启后，在 Rudderset 运行期间按下 Win+I 会打开本应用。"
                 };
                 let err = crate::win_i_hook::last_error()
                     .map(|e| format!(" 最近一次失败：{e}。"))
                     .unwrap_or_default();
-                format!("{base}{err}Rudderset 绝不修改系统受保护的 SystemSettings.exe，关闭开关即卸载钩子，随时可一键还原默认。")
+                format!("{base}{err}仅在 Rudderset 运行期间生效；关闭开关或退出应用后 Win+I 恢复打开 Windows 设置。")
             },
         }
     }

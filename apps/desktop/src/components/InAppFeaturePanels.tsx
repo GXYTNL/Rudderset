@@ -533,40 +533,54 @@ export const InAppFeaturePanel: React.FC<PanelProps> = ({ detail, onProposeChang
           </button>
           <button className="btn" onClick={() => send("refresh")}>{tx("刷新")}</button>
           <span className="meta-chip">{tx("共")} {filtered.length} {tx("项")}</span>
+          <span className="meta-chip">{tx("当前列出 Run 与启动文件夹；计划任务 / 应用启动任务将在后续版本以只读方式加入。")}</span>
         </div>
         {filtered.length === 0 ? (
           <div className="endpoint-empty">{tx("未发现开机启动项，点击「刷新」读取。")}</div>
         ) : (
           <div className="endpoint-list" style={{ maxHeight: 360, overflow: "auto" }}>
-            {filtered.map((row) => (
+            {filtered.map((row) => {
+              const machine = /hklm\\|本机|所有用户/i.test(row.id + (row.publisher || "") + (row.scope || ""));
+              const impact = row.impact || "未评估";
+              const impactCls = impact.includes("高") ? "warn" : impact.includes("中") ? "badge-managed" : "badge-readonly";
+              return (
               <div className="endpoint-row" key={row.id} style={{ gap: 12 }}>
+                <div className="startup-app-icon" aria-hidden="true">{(row.name || "?").slice(0, 1)}</div>
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                     <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {row.name}
                     </strong>
-                    <span className="badge badge-readonly">{txBackend(row.scope)}</span>
+                    <span className={"badge " + impactCls}>{tx("启动影响")} {txBackend(impact)}</span>
                   </div>
-                  <div
-                    className="col-mono"
-                    title={row.command}
-                    style={{ fontSize: 11, opacity: 0.68, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                  >
-                    {row.command}
+                  <div style={{ fontSize: 12, opacity: 0.75 }}>
+                    {tx("发布者")} {txBackend(row.publisher || row.scope || "—")}
+                    {machine ? " · " + tx("本机") : ""}
                   </div>
                 </div>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => void navigator.clipboard?.writeText(row.command)}
+                >
+                  {tx("复制路径")}
+                </button>
                 <button
                   type="button"
                   role="switch"
                   aria-checked={row.enabled}
                   aria-label={row.name}
                   className={"fluent-toggle " + (row.enabled ? "on" : "")}
-                  onClick={() => send((row.enabled ? "disable:" : "enable:") + row.id)}
+                  onClick={() => {
+                    if (machine && !window.confirm(tx("这是本机启动项，将走预览确认。继续？"))) return;
+                    send((row.enabled ? "disable:" : "enable:") + row.id);
+                  }}
                 >
                   <span className="fluent-toggle-thumb" />
                 </button>
               </div>
-            ))}
+            );})}
+
           </div>
         )}
       </div>

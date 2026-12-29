@@ -1,3 +1,19 @@
+## 0.1.8 — 2026-12-29
+
+### UI polish
+- Empty search shows suggestions and recent queries; browse diagnostics moved into a fold.
+- Human-readable current values for CABC brightness, power timeouts, select wire values, Win+I and Windows Update status.
+- Registry/UI branding migrated from NewSettings to Rudderset (with legacy key migration).
+- Softened replacement-center copy; Start Menu shortcut wording; tray card copy.
+- Title bar shows only Rudderset; appearance controls moved into an Appearance menu with named accents.
+- Standard setting cards keep name, risk dot and control; registry/Setting ID live under Details with copy.
+- System subcategory hub uses per-subcategory icons, short blurbs, and Windows 11-like order.
+- Sidebar category counts follow Standard/Advanced visibility (advanced_only excluded in Standard).
+- Startup list shows display name, publisher, impact and Copy path; machine items ask before toggle.
+- Windows Update admin hint moved to Install; last check time persisted under HKCU\Software\Rudderset.
+- Wordless symbol icons for small sizes; version resource language set to zh-CN (0x0804).
+- Version bump to 0.1.8.
+
 ## Unreleased — real-Windows fix (Zero CMD popups + Instant non-blocking startup + Modern HiDPI Installer, 2026-12-26 Asia/Shanghai)
 
 ## 0.1.7 — 2026-12-29

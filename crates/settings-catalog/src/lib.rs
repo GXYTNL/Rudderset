@@ -43,10 +43,19 @@ impl SettingsCatalog {
     }
 
     pub fn category_summaries(&self) -> Vec<CategorySummary> {
+        self.category_summaries_for_mode(None)
+    }
+
+    /// When `standard_mode` is Some(true), advanced_only items are excluded from counts.
+    pub fn category_summaries_for_mode(&self, standard_mode: Option<bool>) -> Vec<CategorySummary> {
         SettingCategory::all()
             .iter()
             .map(|&cat| {
-                let items = self.by_category(cat);
+                let items: Vec<_> = self
+                    .by_category(cat)
+                    .into_iter()
+                    .filter(|item| !(standard_mode == Some(true) && item.advanced_only))
+                    .collect();
                 CategorySummary {
                     category: cat,
                     id: cat.id().to_string(),
@@ -2744,7 +2753,7 @@ fn push_catalog_chunk_5(items: &mut Vec<SettingItem>) {
             "integration.win_i_hotkey",
             "接管 Win+I 快捷键打开 Rudderset",
             "Intercept Win+I Hotkey",
-            "开启后，Rudderset 在运行期间通过可逆的低级键盘钩子（WH_KEYBOARD_LL）拦截 Win+I，把 Rudderset 窗口带到前台，而不是打开 Windows 设置。关闭开关即卸载钩子；偏好会保存，下次启动时自动恢复。绝不破坏、删除或篡改 SystemSettings.exe。",
+            "开启后，Rudderset 在运行期间拦截 Win+I 并打开本应用（仅进程存活时有效，不是永久替换系统设置）。关闭即恢复；偏好会保存。不修改 SystemSettings.exe。",
             IntegrationCenter, "快捷键接管", "Hotkey Integration",
         )
         .pinyin("yijian jieguan wini kuaijiejian tidai win11 shezhi", "yjtd")
@@ -2752,7 +2761,7 @@ fn push_catalog_chunk_5(items: &mut Vec<SettingItem>) {
         .tags(&["integration", "quick"])
         .status(Managed).risk(Medium).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
-        .hint("WH_KEYBOARD_LL low-level keyboard hook in the Rudderset desktop process; HKCU\\Software\\NewSettings\\WinIHotkeyEnabled")
+        .hint(r"HKCU\Software\Rudderset\WinIHotkeyEnabled（进程内键盘钩子，仅 Rudderset 运行期间）")
         .note("仅在 Rudderset 桌面程序运行期间生效；Rudderset 退出后 Win+I 恢复打开 Windows 设置。只有钩子确实安装成功时才显示已接管，安装失败会报错。")
         .build(),
 
@@ -2775,7 +2784,7 @@ fn push_catalog_chunk_5(items: &mut Vec<SettingItem>) {
             "integration.auto_start_tray",
             "开机静默驻留托盘（极速呼出）",
             "Auto-Start in System Tray",
-            "登录 Windows 后在系统托盘常驻轻量进程，确保按下 Win+I 或 Ctrl+K 时毫秒级唤起界面",
+            "登录后常驻托盘，Win+I 可直接打开 Rudderset",
             IntegrationCenter, "驻留与启动", "Tray & Startup",
         )
         .pinyin("kaiji jingmo zhuliu tuopan jisu huchu", "kjtuopan")
@@ -2783,14 +2792,14 @@ fn push_catalog_chunk_5(items: &mut Vec<SettingItem>) {
         .tags(&["integration"])
         .status(Native).risk(Low).perm(User)
         .control(SettingControl::Toggle, SettingValue::Bool(false))
-        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run\NewSettings")
+        .hint(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Rudderset")
         .build(),
 
         ItemBuilder::new(
             "integration.start_menu_pin",
             "在开始菜单创建「Rudderset」快捷方式",
             "Create Start Menu Shortcut",
-            "在当前用户开始菜单目录创建真实 .lnk 快捷方式，便于搜索、启动或手动固定到任务栏；关闭时删除该 .lnk 文件",
+            "在当前用户开始菜单创建 Rudderset.lnk 快捷方式；关闭时删除该快捷方式（不会自动固定到任务栏）",
             IntegrationCenter, "快捷方式", "Shortcuts",
         )
         .pinyin("kaishi caidan zhuomian kuaijiefangshi renwulan", "kscdkj")

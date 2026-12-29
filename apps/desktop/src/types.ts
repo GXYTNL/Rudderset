@@ -1,5 +1,6 @@
 import { summarizeForDisplay } from "./wireSummary";
 import { tx, txValue } from "./locale";
+import { labelWireValue } from "./valueLabels";
 export type ImplementationStatus =
   | "NATIVE"
   | "APP_PREFERENCE"
@@ -353,6 +354,8 @@ export function formatSettingValue(val: SettingValue): string {
     case "string": {
       const summary = summarizeForDisplay(val.value);
       if (summary !== null) return summary;
+      const labeled = labelWireValue(val.value);
+      if (labeled !== val.value) return labeled;
       return txValue(val.value) || tx("（空）");
     }
     case "string_list":

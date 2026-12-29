@@ -105,7 +105,7 @@ interface AppTitleBarProps {
 }
 
 const AppTitleBar: React.FC<AppTitleBarProps> = ({
-  viewName,
+  viewName: _viewName,
   maximized,
   language,
   onMinimize,
@@ -131,8 +131,6 @@ const AppTitleBar: React.FC<AppTitleBarProps> = ({
       <div className="app-titlebar-left" data-tauri-drag-region>
         <img className="app-titlebar-icon" src={appIcon} alt="" width={18} height={18} draggable={false} data-tauri-drag-region />
         <span className="app-titlebar-name" data-tauri-drag-region>Rudderset</span>
-        <span className="app-titlebar-sep" aria-hidden="true" data-tauri-drag-region />
-        <span className="app-titlebar-view" data-tauri-drag-region>{viewName}</span>
       </div>
       <div className="app-titlebar-drag" data-tauri-drag-region />
       <div className="app-titlebar-controls">
@@ -189,6 +187,7 @@ export const App: React.FC = () => {
   const [maximized, setMaximized] = useState<boolean>(false);
   const theme = resolveTheme(themePref, systemDark);
   const [accent, setAccent] = useState<AccentId>(() => loadAccent());
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState<boolean>(() => isFirstRun());
   const [setupFirstRun, setSetupFirstRun] = useState<boolean>(() => isFirstRun());
   const [density, setDensity] = useState<DensityMode>(() => loadDensityMode());
@@ -945,17 +944,6 @@ export const App: React.FC = () => {
             <span className={`env-pill ${appState?.provider_mode === "windows_native" ? "native" : "sandbox"}`}>
               ● {appState?.provider_mode === "windows_native" ? strings.topbar.envNative : strings.topbar.envSandbox}
             </span>
-            <div className="accent-dots" title={tx("切换 Fluent 强调色")}>
-              {ACCENTS.map((a) => (
-                <button
-                  key={a.id}
-                  className={`accent-dot ${accent === a.id ? "selected" : ""}`}
-                  style={{ background: a.id === "windows" ? windowsAccent : a.color }}
-                  title={tx(a.label)}
-                  onClick={() => setAccent(a.id)}
-                />
-              ))}
-            </div>
             {isRegularCategory && (
               <button
                 className={splitView ? "btn btn-primary" : "btn"}
@@ -974,13 +962,6 @@ export const App: React.FC = () => {
               </button>
             )}
             <button
-              className={density === "compact" ? "btn btn-primary" : "btn"}
-              onClick={() => setDensity((d) => (d === "compact" ? "standard" : "compact"))}
-              title={tx("切换标准 / 紧凑桌面信息密度")}
-            >
-              <span>{density === "compact" ? strings.topbar.densityCompact : strings.topbar.densityStandard}</span>
-            </button>
-            <button
               className="btn"
               onClick={() => setThemePref(theme === "dark" ? "light" : "dark")}
               title={
@@ -992,17 +973,76 @@ export const App: React.FC = () => {
               {theme === "dark" ? <IconSun size={15} /> : <IconMoon size={15} />}
               <span>{theme === "dark" ? strings.topbar.themeLight : strings.topbar.themeDark}</span>
             </button>
-            <button
-              className="btn"
-              onClick={() => {
-                setupSnapshotRef.current = { theme: themePref, accent, density, material };
-                setSetupFirstRun(false);
-                setSetupOpen(true);
-              }}
-              title={tx("重新打开初始化设置：主题、强调色、模式与界面密度")}
-            >
-              <span>{strings.topbar.initialSetup}</span>
-            </button>
+            <div className={"appearance-menu" + (appearanceOpen ? " open" : "")}>
+              <button
+                className="btn"
+                onClick={() => setAppearanceOpen((v) => !v)}
+                title={tx("外观")}
+                aria-expanded={appearanceOpen}
+              >
+                <span>{tx("外观")}</span>
+              </button>
+              {appearanceOpen && (
+                <div className="appearance-popover" role="dialog" aria-label={tx("外观")}>
+                  <div className="appearance-section-label">{tx("强调色")}</div>
+                  <div className="accent-dots named">
+                    {ACCENTS.map((a) => (
+                      <button
+                        key={a.id}
+                        className={`accent-dot named ${accent === a.id ? "selected" : ""}`}
+                        style={{ background: a.id === "windows" ? windowsAccent : a.color }}
+                        title={tx(a.label)}
+                        onClick={() => setAccent(a.id)}
+                      >
+                        <span className="accent-dot-label">{tx(a.label)}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="appearance-section-label">{tx("界面密度")}</div>
+                  <div className="appearance-row">
+                    <button
+                      className={density === "standard" ? "btn btn-primary" : "btn"}
+                      onClick={() => setDensity("standard")}
+                    >
+                      {strings.topbar.densityStandard}
+                    </button>
+                    <button
+                      className={density === "compact" ? "btn btn-primary" : "btn"}
+                      onClick={() => setDensity("compact")}
+                    >
+                      {strings.topbar.densityCompact}
+                    </button>
+                  </div>
+                  <div className="appearance-section-label">{tx("材质")}</div>
+                  <div className="appearance-row">
+                    <button
+                      className={material === "soft-glass" ? "btn btn-primary" : "btn"}
+                      onClick={() => setMaterial("soft-glass")}
+                    >
+                      {tx("柔光玻璃")}
+                    </button>
+                    <button
+                      className={material === "frosted" ? "btn btn-primary" : "btn"}
+                      onClick={() => setMaterial("frosted")}
+                    >
+                      {tx("轻透磨砂")}
+                    </button>
+                  </div>
+                  <button
+                    className="btn"
+                    style={{ width: "100%", marginTop: 8 }}
+                    onClick={() => {
+                      setupSnapshotRef.current = { theme: themePref, accent, density, material };
+                      setSetupFirstRun(false);
+                      setSetupOpen(true);
+                      setAppearanceOpen(false);
+                    }}
+                  >
+                    {strings.topbar.initialSetup}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 

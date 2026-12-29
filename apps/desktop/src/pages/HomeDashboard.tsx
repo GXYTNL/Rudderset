@@ -64,7 +64,7 @@ export const HomeDashboard: React.FC<Props> = ({
       <div className="hero-banner">
         <div className="hero-banner-main">
           <div className="hero-badges">
-            <span className="badge badge-native">Your Windows, Your Control.</span>
+            <span className="badge badge-native">{tx("修改前预览，失败可恢复")}</span>
             <span className="badge badge-managed">
               {integrated ? tx("已启用快捷集成入口（Win+I / 协议 / 托盘 / 开始菜单）") : tx("快捷集成入口未全部启用")}
             </span>

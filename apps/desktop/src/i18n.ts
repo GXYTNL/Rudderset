@@ -131,7 +131,7 @@ export interface AppStrings {
 
 const ZH: AppStrings = {
   sidebar: {
-    searchPlaceholder: "搜索设置、拼音、意图...",
+    searchPlaceholder: "搜索设置…",
     overview: "系统概览",
     oneClickReplace: "一键替代 Win11 设置",
     globalSearch: "全局智能搜索",
@@ -263,7 +263,7 @@ const ZH: AppStrings = {
 
 const EN: AppStrings = {
   sidebar: {
-    searchPlaceholder: "Search settings, pinyin, intent...",
+    searchPlaceholder: "Search…",
     overview: "System Overview",
     oneClickReplace: "One-Click Replace Win11",
     globalSearch: "Global Smart Search",

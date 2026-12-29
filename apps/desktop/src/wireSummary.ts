@@ -20,7 +20,7 @@ import {
  */
 
 function field(raw: string, key: string): string | undefined {
-  const m = raw.match(new RegExp("(?:^|[\\s;])" + key + "=([^;]*)"));
+  const m = raw.match(new RegExp("(?:^|[\s;:])" + key + "=([^;\s]*)", "i"));
   return m?.[1]?.trim();
 }
 
@@ -143,7 +143,39 @@ export function summarizeStructuredCurrent(rawInput: string): string | null {
     }
     case "windows_update": {
       const wu = parseWindowsUpdateSummary(raw);
-      return windowsUpdateStateLabel(wu.state, wu.count);
+      const base = windowsUpdateStateLabel(wu.state, wu.count);
+      if (wu.lastCheck && wu.lastCheck !== "never") {
+        return base + tx(" · 检查于 ") + wu.lastCheck;
+      }
+      return base;
+    }
+    case "cabc": {
+      const ambient = (field(raw, "ambient") || "unknown").toLowerCase();
+      let ambientLabel = tx("环境光自适应：未知");
+      if (ambient === "1" || ambient === "on" || ambient === "enabled") ambientLabel = tx("环境光自适应：开");
+      else if (ambient === "0" || ambient === "off" || ambient === "disabled") ambientLabel = tx("环境光自适应：关");
+      return ambientLabel + " · " + tx("内容自适应亮度由显示驱动决定，应用内仅探测，不能直接开关。");
+    }
+    case "power_timeout": {
+      const kind = (raw.match(/\bkind=([^;\s]+)/i)?.[1] || "").toLowerCase();
+      const mins = raw.match(/\b(?:ac_minutes|dc_minutes)=([^;\s]+)/i)?.[1];
+      const kindZh =
+        kind === "sleep" ? tx("睡眠") :
+        kind === "display" || kind === "monitor" ? tx("关闭屏幕") :
+        kind === "hibernate" ? tx("休眠") :
+        kind === "disk" ? tx("关闭硬盘") :
+        kind || tx("电源超时");
+      if (!mins || mins === "(unparsed)" || mins === "unparsed") {
+        return kindZh + " · " + tx("未解析");
+      }
+      if (mins === "0" || mins === "never") return kindZh + " · " + tx("从不");
+      return kindZh + " · " + mins + " " + tx("分钟");
+    }
+    case "adaptive_brightness": {
+      const enabled = field(raw, "Enabled");
+      if (enabled === "1") return tx("环境光自适应：开");
+      if (enabled === "0") return tx("环境光自适应：关");
+      return tx("环境光自适应：未知");
     }
     default:
       break;
@@ -161,13 +193,24 @@ export function summarizeStructuredCurrent(rawInput: string): string | null {
   const listCounts: string[] = [];
   const itemsN = pipeCount(field(raw, "items"));
   if (itemsN) listCounts.push(itemsN + tx(" 项"));
-  const compact = pairs.join(" · ");
-  if (raw.includes("||") || compact.length > 90 || !compact) {
-    if (listCounts.length) return tx("已读取 ") + listCounts.join(" · ");
-    if (compact && !compact.includes("||")) return compact.length > 90 ? compact.slice(0, 88) + "…" : compact;
-    return tx("已读取详细状态");
-  }
-  return compact;
+  const friendlyPairs = pairs
+    .map((pair) => {
+      const m = pair.match(/^([a-z_]+)=(.*)$/i);
+      if (!m) return pair;
+      const key = m[1].toLowerCase();
+      const val = m[2];
+      if (key === "ambient") {
+        if (val === "unknown") return tx("环境光自适应：未知");
+        if (val === "1") return tx("环境光自适应：开");
+        if (val === "0") return tx("环境光自适应：关");
+      }
+      if (val === "(unparsed)" || val === "unparsed") return tx("未解析");
+      return null;
+    })
+    .filter((x): x is string => !!x);
+  if (friendlyPairs.length) return friendlyPairs.join(" · ");
+  if (listCounts.length) return tx("已读取 ") + listCounts.join(" · ");
+  return tx("已读取详细状态");
 }
 
 /** Summaries may still contain backend Chinese labels; translate those in English mode. */

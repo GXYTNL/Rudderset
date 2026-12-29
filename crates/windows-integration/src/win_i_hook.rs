@@ -7,7 +7,8 @@
 //! app to bring the Rudderset window to the foreground. Nothing touches the
 //! protected SystemSettings.exe.
 //!
-//! The preference is persisted in HKCU\Software\NewSettings\WinIHotkeyEnabled.
+//! The preference is persisted in HKCU\Software\Rudderset\WinIHotkeyEnabled
+//! (legacy HKCU\Software\NewSettings\WinIHotkeyEnabled is migrated on read/write).
 //! "Active" means the hook is installed in this process right now.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
@@ -32,7 +33,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
-const PREF_KEY: &str = r"Software\NewSettings";
+const PREF_KEY: &str = r"Software\Rudderset";
+const PREF_KEY_LEGACY: &str = r"Software\NewSettings";
 const PREF_VALUE: &str = "WinIHotkeyEnabled";
 
 const VK_I: u32 = 0x49;
@@ -108,10 +110,20 @@ pub fn is_active() -> bool {
 
 pub fn preference_enabled() -> bool {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    hkcu.open_subkey(PREF_KEY)
+    if let Ok(v) = hkcu
+        .open_subkey(PREF_KEY)
         .and_then(|k| k.get_value::<u32, _>(PREF_VALUE))
-        .map(|v| v != 0)
-        .unwrap_or(false)
+    {
+        return v != 0;
+    }
+    if let Ok(v) = hkcu
+        .open_subkey(PREF_KEY_LEGACY)
+        .and_then(|k| k.get_value::<u32, _>(PREF_VALUE))
+    {
+        let _ = write_preference(v != 0);
+        return v != 0;
+    }
+    false
 }
 
 fn write_preference(enable: bool) -> Result<(), String> {
@@ -119,7 +131,7 @@ fn write_preference(enable: bool) -> Result<(), String> {
     let (key, _) = hkcu
         .create_subkey(PREF_KEY)
         .map_err(|e| format!("无法写入 Win+I 接管偏好: {e}"))?;
-    if enable {
+    let result = if enable {
         key.set_value(PREF_VALUE, &1u32)
             .map_err(|e| format!("无法写入 Win+I 接管偏好: {e}"))
     } else {
@@ -128,7 +140,13 @@ fn write_preference(enable: bool) -> Result<(), String> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(format!("无法清除 Win+I 接管偏好: {e}")),
         }
+    };
+    if result.is_ok() {
+        if let Ok(legacy) = hkcu.open_subkey_with_flags(PREF_KEY_LEGACY, winreg::enums::KEY_SET_VALUE) {
+            let _ = legacy.delete_value(PREF_VALUE);
+        }
     }
+    result
 }
 
 fn send_dummy_key() {

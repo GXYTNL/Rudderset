@@ -17,6 +17,17 @@ interface Props {
   onNavigateSetting: (cat: SettingCategory, settingId: string) => void;
 }
 
+const SUGGESTIONS = [
+  "深色模式",
+  "一键替代",
+  "合盖不休眠",
+  "改 DNS",
+  "永久暂停更新",
+  "rwldq",
+  "屏幕太亮了想护眼",
+  "游戏模式",
+];
+
 export const GlobalSearchView: React.FC<Props> = ({ searchHistory, initialQuery = "", onNavigateSetting }) => {
   const [text, setText] = useState(initialQuery);
   useEffect(() => {
@@ -28,12 +39,22 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, initialQuery 
   const [elapsedUs, setElapsedUs] = useState(0);
   const [searched, setSearched] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [showDiag, setShowDiag] = useState(false);
+  const query = text.trim();
+  const isEmptyQuery = query.length === 0;
 
   useEffect(() => {
+    if (isEmptyQuery) {
+      setHits([]);
+      setElapsedUs(0);
+      setSearched(false);
+      setSearchError(null);
+      return;
+    }
     let cancelled = false;
     api
       .searchSettings({
-        text,
+        text: query,
         status: status || null,
         max_risk: maxRisk || null,
         limit: 60,
@@ -55,7 +76,11 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, initialQuery 
     return () => {
       cancelled = true;
     };
-  }, [text, status, maxRisk]);
+  }, [query, status, maxRisk, isEmptyQuery]);
+
+  const chips = [...SUGGESTIONS, ...searchHistory]
+    .filter((v, i, arr) => arr.indexOf(v) === i)
+    .slice(0, 10);
 
   return (
     <div className="page-stack">
@@ -95,37 +120,52 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, initialQuery 
               { value: "HIGH", label: tx("HIGH 及以下") },
             ]}
           />
-          <span className="kbd-chip">
-            {tx("离线耗时 ")}{(elapsedUs / 1000).toFixed(2)}  {tx("ms · 命中")} {hits.length} {tx(" 项")}</span>
+          {!isEmptyQuery && (
+            <span className="kbd-chip">
+              {tx("离线耗时 ")}{(elapsedUs / 1000).toFixed(2)}  {tx("ms · 命中")} {hits.length} {tx(" 项")}
+            </span>
+          )}
         </div>
 
-        <div className="search-chip-row">
-          {[
-            "深色模式",
-            "一键替代",
-            "合盖不休眠",
-            "改 DNS",
-            "永久暂停更新",
-            "rwldq",
-            "屏幕太亮了想护眼",
-            "游戏模式",
-            ...searchHistory,
-          ]
-            .filter((v, i, arr) => arr.indexOf(v) === i)
-            .slice(0, 8)
-            .map((chip) => (
-              <button
-                key={chip}
-                className="tab-pill search-chip"
-                onClick={() => setText(chip)}
-              >
+        {isEmptyQuery ? (
+          <>
+            <div className="section-header" style={{ marginTop: 12 }}>
+              <h3>{tx("推荐搜索")}</h3>
+            </div>
+            <div className="search-chip-row">
+              {SUGGESTIONS.map((chip) => (
+                <button key={chip} className="tab-pill search-chip" onClick={() => setText(chip)}>
+                  {tx(chip)}
+                </button>
+              ))}
+            </div>
+            {searchHistory.length > 0 && (
+              <>
+                <div className="section-header" style={{ marginTop: 8 }}>
+                  <h3>{tx("最近使用")}</h3>
+                </div>
+                <div className="search-chip-row">
+                  {searchHistory.slice(0, 8).map((chip) => (
+                    <button key={chip} className="tab-pill search-chip" onClick={() => setText(chip)}>
+                      {tx(chip)}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+        ) : (
+          <div className="search-chip-row">
+            {chips.map((chip) => (
+              <button key={chip} className="tab-pill search-chip" onClick={() => setText(chip)}>
                 {tx(chip)}
               </button>
             ))}
-        </div>
+          </div>
+        )}
       </div>
 
-      {hits.length === 0 && (
+      {isEmptyQuery ? null : hits.length === 0 ? (
         <div className="metric-card empty-state-card">
           {searchError
             ? `${tx("搜索失败：")}${txBackend(searchError ?? "")}`
@@ -133,45 +173,58 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, initialQuery 
               ? tx("没有匹配的设置项。可尝试其他关键词、拼音或首字母，或切换到高级模式查看高级设置。")
               : tx("正在搜索…")}
         </div>
-      )}
-      <div className="settings-list search-results-list">
-        {hits.map((hit) => {
-          const badge = statusBadgeMeta(hit.item.status);
-          const isAdmin = needsAdminPermission(hit.item.permission_scope);
-          return (
-            <div key={hit.item.id} className="setting-card search-hit-card">
-              <div className="setting-info">
-                <div className="setting-title-row">
-                  <span className="setting-title">{locTitle(hit.item)}</span>
-                  <span className={"badge " + badge.cls}>{badge.label}</span>
-                  <span className={"badge risk-" + hit.item.risk_level.toLowerCase()}>
-                    {hit.item.risk_level}
-                  </span>
-                  {isAdmin && <span className="badge badge-admin">{tx("需管理员")}</span>}
-                  {hit.requires_restart && <span className="tag warn">{tx("可能需重启")}</span>}
-                  <span className="search-hit-match">
-                    {locSubcategory(hit.item)}  {tx("· 匹配：")}{hit.matched_by.join(", ")} (score {hit.score})
-                  </span>
-                </div>
-                <div className="setting-desc">
-                  {locDescription(hit.item)}
-                  <div className="search-hit-live">
-                    {tx("当前：")}{hit.current_value ? formatSettingValue(hit.current_value) : "—"}
-                    {hit.value_source_hint_zh ? " · " + locSourceHint(hit.value_source_hint_zh) : ""}
+      ) : (
+        <div className="settings-list search-results-list">
+          {hits.map((hit) => {
+            const badge = statusBadgeMeta(hit.item.status);
+            const isAdmin = needsAdminPermission(hit.item.permission_scope);
+            return (
+              <div key={hit.item.id} className="setting-card search-hit-card">
+                <div className="setting-info">
+                  <div className="setting-title-row">
+                    <span className="setting-title">{locTitle(hit.item)}</span>
+                    <span className={"badge " + badge.cls}>{badge.label}</span>
+                    <span className={"badge risk-" + hit.item.risk_level.toLowerCase()}>
+                      {hit.item.risk_level}
+                    </span>
+                    {isAdmin && <span className="badge badge-admin">{tx("需管理员")}</span>}
+                    {hit.requires_restart && <span className="tag warn">{tx("可能需重启")}</span>}
+                    <span className="search-hit-match">{locSubcategory(hit.item)}</span>
+                  </div>
+                  <div className="setting-desc">
+                    {locDescription(hit.item)}
+                    <div className="search-hit-live">
+                      {tx("当前：")}{hit.current_value ? formatSettingValue(hit.current_value) : "—"}
+                      {hit.value_source_hint_zh ? " · " + locSourceHint(hit.value_source_hint_zh) : ""}
+                    </div>
                   </div>
                 </div>
+                <div className="setting-control">
+                  <button
+                    className="btn btn-primary"
+                    onClick={() => onNavigateSetting(hit.item.category, hit.item.id)}
+                  >
+                    {tx("前往配置 →")}
+                  </button>
+                </div>
               </div>
-              <div className="setting-control">
-                <button
-                  className="btn btn-primary"
-                  onClick={() => onNavigateSetting(hit.item.category, hit.item.id)}
-                >
-                  {tx("前往配置 →")}</button>
+            );
+          })}
+          <details className="metric-card" style={{ marginTop: 8 }} open={showDiag} onToggle={(e) => setShowDiag((e.target as HTMLDetailsElement).open)}>
+            <summary style={{ cursor: "pointer", fontWeight: 600 }}>{tx("检索诊断")}</summary>
+            <div style={{ marginTop: 8, fontSize: 12.5, color: "var(--text-secondary)" }}>
+              {tx("离线耗时 ")}{(elapsedUs / 1000).toFixed(2)} {tx("ms · 命中")} {hits.length} {tx(" 项")}
+              <div className="settings-list" style={{ marginTop: 8 }}>
+                {hits.slice(0, 20).map((hit) => (
+                  <div key={"diag-" + hit.item.id} style={{ padding: "4px 0" }}>
+                    {locTitle(hit.item)} — {tx("匹配：")}{hit.matched_by.join(", ")} (score {hit.score})
+                  </div>
+                ))}
               </div>
             </div>
-          );
-        })}
-      </div>
+          </details>
+        </div>
+      )}
     </div>
   );
 };

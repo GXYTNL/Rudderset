@@ -160,7 +160,7 @@ impl SettingCategory {
             SettingCategory::PrivacyAndSecurity => "Windows 安全中心、广告 ID、诊断数据与设备权限",
             SettingCategory::WindowsUpdate => "更新状态、活动时间、传递优化与历史记录",
             SettingCategory::AdvancedManagement => "系统监控、启动项、服务、进程、磁盘、网络、驱动与软件管理",
-            SettingCategory::IntegrationCenter => "安全可逆的一键接管 Win+I、协议注册、固定到任务栏与恢复默认设置",
+            SettingCategory::IntegrationCenter => "修改前预览，失败可恢复：接管 Win+I、协议注册、开始菜单快捷方式与还原默认",
         }
     }
 }

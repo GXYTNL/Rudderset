@@ -1,11 +1,13 @@
 import React, { useMemo } from "react";
 import type { SettingCategory, SettingDetail, SettingValue } from "../types";
-import { CategoryIcon } from "./Icons";
+import { CategoryIcon, SubcategoryIcon } from "./Icons";
 import { SettingCard } from "./SettingCard";
 import {
   buildSubcategoryCards,
   groupLevel3Sections,
   sectionKeyForSetting,
+  subcategoryBlurb,
+  subcategoryIconKey,
 } from "../categoryNav";
 import { tx, locSubcategoryName, locTitleById, locSectionTitle, isEnglishUi } from "../locale";
 
@@ -112,12 +114,12 @@ export const CategoryBrowser: React.FC<Props> = ({
               onClick={() => onSelectSubcategory(card.name)}
             >
               <span className="subcategory-hub-icon">
-                <CategoryIcon id={category} size={20} />
+                <SubcategoryIcon id={subcategoryIconKey(category, card.name)} size={20} />
               </span>
               <span className="subcategory-hub-text">
                 <span className="subcategory-hub-name">{locSubcategoryName(card.name)}</span>
                 <span className="subcategory-hub-examples">
-                  {card.examples.map((t) => locTitleById(null, t)).join(isEnglishUi() ? ", " : "、")}
+                  {tx(subcategoryBlurb(card.name)) || card.examples.map((ex) => locTitleById(null, ex)).join(isEnglishUi() ? ", " : "、")}
                 </span>
               </span>
               <span className="subcategory-hub-count">{card.items.length}  {tx("项")}</span>

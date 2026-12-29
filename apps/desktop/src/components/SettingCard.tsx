@@ -19,6 +19,7 @@ import {
 } from "../dnsProfile";
 import { actionCommandFor, parseDeviceSummary, parseTraySummary, parseOtherUsersSummary, parseVideoPlayback, parseMetered, parseMixerSummary, parseDisplayTopology, parseWindowsUpdateSummary, parseUpdateHistorySummary, windowsUpdateStateLabel, updateHistoryResultLabel } from "../actionCommands";
 import { summarizeForDisplay } from "../wireSummary";
+import { labelWireValue } from "../valueLabels";
 import { tx, locTitle, locSubcategory, locDescription, locControlText, locSourceHint, locOptionLabel } from "../locale";
 
 interface Props {
@@ -186,6 +187,12 @@ function friendlyCurrent(detail: SettingDetail): string {
     const toggle = /toggle=1/.test(s) ? tx("切换键开") : tx("切换键关");
     return sticky + " · " + filter + " · " + toggle;
   }
+  if (detail.item.control.kind === "select") {
+    const opt = detail.item.control.options.find((o) => o.value === s);
+    if (opt) return locOptionLabel(opt);
+  }
+  const labeled = labelWireValue(s);
+  if (labeled !== s) return labeled;
   const structured = summarizeForDisplay(s);
   if (structured !== null) return structured;
   if (id === "update.pause_updates") {
@@ -935,8 +942,8 @@ const EndpointPanel: React.FC<{
           <button className="btn" onClick={() => send("refresh")}>
             {tx("刷新摘要")}</button>
           {wu.items.length > 0 ? (
-            <button className="btn btn-primary" onClick={() => send("install_all")}>
-              {tx("全部安装")}</button>
+            <button className="btn btn-primary" onClick={() => send("install_all")} title={tx("需管理员才能安装")}>
+              {tx("全部安装")} · {tx("需管理员")}</button>
           ) : null}
           <button className="btn" onClick={() => send("open")}>
             {tx("系统更新页（后备） ")}<IconExternal size={14} />
@@ -968,6 +975,7 @@ const EndpointPanel: React.FC<{
                 <div className="endpoint-actions">
                   <button
                     className="btn btn-primary"
+                    title={tx("需管理员才能安装")}
                     onClick={() => send("install:" + row.updateId)}
                   >
                     {tx("安装")}</button>
@@ -977,7 +985,7 @@ const EndpointPanel: React.FC<{
           )}
         </div>
         <div className="endpoint-hint">
-          {tx("通过 Microsoft.Update.Session 搜索全部待装更新（IsInstalled=0 且 IsHidden=0），并在确认后下载安装。系统更新页仅作后备，不是主路径。")}</div>
+          {tx("在应用内检查并安装待装更新；系统更新页仅作后备。")}</div>
       </div>
     );
   }
@@ -1766,13 +1774,17 @@ export const SettingCard: React.FC<Props> = ({
       <div className="setting-info">
         <div className="setting-title-row">
           <span className="setting-title">{locTitle(item)}</span>
-          <span className={"badge " + st.cls}>{st.text}</span>
-          <span className={"badge risk-" + item.risk_level.toLowerCase()}>{item.risk_level}</span>
-          {item.permission_scope === "ADMIN" && (
-            <span className="badge badge-uri">{tx("需管理员")}</span>
+          <span
+            className={"risk-dot risk-" + item.risk_level.toLowerCase()}
+            title={item.risk_level}
+            aria-label={item.risk_level}
+          />
+          <span className={"badge setting-status-badge " + st.cls}>{st.text}</span>
+          {item.permission_scope === "ADMIN" && item.id !== "update.windows_update_uri" && (
+            <span className="badge badge-uri setting-extra-badge">{tx("需管理员")}</span>
           )}
           {item.recoverable && (
-            <span className="badge" style={{ background: "var(--bg-input)", color: "var(--text-muted)" }}>
+            <span className="badge setting-extra-badge" style={{ background: "var(--bg-input)", color: "var(--text-muted)" }}>
               {tx("可快照恢复")}</span>
           )}
           <button
@@ -1785,8 +1797,8 @@ export const SettingCard: React.FC<Props> = ({
           </button>
         </div>
 
-        <div className="setting-desc">{locDescription(item)}</div>
-        <div className="setting-meta-row">
+        <div className="setting-desc setting-extra">{locDescription(item)}</div>
+        <div className="setting-meta-row setting-extra">
           {item.subcategory_zh ? <span className="meta-chip">{locSubcategory(item)}</span> : null}
           {item.value_source_hint_zh ? (
             <span className="meta-chip">{tx("来源：")}{locSourceHint(item.value_source_hint_zh)}</span>
@@ -1797,12 +1809,30 @@ export const SettingCard: React.FC<Props> = ({
 
         <div className="setting-meta">
           <span>{tx("当前：")}{currentLabel}</span>
-          {item.registry_or_api_hint && (
-            <span className="setting-hint" title={locSourceHint(item.registry_or_api_hint)}>
-              {locSourceHint(item.registry_or_api_hint)}
-            </span>
-          )}
         </div>
+        <details className="setting-details">
+          <summary>{tx("详情")}</summary>
+          <div className="setting-details-body">
+            <div className="setting-details-row">
+              <span className="setting-details-label">Setting ID</span>
+              <code>{item.id}</code>
+              <button type="button" className="btn btn-sm" onClick={() => void navigator.clipboard?.writeText(item.id)}>{tx("复制")}</button>
+            </div>
+            {item.registry_or_api_hint ? (
+              <div className="setting-details-row">
+                <span className="setting-details-label">{tx("注册表 / API")}</span>
+                <code title={locSourceHint(item.registry_or_api_hint)}>{locSourceHint(item.registry_or_api_hint)}</code>
+                <button type="button" className="btn btn-sm" onClick={() => void navigator.clipboard?.writeText(item.registry_or_api_hint)}>{tx("复制")}</button>
+              </div>
+            ) : null}
+            {item.value_source_hint_zh ? (
+              <div className="setting-details-row">
+                <span className="setting-details-label">{tx("回读来源")}</span>
+                <span>{locSourceHint(item.value_source_hint_zh)}</span>
+              </div>
+            ) : null}
+          </div>
+        </details>
 
         {isEndpoint && (
           <EndpointPanel

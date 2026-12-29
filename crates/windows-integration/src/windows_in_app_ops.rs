@@ -314,7 +314,7 @@ struct ShQueryRbInfo {
 
 fn query_recycle_bin_bytes() -> u64 {
     unsafe {
-        let Some(p) = load_proc("shell32.dll", b"SHQueryRecycleBinW ") else {
+        let Some(p) = load_proc("shell32.dll", b"SHQueryRecycleBinW") else {
             return 0;
         };
         let func: extern "system" fn(*const u16, *mut ShQueryRbInfo) -> i32 = std::mem::transmute(p);
@@ -334,7 +334,7 @@ fn query_recycle_bin_bytes() -> u64 {
 fn empty_recycle_bin() -> Result<u64, String> {
     let before = query_recycle_bin_bytes();
     unsafe {
-        let Some(p) = load_proc("shell32.dll", b"SHEmptyRecycleBinW ") else {
+        let Some(p) = load_proc("shell32.dll", b"SHEmptyRecycleBinW") else {
             return Err("无法加载 shell32.dll SHEmptyRecycleBinW".into());
         };
         let func: extern "system" fn(*mut c_void, *const u16, u32) -> i32 = std::mem::transmute(p);
@@ -882,11 +882,38 @@ pub fn multiple_displays_write(mode: &str) -> Result<(), DomainError> {
 // 6. In-app Startup Apps (StartupApproved toggle) & Installed Apps
 // ============================================================================
 
+
+fn friendly_startup_display_name(name: &str, command: &str) -> String {
+    let n = name.trim();
+    let lower = n.to_ascii_lowercase();
+    let cleaned = if lower.starts_with("googlechromeautolaunch_") {
+        "Google Chrome".to_string()
+    } else if lower.starts_with("electron.app.") {
+        n.split('.').last().unwrap_or(n).replace('-', " ").to_string()
+    } else if n.contains('_') && n.len() > 24 {
+        // Prefer executable stem when the Run value looks like a generated id.
+        exe_stem_from_command(command).unwrap_or_else(|| n.to_string())
+    } else {
+        n.to_string()
+    };
+    if cleaned.trim().is_empty() { n.to_string() } else { cleaned }
+}
+
+fn exe_stem_from_command(command: &str) -> Option<String> {
+    let cmd = command.trim().trim_matches('"');
+    if cmd.is_empty() { return None; }
+    let path = cmd.split_whitespace().next()?.trim_matches('"');
+    let path = std::path::Path::new(path);
+    path.file_stem().map(|s| s.to_string_lossy().to_string())
+}
 pub fn startup_items_summary() -> String {
     let items = crate::advanced_inventory::collect_startups_only();
-    let rows: Vec<(String, bool, String, String, String)> = items
+    let rows: Vec<(String, bool, String, String, String, String)> = items
         .into_iter()
-        .map(|s| (s.id, s.enabled, s.name, s.publisher, s.command))
+        .map(|s| {
+            let name = friendly_startup_display_name(&s.name, &s.command);
+            (s.id, s.enabled, name, s.publisher, s.command, s.impact)
+        })
         .collect();
     format_startup_items_summary(&rows)
 }

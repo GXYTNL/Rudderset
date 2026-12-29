@@ -48,7 +48,7 @@ const CASES: Array<[string, string, string]> = [
   ["apps.installed_apps_uri", "installed_apps: count=2; items=Visual Studio Code|1.96.0|Microsoft|1||7-Zip|24.09|Igor Pavlov|1 ; note=in_app_installed_apps", "Visual Studio Code"],
 ];
 
-describe("InAppFeaturePanel (0.1.7)", () => {
+describe("InAppFeaturePanel (0.1.8)", () => {
   for (const [id, raw, expected] of CASES) {
     it(`renders ${id} in Chinese and English with no leftover Chinese in en-US`, () => {
       setUiLanguage("zh-CN");

@@ -259,7 +259,8 @@ mod win {
         ) else {
             return;
         };
-        if key.get_raw_value("NewSettings").is_err() {
+        let _ = key.delete_value("Rudderset");
+        if key.get_raw_value("NewSettings").is_err() && key.get_raw_value("Rudderset").is_err() {
             return;
         }
         match key.delete_value("NewSettings") {
@@ -512,9 +513,10 @@ mod win {
             r"Software\Microsoft\Windows\CurrentVersion\Run",
             KEY_ALL_ACCESS,
         ) {
-            if let Ok(current) = run.get_value::<String, _>("NewSettings") {
+            if let Ok(current) = run.get_value::<String, _>("Rudderset").or_else(|_| run.get_value::<String, _>("NewSettings")) {
                 if !command_points_to_exe(&current, &exe) {
-                    if run.set_value("NewSettings", &autostart_command(&exe)).is_ok() {
+                    let _ = run.delete_value("NewSettings");
+                    if run.set_value("Rudderset", &autostart_command(&exe)).is_ok() {
                         fixed.push("开机启动路径".to_string());
                     }
                 }

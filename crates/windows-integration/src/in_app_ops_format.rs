@@ -153,8 +153,8 @@ pub fn format_troubleshoot_summary(
 }
 
 /// Format Startup Items summary for in-app `apps.startup_impact_view`.
-/// Each row is (id, enabled, name, scope, command).
-pub fn format_startup_items_summary(rows: &[(String, bool, String, String, String)]) -> String {
+/// Each row is (id, enabled, name, publisher, command, impact).
+pub fn format_startup_items_summary(rows: &[(String, bool, String, String, String, String)]) -> String {
     const MAX: usize = 200;
     let shown = if rows.len() > MAX { &rows[..MAX] } else { rows };
     let items = if shown.is_empty() {
@@ -162,14 +162,15 @@ pub fn format_startup_items_summary(rows: &[(String, bool, String, String, Strin
     } else {
         shown
             .iter()
-            .map(|(id, en, name, scope, cmd)| {
+            .map(|(id, en, name, publisher, cmd, impact)| {
                 format!(
-                    "{}|{}|{}|{}|{}",
+                    "{}|{}|{}|{}|{}|{}",
                     sanitize_pipe(id),
                     if *en { 1 } else { 0 },
                     sanitize_pipe(name),
-                    sanitize_pipe(scope),
-                    sanitize_pipe(cmd)
+                    sanitize_pipe(publisher),
+                    sanitize_pipe(cmd),
+                    sanitize_pipe(impact)
                 )
             })
             .collect::<Vec<_>>()
@@ -290,9 +291,10 @@ NAT : symmetric
             "Edge".into(),
             "HKCU Run".into(),
             "msedge.exe".into(),
+            "低".into(),
         )]);
         assert!(s.starts_with("startup_items: count=1;"));
-        assert!(s.contains(r"hkcu\run::edge|1|Edge|HKCU Run|msedge.exe"));
+        assert!(s.contains(r"hkcu\run::edge|1|Edge|HKCU Run|msedge.exe|低"));
 
         let a = format_installed_apps_summary(&[(
             "7-Zip".into(),

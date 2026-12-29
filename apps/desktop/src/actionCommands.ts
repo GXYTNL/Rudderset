@@ -535,8 +535,10 @@ export interface StartupRow {
   id: string;
   enabled: boolean;
   name: string;
-  scope: string;
+  publisher: string;
   command: string;
+  impact: string;
+  scope: string; // alias of publisher for older UI
 }
 
 export function parseStartupItemsSummary(raw: string): StartupRow[] {
@@ -546,12 +548,19 @@ export function parseStartupItemsSummary(raw: string): StartupRow[] {
     .split("||")
     .map((row) => {
       const p = row.split("|");
+      // New: id|en|name|publisher|command|impact
+      // Old: id|en|name|scope|command
+      const publisher = (p[3] ?? "").trim();
+      const command = (p.length >= 6 ? p[4] : p[4] ?? "").trim();
+      const impact = (p.length >= 6 ? p[5] : "未评估").trim() || "未评估";
       return {
         id: (p[0] ?? "").trim(),
         enabled: p[1]?.trim() === "1",
         name: (p[2] ?? "").trim(),
-        scope: (p[3] ?? "").trim(),
-        command: (p[4] ?? "").trim(),
+        publisher,
+        command: p.length >= 6 ? command : (p[4] ?? "").trim(),
+        impact: p.length >= 6 ? impact : "未评估",
+        scope: publisher,
       };
     })
     .filter((r) => r.id && r.name);

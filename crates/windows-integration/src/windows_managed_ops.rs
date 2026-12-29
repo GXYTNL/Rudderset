@@ -2017,11 +2017,51 @@ fn format_windows_update_summary(cache: &WindowsUpdateCache) -> String {
     )
 }
 
+fn windows_update_load_persisted(cache: &mut WindowsUpdateCache) {
+    #[cfg(windows)]
+    {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        if let Ok(key) = hkcu.open_subkey(r"Software\Rudderset") {
+            if let Ok(last) = key.get_value::<String, _>("WindowsUpdateLastCheck") {
+                if cache.last_check == "never" && !last.is_empty() {
+                    cache.last_check = last;
+                    if cache.state == "idle" {
+                        if let Ok(state) = key.get_value::<String, _>("WindowsUpdateLastState") {
+                            if !state.is_empty() { cache.state = state; }
+                        }
+                        if let Ok(count) = key.get_value::<u32, _>("WindowsUpdateLastCount") {
+                            // count alone without items still helps status label
+                            let _ = count;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn windows_update_persist(cache: &WindowsUpdateCache) {
+    #[cfg(windows)]
+    {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        if let Ok((key, _)) = hkcu.create_subkey(r"Software\Rudderset") {
+            let _ = key.set_value("WindowsUpdateLastCheck", &cache.last_check);
+            let _ = key.set_value("WindowsUpdateLastState", &cache.state);
+            let _ = key.set_value("WindowsUpdateLastCount", &(cache.items.len() as u32));
+        }
+    }
+}
+
 pub fn windows_update_summary() -> String {
-    let cache = windows_update_cache()
+    let mut cache = windows_update_cache()
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default();
+    windows_update_load_persisted(&mut cache);
     format_windows_update_summary(&cache)
 }
 
@@ -2243,6 +2283,7 @@ pub fn windows_update_apply(cmd: &str) -> Result<String, DomainError> {
                 guard.last_check = windows_update_now_stamp();
                 guard.items = items;
                 guard.note = "wua_com_all_pending".into();
+                windows_update_persist(&guard);
                 Ok(format_windows_update_summary(&guard))
             }
             Err(e) => {
@@ -2255,6 +2296,7 @@ pub fn windows_update_apply(cmd: &str) -> Result<String, DomainError> {
                     "err={}",
                     e.to_string().replace(';', ",").replace('|', "/")
                 );
+                windows_update_persist(&guard);
                 // Keep previous items so the UI still shows last known list.
                 Ok(format_windows_update_summary(&guard))
             }

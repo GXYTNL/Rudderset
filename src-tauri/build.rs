@@ -88,7 +88,7 @@ fn complete_windows_version_info() {
     }
 
     let replacement = format!(
-        "1 VERSIONINFO\nFILEVERSION {rc_version}\nPRODUCTVERSION {rc_version}\nFILEOS 0x40004\nFILETYPE 0x1\nFILESUBTYPE 0x0\nFILEFLAGSMASK 0x3f\nFILEFLAGS 0x0\n{{\nBLOCK \"StringFileInfo\"\n{{\nBLOCK \"040904b0\"\n{{\n{values}}}\n}}\nBLOCK \"VarFileInfo\" {{\nVALUE \"Translation\", 0x409, 0x04b0\n}}\n}}\n"
+        "1 VERSIONINFO\nFILEVERSION {rc_version}\nPRODUCTVERSION {rc_version}\nFILEOS 0x40004\nFILETYPE 0x1\nFILESUBTYPE 0x0\nFILEFLAGSMASK 0x3f\nFILEFLAGS 0x0\n{{\nBLOCK \"StringFileInfo\"\n{{\nBLOCK \"080404b0\"\n{{\n{values}}}\n}}\nBLOCK \"VarFileInfo\" {{\nVALUE \"Translation\", 0x804, 0x04b0\n}}\n}}\n"
     );
     let updated = format!(
         "{}{}{}",

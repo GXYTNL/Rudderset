@@ -117,7 +117,7 @@ describe("AppSettings & CloseConfirmDialog render smoke", () => {
     expect(html).toContain("语言");
     expect(html).toContain("关于与更新");
     expect(html).toContain("检查更新");
-    expect(html).toContain("v0.1.7");
+    expect(html).toContain("v0.1.8");
   });
 
   it("renders AppSettings in English with honest catalog note", () => {
@@ -183,36 +183,36 @@ describe("Rudderset self-update helpers", () => {
     const { pickSetupAsset } = await import("../pages/AppSettings");
     const assets = [
       {
-        name: "Rudderset-0.1.7-portable-win-x64.zip",
+        name: "Rudderset-0.1.8-portable-win-x64.zip",
         browser_download_url:
-          "https://github.com/GXYTNL/Rudderset/releases/download/v0.1.7/Rudderset-0.1.7-portable-win-x64.zip",
+          "https://github.com/GXYTNL/Rudderset/releases/download/v0.1.8/Rudderset-0.1.8-portable-win-x64.zip",
       },
       {
-        name: "Rudderset-Setup-0.1.7.exe",
+        name: "Rudderset-Setup-0.1.8.exe",
         browser_download_url:
-          "https://github.com/GXYTNL/Rudderset/releases/download/v0.1.7/Rudderset-Setup-0.1.7.exe",
+          "https://github.com/GXYTNL/Rudderset/releases/download/v0.1.8/Rudderset-Setup-0.1.8.exe",
         size: 5477819,
       },
     ];
-    expect(pickSetupAsset(assets, "v0.1.7")).toEqual({
-      name: "Rudderset-Setup-0.1.7.exe",
-      url: "https://github.com/GXYTNL/Rudderset/releases/download/v0.1.7/Rudderset-Setup-0.1.7.exe",
+    expect(pickSetupAsset(assets, "v0.1.8")).toEqual({
+      name: "Rudderset-Setup-0.1.8.exe",
+      url: "https://github.com/GXYTNL/Rudderset/releases/download/v0.1.8/Rudderset-Setup-0.1.8.exe",
       size: 5477819,
     });
   });
 
   it("rejects assets from other hosts and missing assets", async () => {
     const { pickSetupAsset } = await import("../pages/AppSettings");
-    expect(pickSetupAsset(undefined, "v0.1.7")).toBeNull();
+    expect(pickSetupAsset(undefined, "v0.1.8")).toBeNull();
     expect(
       pickSetupAsset(
         [
           {
-            name: "Rudderset-Setup-0.1.7.exe",
-            browser_download_url: "https://example.com/Rudderset-Setup-0.1.7.exe",
+            name: "Rudderset-Setup-0.1.8.exe",
+            browser_download_url: "https://example.com/Rudderset-Setup-0.1.8.exe",
           },
         ],
-        "v0.1.7",
+        "v0.1.8",
       ),
     ).toBeNull();
   });

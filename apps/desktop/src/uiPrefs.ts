@@ -9,6 +9,7 @@ import type {
   SettingValue,
 } from "./types";
 import { tx, txValue } from "./locale";
+import { labelWireValue } from "./valueLabels";
 
 export type DensityMode = "standard" | "compact";
 export type HistoryFilterStatus = "all" | "restorable" | "rolled_back" | "failed";
@@ -52,6 +53,29 @@ export function pickDefaultSplitCategory(
   return other ? other.category : regular[0]?.category ?? null;
 }
 
+
+/** Windows 11-like order for System hub cards. Unknown names keep catalog order after these. */
+export const SYSTEM_SUBCATEGORY_ORDER = [
+  "显示",
+  "声音",
+  "通知",
+  "专注",
+  "电源和电池",
+  "存储",
+  "多任务处理",
+  "激活",
+  "疑难解答",
+  "恢复",
+  "投影到此电脑",
+  "远程桌面",
+  "剪贴板",
+  "附近共享",
+  "开发者选项",
+  "系统信息",
+  "关于",
+  "关于 / 高级系统设置",
+];
+
 export function groupSettingsBySubcategory(
   settings: SettingDetail[]
 ): Array<[string, SettingDetail[]]> {
@@ -62,7 +86,16 @@ export function groupSettingsBySubcategory(
     list.push(detail);
     groups.set(key, list);
   }
-  return Array.from(groups.entries());
+  const entries = Array.from(groups.entries());
+  const isSystem = settings.some((d) => d.item.category === "system");
+  if (!isSystem) return entries;
+  const rank = new Map(SYSTEM_SUBCATEGORY_ORDER.map((name, i) => [name, i]));
+  return entries.sort((a, b) => {
+    const ra = rank.has(a[0]) ? (rank.get(a[0]) as number) : 1000;
+    const rb = rank.has(b[0]) ? (rank.get(b[0]) as number) : 1000;
+    if (ra !== rb) return ra - rb;
+    return 0;
+  });
 }
 
 export function formatHistoryValue(v: SettingValue): string {
@@ -74,7 +107,11 @@ export function formatHistoryValue(v: SettingValue): string {
     if (t === "none") return tx("未设置");
     if (t === "string") {
       const raw = String(val ?? "");
-      return summarizeForDisplay(raw) ?? txValue(raw);
+      const summary = summarizeForDisplay(raw);
+      if (summary !== null) return summary;
+      const labeled = labelWireValue(raw);
+      if (labeled !== raw) return labeled;
+      return txValue(raw);
     }
     return String(val ?? "");
   }
