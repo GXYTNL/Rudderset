@@ -20,7 +20,8 @@ import {
 import { actionCommandFor, parseDeviceSummary, parseTraySummary, parseOtherUsersSummary, parseVideoPlayback, parseMetered, parseMixerSummary, parseDisplayTopology, parseWindowsUpdateSummary, parseUpdateHistorySummary, windowsUpdateStateLabel, updateHistoryResultLabel } from "../actionCommands";
 import { summarizeForDisplay } from "../wireSummary";
 import { labelWireValue } from "../valueLabels";
-import { tx, locTitle, locSubcategory, locDescription, locControlText, locSourceHint, locOptionLabel } from "../locale";
+import { isEnglishUi, tx, locTitle, locSubcategory, locDescription, locVisibleDescription, isAdvancedUi, locControlText, locSourceHint, locOptionLabel } from "../locale";
+import { riskLabel } from "../userFacingText";
 
 interface Props {
   detail: SettingDetail;
@@ -1797,8 +1798,8 @@ export const SettingCard: React.FC<Props> = ({
           <span className="setting-title">{locTitle(item)}</span>
           <span
             className={"risk-dot risk-" + item.risk_level.toLowerCase()}
-            title={item.risk_level}
-            aria-label={item.risk_level}
+            title={riskLabel(item.risk_level, isEnglishUi())}
+            aria-label={riskLabel(item.risk_level, isEnglishUi())}
           />
           <span className={"badge setting-status-badge " + st.cls}>{st.text}</span>
           {item.permission_scope === "ADMIN" && item.id !== "update.windows_update_uri" && (
@@ -1818,7 +1819,7 @@ export const SettingCard: React.FC<Props> = ({
           </button>
         </div>
 
-        <div className="setting-desc setting-extra">{locDescription(item)}</div>
+        <div className="setting-desc setting-extra">{locVisibleDescription(item)}</div>
         <div className="setting-meta-row setting-extra">
           {item.subcategory_zh ? <span className="meta-chip">{locSubcategory(item)}</span> : null}
           {item.value_source_hint_zh ? (
@@ -1850,6 +1851,12 @@ export const SettingCard: React.FC<Props> = ({
               <div className="setting-details-row">
                 <span className="setting-details-label">{tx("回读来源")}</span>
                 <span>{locSourceHint(item.value_source_hint_zh)}</span>
+              </div>
+            ) : null}
+            {!isAdvancedUi() && locDescription(item) && locVisibleDescription(item) !== locDescription(item) ? (
+              <div className="setting-details-row">
+                <span className="setting-details-label">{tx("原始说明")}</span>
+                <span>{locDescription(item)}</span>
               </div>
             ) : null}
           </div>

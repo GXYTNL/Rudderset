@@ -475,6 +475,10 @@ export const App: React.FC = () => {
   }, [density]);
 
   useEffect(() => {
+    document.documentElement.setAttribute("data-ui-mode", appState?.mode ?? "STANDARD");
+  }, [appState?.mode]);
+
+  useEffect(() => {
     document.documentElement.setAttribute("data-material", material);
     saveMaterialStyle(material);
   }, [material]);

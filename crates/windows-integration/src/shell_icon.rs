@@ -3,12 +3,19 @@
 //!
 //! Windows-only. On other targets, extraction always returns None.
 
-/// Pull the first quoted path or bare token from a Run command line.
+/// Pull the executable, shortcut, or script path from a Run command line.
+///
+/// Handles quoted paths, unquoted paths that contain spaces, and trailing arguments.
 pub fn exe_path_from_command(command: &str) -> Option<String> {
-    let cmd = command.trim();
+    let cmd = command.trim().trim_start_matches('\u{feff}');
     if cmd.is_empty() {
         return None;
     }
+    // Startup-task rows store a registry location, not a file path.
+    if looks_like_registry_location(cmd) {
+        return None;
+    }
+
     if let Some(rest) = cmd.strip_prefix('"') {
         let end = rest.find('"')?;
         let path = rest[..end].trim();
@@ -17,11 +24,56 @@ pub fn exe_path_from_command(command: &str) -> Option<String> {
         }
         return Some(path.to_string());
     }
+
+    if let Some(path) = unquoted_path_with_extension(cmd) {
+        return Some(path);
+    }
+
     let path = cmd.split_whitespace().next()?.trim();
     if path.is_empty() {
         return None;
     }
     Some(path.to_string())
+}
+
+fn looks_like_registry_location(cmd: &str) -> bool {
+    let upper = cmd.to_ascii_uppercase();
+    (upper.starts_with("HKCU\\") || upper.starts_with("HKLM\\") || upper.starts_with("HKCR\\"))
+        && !upper.contains(".EXE")
+        && !upper.contains(".LNK")
+}
+
+fn unquoted_path_with_extension(cmd: &str) -> Option<String> {
+    const EXTS: [&str; 9] = [".exe", ".lnk", ".bat", ".cmd", ".com", ".msc", ".scr", ".cpl", ".msi"];
+    let lower = cmd.to_ascii_lowercase();
+    let mut best: Option<usize> = None;
+    for ext in EXTS {
+        let mut start = 0;
+        while let Some(rel) = lower[start..].find(ext) {
+            let idx = start + rel;
+            let end = idx + ext.len();
+            let boundary = lower[end..]
+                .chars()
+                .next()
+                .map(|c| c.is_whitespace() || c == '"' || c == ',' || c == '/')
+                .unwrap_or(true);
+            if boundary {
+                best = Some(match best {
+                    Some(prev) if prev <= end => prev,
+                    _ => end,
+                });
+                break;
+            }
+            start = idx + 1;
+        }
+    }
+    let end = best?;
+    let path = cmd[..end].trim().trim_matches('"');
+    if path.is_empty() {
+        None
+    } else {
+        Some(path.to_string())
+    }
 }
 
 #[cfg(windows)]
@@ -105,6 +157,26 @@ mod win {
         out
     }
 
+    fn expand_env(path: &str) -> String {
+        if !path.contains('%') {
+            return path.to_string();
+        }
+        use windows_sys::Win32::System::Environment::ExpandEnvironmentStringsW;
+        let wide = to_wide(&path);
+        unsafe {
+            let needed = ExpandEnvironmentStringsW(wide.as_ptr(), std::ptr::null_mut(), 0);
+            if needed == 0 {
+                return path.to_string();
+            }
+            let mut buf = vec![0u16; needed as usize];
+            let written = ExpandEnvironmentStringsW(wide.as_ptr(), buf.as_mut_ptr(), needed);
+            if written == 0 {
+                return path.to_string();
+            }
+            String::from_utf16_lossy(&buf[..written.saturating_sub(1) as usize])
+        }
+    }
+
     pub fn extract_file_icon_bmp_base64(path: &str) -> Option<String> {
         use windows_sys::Win32::Foundation::HWND;
         use windows_sys::Win32::Graphics::Gdi::{
@@ -119,11 +191,11 @@ mod win {
             DestroyIcon, DrawIconEx, GetIconInfo, ICONINFO, DI_NORMAL,
         };
 
-        let path = path.trim().trim_matches('"');
-        if path.is_empty() || !Path::new(path).exists() {
+        let path = expand_env(path.trim().trim_matches('"'));
+        if path.is_empty() || !Path::new(&path).exists() {
             return None;
         }
-        let wide = to_wide(path);
+        let wide = to_wide(&path);
         unsafe {
             let mut info: SHFILEINFOW = std::mem::zeroed();
             let ok = SHGetFileInfoW(
@@ -252,6 +324,22 @@ mod tests {
         assert_eq!(
             exe_path_from_command(r"C:\Windows\System32\notepad.exe").as_deref(),
             Some(r"C:\Windows\System32\notepad.exe")
+        );
+        assert_eq!(
+            exe_path_from_command(r"C:\Program Files\App\a.exe --hidden").as_deref(),
+            Some(r"C:\Program Files\App\a.exe")
+        );
+        assert_eq!(
+            exe_path_from_command(r#""C:\Program Files\App\a.exe" /background"#).as_deref(),
+            Some(r"C:\Program Files\App\a.exe")
+        );
+        assert_eq!(
+            exe_path_from_command(r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Tool.lnk").as_deref(),
+            Some(r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Tool.lnk")
+        );
+        assert_eq!(
+            exe_path_from_command(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupTask::App"),
+            None
         );
     }
 }

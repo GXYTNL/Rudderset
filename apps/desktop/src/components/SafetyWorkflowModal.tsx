@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { formatSettingValue, type OperationPlan, type OperationResult } from "../types";
-import { tx, txBackend, locTitleById } from "../locale";
+import { tx, txBackend, locTitleById, isEnglishUi } from "../locale";
+import { humanizeSafetyNote, riskLabel } from "../userFacingText";
 
 interface Props {
   plan: OperationPlan;
@@ -28,15 +29,13 @@ export const SafetyWorkflowModal: React.FC<Props> = ({
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
               <span className={`badge risk-${plan.highest_risk.toLowerCase()}`}>
-                {tx("风险等级：")}{plan.highest_risk}
+                {tx("风险等级：")}{riskLabel(plan.highest_risk, isEnglishUi())}
               </span>
               {plan.requires_snapshot && <span className="badge badge-managed">{tx("执行前自动快照")}</span>}
               {plan.requires_admin && <span className="badge badge-uri">{tx("需管理员权限 (UAC)")}</span>}
             </div>
             <h2 style={{ fontSize: 18, fontWeight: 700 }}>{txBackend(plan.summary_zh)}</h2>
-            <p style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 3 }}>
-              {tx("计划编号：")}{plan.plan_id} {tx(" · 运行模式：")}{plan.provider_mode === "windows_native" ? tx("Windows 11 原生") : tx("Sandbox 仿真环境")}
-            </p>
+
           </div>
           <button className="btn btn-ghost" onClick={onClose}>✕</button>
         </div>
@@ -94,9 +93,11 @@ export const SafetyWorkflowModal: React.FC<Props> = ({
 
         {plan.warnings.length > 0 && (
           <div className="warning-box">
-            {plan.warnings.map((w, idx) => (
-              <div key={idx}>• {txBackend(w)}</div>
-            ))}
+            {plan.warnings.map((w, idx) => {
+              const shown = humanizeSafetyNote(txBackend(w), isEnglishUi());
+              if (!shown) return null;
+              return <div key={idx}>• {shown}</div>;
+            })}
           </div>
         )}
 
@@ -143,6 +144,26 @@ export const SafetyWorkflowModal: React.FC<Props> = ({
             )}
           </>
         )}
+
+        <details className="setting-details safety-tech-details" style={{ marginBottom: 14 }}>
+          <summary>{tx("详情")}</summary>
+          <div className="setting-details-body">
+            <div className="setting-details-row">
+              <span className="setting-details-label">{tx("计划编号")}</span>
+              <code>{plan.plan_id}</code>
+            </div>
+            <div className="setting-details-row">
+              <span className="setting-details-label">{tx("运行模式")}</span>
+              <span>{plan.provider_mode === "windows_native" ? tx("Windows 11 原生") : tx("Sandbox 仿真环境")}</span>
+            </div>
+            {plan.warnings.map((w, idx) => (
+              <div key={idx} className="setting-details-row">
+                <span className="setting-details-label">{tx("原始说明")}</span>
+                <span>{txBackend(w)}</span>
+              </div>
+            ))}
+          </div>
+        </details>
 
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
           {result ? (

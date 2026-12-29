@@ -1,5 +1,8 @@
 /** English translations for Simplified Chinese UI literals. Keys are the exact source strings. */
 export const EN_UI: Record<string, string> = {
+  "原始说明": "Original description",
+  "计划编号": "Plan ID",
+  "运行模式": "Runtime",
   "跟随 Windows": "Follow Windows",
   "Windows 蓝": "Windows blue",
   "翡翠绿": "Emerald green",

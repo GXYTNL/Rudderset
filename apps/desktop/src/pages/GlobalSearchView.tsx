@@ -9,7 +9,8 @@ import {
 } from "../types";
 import { needsAdminPermission, statusBadgeMeta } from "../uiPrefs";
 import { FluentSelect } from "../components/FluentSelect";
-import { tx, txBackend, locTitle, locSubcategory, locDescription, locSourceHint } from "../locale";
+import { isEnglishUi, tx, txBackend, locTitle, locSubcategory, locDescription, locVisibleDescription, locSourceHint } from "../locale";
+import { riskLabel } from "../userFacingText";
 
 interface Props {
   searchHistory: string[];
@@ -187,26 +188,34 @@ export const GlobalSearchView: React.FC<Props> = ({ searchHistory, initialQuery 
                     <span className="setting-title">{locTitle(hit.item)}</span>
                     <span className={"badge " + badge.cls}>{badge.label}</span>
                     <span className={"badge risk-" + hit.item.risk_level.toLowerCase()}>
-                      {hit.item.risk_level}
+                      {riskLabel(hit.item.risk_level, isEnglishUi())}
                     </span>
                     {isAdmin && <span className="badge badge-admin">{tx("需管理员")}</span>}
                     {hit.requires_restart && <span className="tag warn">{tx("可能需重启")}</span>}
                     <span className="search-hit-match">{locSubcategory(hit.item)}</span>
                   </div>
                   <div className="setting-desc">
-                    {locDescription(hit.item)}
+                    {locVisibleDescription(hit.item, advanced)}
                     <div className="search-hit-live">
                       {tx("当前：")}{hit.current_value ? formatCurrentValueFor(hit.item, hit.current_value) : "—"}
                       {advanced && hit.value_source_hint_zh ? " · " + locSourceHint(hit.value_source_hint_zh) : ""}
                     </div>
-                    {!advanced && hit.value_source_hint_zh ? (
+                    {!advanced && (hit.value_source_hint_zh || locVisibleDescription(hit.item, false) !== locDescription(hit.item)) ? (
                       <details className="setting-details search-hit-details">
                         <summary>{tx("详情")}</summary>
                         <div className="setting-details-body">
-                          <div className="setting-details-row">
-                            <span className="setting-details-label">{tx("回读来源")}</span>
-                            <span>{locSourceHint(hit.value_source_hint_zh)}</span>
-                          </div>
+                          {locVisibleDescription(hit.item, false) !== locDescription(hit.item) ? (
+                            <div className="setting-details-row">
+                              <span className="setting-details-label">{tx("原始说明")}</span>
+                              <span>{locDescription(hit.item)}</span>
+                            </div>
+                          ) : null}
+                          {hit.value_source_hint_zh ? (
+                            <div className="setting-details-row">
+                              <span className="setting-details-label">{tx("回读来源")}</span>
+                              <span>{locSourceHint(hit.value_source_hint_zh)}</span>
+                            </div>
+                          ) : null}
                         </div>
                       </details>
                     ) : null}

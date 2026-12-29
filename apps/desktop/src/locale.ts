@@ -1,5 +1,6 @@
 import type { AppLanguage } from "./uiPrefs";
 import { EN_UI } from "./locales/enUi";
+import { humanizeDescription } from "./userFacingText";
 import { EN_BACKEND, EN_BACKEND_PATTERNS } from "./locales/enBackend";
 import { EN_NOTES } from "./locales/enNotes";
 import { EN_BACKEND_MESSAGES, EN_BACKEND_MESSAGE_PATTERNS } from "./locales/enBackendMessages";
@@ -200,4 +201,19 @@ function localizeQuotedTitles(text: string): string {
     const en = titleEnByZh.get(inner);
     return en ? "“" + en + "”" : whole;
   });
+}
+
+/** Standard mode hides implementation notes from the visible description. */
+export function isAdvancedUi(): boolean {
+  if (typeof document === "undefined") return false;
+  return document.documentElement.getAttribute("data-ui-mode") === "ADVANCED";
+}
+
+export function locVisibleDescription(item: { id: string; description_zh: string; title_zh: string; title_en?: string }, advanced = isAdvancedUi()): string {
+  const full = locDescription(item);
+  if (advanced) return full;
+  const cleaned = humanizeDescription(full);
+  if (cleaned) return cleaned;
+  if (!full) return full;
+  return locTitle({ title_zh: item.title_zh, title_en: item.title_en ?? "" });
 }

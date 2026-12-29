@@ -3,7 +3,8 @@ import { api } from "../api/client";
 import { formatCurrentValueFor, type SearchHit, type SettingCategory } from "../types";
 import { needsAdminPermission, statusBadgeMeta } from "../uiPrefs";
 import { IconSearch } from "./Icons";
-import { tx, locTitle, locSubcategory, locDescription, locSourceHint } from "../locale";
+import { isEnglishUi, tx, locTitle, locSubcategory, locDescription, locVisibleDescription, locSourceHint } from "../locale";
+import { riskLabel } from "../userFacingText";
 
 interface Props {
   open: boolean;
@@ -112,7 +113,7 @@ export const CommandPalette: React.FC<Props> = ({
                     <span className="command-hit-title">{locTitle(hit.item)}</span>
                     <span className={"badge " + badge.cls} style={{ fontSize: 10.5 }}>{badge.label}</span>
                     <span className={"badge risk-" + hit.item.risk_level.toLowerCase()} style={{ fontSize: 10.5 }}>
-                      {hit.item.risk_level}
+                      {riskLabel(hit.item.risk_level, isEnglishUi())}
                     </span>
                     {isAdmin && (
                       <span className="badge badge-admin" style={{ fontSize: 10.5 }}>
@@ -124,7 +125,7 @@ export const CommandPalette: React.FC<Props> = ({
                   </span>
                   </div>
                   <div className="command-hit-desc">
-                    {locDescription(hit.item)}
+                    {locVisibleDescription(hit.item, advanced)}
                   </div>
                   <div className="search-hit-live">
                     {tx("当前：")}{hit.current_value ? formatCurrentValueFor(hit.item, hit.current_value) : "—"}
