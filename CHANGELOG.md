@@ -216,3 +216,344 @@
   - `system.graphics_windowed_optimizations` — SwapEffectUpgradeEnable, readback
   - `system.graphics_vrr` — VRROptimizeEnable, readback
   - `accessibility.color_filter_type` — ColorFiltering FilterType select, readback
+  - `accessibility.color_filter_hotkey` — HotkeyEnabled (Win+Ctrl+C), readback
+  - `accessibility.magnifier_zoom` — ScreenMagnifier Magnification 100–1600, readback
+  - `accessibility.magnifier_follow_mouse` / `follow_focus` / `follow_caret` / `follow_narrator` — Follow*, readback
+  - `accessibility.narrator_speech_speed` / `speech_pitch` / `speech_volume` — Narrator Speech*, readback
+  - `accessibility.live_captions_audio` — LiveCaptions UI AudioCaptureMode, readback
+  - `devices.pen_app_suggestions` — PenWorkspaceAppSuggestionsEnabled, readback
+- HAGS (`system.graphics_settings` / `gaming.graphics_uri`) already present — not duplicated.
+- History: PreviousValue restore for all new Native items.
+- Skipped this round (honesty): night light strength/schedule; background type/slideshow; Start recently added apps; touchpad sensitivity/cursor speed/on-off; three/four-finger gestures; pointer color; lock-screen status apps; Shell Handwriting (path not confirmed this round).
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **69 passed** (incl. 4 DirectXUserGlobalSettings parser tests); desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe (22:19 Asia/Shanghai).
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+## Unreleased — local upgrade (tips/chat/silent-apps + filter/sticky/toggle/mouse-keys extras + pointer scheme, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +14 Native** (total **318**): Native **230** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `system.tips_and_suggestions` — SubscribedContent-338389Enabled, readback（通知：使用提示）
+  - `system.setup_suggestions` — ScoobeSystemSettingEnabled, readback（完成设备设置建议）
+  - `privacy.silent_app_install` — SilentInstalledAppsEnabled, readback
+  - `personalization.taskbar_chat` — TaskbarMn, readback（较新系统可能无聊天 UI）
+  - `accessibility.filter_keys_hotkey` / `filter_keys_sound` / `filter_keys_mode` / `filter_keys_time_ms` — SPI FILTERKEYS flags/timings, readback
+  - `accessibility.sticky_keys_hotkey` / `sticky_keys_sound` — SPI STICKYKEYS flags, readback
+  - `accessibility.toggle_keys_hotkey` — SPI TOGGLEKEYS flag, readback
+  - `accessibility.mouse_keys_max_speed` / `mouse_keys_accel` — SPI MOUSEKEYS, readback
+  - `devices.mouse_pointer_scheme` — Cursors Schemes + SPI_SETCURSORS, readback（非 Win11 彩色指针）
+- **Honesty / search**: `time.typing_uri` 标题与别名改为「物理键盘文本建议」（仍为 Native 开关，不是 URI 跳转）。
+- Suggestion extras already present (not duplicated): `update.pause_updates` indefinite；operation history restore；search aliases on new items.
+- History: PreviousValue restore for all new Native items.
+- Skipped this round (honesty): night light strength/schedule (CloudStore); desktop background type/slideshow; Start recently added apps; touchpad sensitivity/cursor speed/on-off; three/four-finger gestures; mouse pointer **color** (scheme only); lock-screen status apps (CloudStore).
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe (22:13 Asia/Shanghai).
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+## Unreleased — local upgrade (Explorer/Peek/mouse/NumLock/welcome/recycle + hibernate/disk + UI deep-link, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +11 Native** (total **304**): Native **216** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `personalization.explorer_full_path_title` — CabinetState FullPath, readback（文件夹选项）
+  - `personalization.explorer_show_comp_color` — ShowCompColor, readback
+  - `personalization.taskbar_desktop_peek` — DisablePreviewDesktop inverted, readback
+  - `devices.mouse_scroll_inactive_windows` — MouseWheelRouting 2/1, readback
+  - `devices.numlock_on_startup` — InitialKeyboardIndicators 2/0, readback（下次登录）
+  - `system.windows_welcome_experience` — SoftLandingEnabled, readback（通知）
+  - `system.recycle_confirm_delete` — ConfirmFileDelete, readback（回收站）
+  - `system.power_hibernate_timeout` / `_battery` — powercfg hibernate-timeout-ac/dc, readback
+  - `system.power_disk_timeout` / `_battery` — powercfg disk-timeout-ac/dc, readback
+- **UI (code-verified)**:
+  - Search + Ctrl+K palette deep-link to the exact setting (scroll + `.setting-card-focus`), not only its category.
+  - Merged split System subcategories 「电源」→「电源和电池」; 「屏幕」→「显示」; Lock screen EN case; 「打印机」→「打印机和扫描仪」.
+  - Search status filter adds UNSUPPORTED; Start_TrackDocs aliases improved for 「最近打开的项目」.
+- History: PreviousValue restore for all new Native items.
+- Skipped this round (honesty): night light strength/schedule (CloudStore); desktop background type; Start recently added apps; touchpad sensitivity/cursor speed/on-off; three/four-finger gestures; mouse pointer color/style.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe (22:05 Asia/Shanghai).
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+## Unreleased — local upgrade (Explorer info tip/nav + precision touchpad gestures + capture audio + audio description, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +10 Native** (total **293**): Native **205** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `personalization.explorer_show_info_tip` — ShowInfoTip, readback（文件夹选项）
+  - `personalization.explorer_nav_show_all_folders` — NavPaneShowAllFolders, readback
+  - `personalization.explorer_nav_show_libraries` — NavPaneShowLibraries, readback
+  - `devices.touchpad_two_finger_tap` — TwoFingerTapEnabled, readback
+  - `devices.touchpad_tap_and_drag` — TapAndDrag, readback
+  - `devices.touchpad_two_finger_scroll` — PanEnabled, readback
+  - `devices.touchpad_pinch_zoom` — ZoomEnabled, readback
+  - `devices.touchpad_right_click_zone` — RightClickZoneEnabled, readback
+  - `gaming.capture_audio` — GameDVR AudioCaptureEnabled, readback（与 HistoricalCapture 分开）
+  - `accessibility.audio_description` — SPI_GET/SETAUDIODESCRIPTION.Enabled, readback
+- **Touchpad write honesty**: PrecisionTouchPad bool helper now writes `0xffffffff` for on (Settings REG convention); readback still non-zero=on.
+- History: PreviousValue restore for all new Native items.
+- Placement: File Explorer folder options; Touchpad; Gaming Captures; Accessibility Hearing.
+- Skipped this round (honesty): night light strength/schedule (CloudStore); desktop background type picture/solid/slideshow; Start recently added apps; touchpad sensitivity (AAPThreshold / SPI sensitivityLevel version-gated); touchpad cursor speed (range not locked); touchpad on/off (SPI status field); three/four-finger gestures (undocumented settings cache COM); mouse pointer color/style (no stable simple path taken).
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe (21:57 Asia/Shanghai).
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+## Unreleased — local upgrade (DST honesty + time zone picker + battery timeouts + Explorer/touchpad natives, 2026-12-25 Asia/Shanghai)
+
+- **Honesty fix**: `time.auto_dst` — removed HKLM `DynamicDaylightTimeDisabled` write fallback after `tzutil /s`. Success now requires the post-tzutil readback of that flag to match; no registry-only Native success path.
+- **UX**: `time.time_zone` — Text box → Select of 142 Windows time zone key names (CLDR windowsZones); write still `tzutil /s` + TimeZoneKeyName readback; Windows validates HKLM Time Zones\\{id} exists.
+- **Catalog +8 Native** (total **283**): Native **195** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `system.power_screen_timeout_battery` — powercfg monitor-timeout-dc, readback
+  - `system.power_sleep_timeout_battery` — powercfg standby-timeout-dc, readback
+  - `personalization.explorer_show_drive_letters` — ShowDriveLettersFirst (2=never), readback
+  - `personalization.explorer_folder_size_tip` — FolderContentsInfoTip, readback
+  - `personalization.explorer_nav_expand_to_current` — NavPaneExpandToCurrentFolder, readback
+  - `personalization.explorer_hide_protected_os` — ShowSuperHidden (hide=0), readback; distinct from Hidden
+  - `devices.touchpad_tap` — PrecisionTouchPad TapsEnabled, readback
+  - `devices.touchpad_reverse_scrolling` — ReverseScrollingDirection, readback
+- History: PreviousValue restore for all new Native items.
+- Placement: Power (battery vs plugged-in); File Explorer folder options; Touchpad; Date & time.
+- Skipped this round (honesty): night light strength/schedule (settings CloudStore blob not authoritatively R/W here); desktop background type picture/solid/slideshow (not stable/restorable like fit/path); Start recently added apps (unstable user/policy key); touchpad sensitivity (AAPThreshold not taken as clearly authoritative this round).
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe (21:52 Asia/Shanghai).
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+## Unreleased — local upgrade (Explorer folder options + underline access keys + time zone/DST, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +13 Native** (total **275**): Native **187** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `personalization.explorer_show_recent` — ShowRecent, readback（文件夹选项）
+  - `personalization.explorer_show_frequent` — ShowFrequent, readback（文件夹选项）
+  - `personalization.explorer_show_office_files` — ShowCloudFilesInQuickAccess, readback（文件夹选项）
+  - `personalization.explorer_separate_process` — SeparateProcess, readback（文件夹选项）
+  - `personalization.explorer_restore_folders` — PersistBrowsers, readback（文件夹选项）
+  - `personalization.explorer_icons_only` — IconsOnly, readback（文件夹选项）
+  - `personalization.explorer_thumbnail_icon` — ShowTypeOverlay, readback（文件夹选项）
+  - `personalization.explorer_hide_empty_drives` — HideDrivesWithNoMedia, readback（文件夹选项）
+  - `personalization.explorer_sharing_wizard` — SharingWizardOn, readback（文件夹选项）
+  - `personalization.explorer_sync_provider_notifications` — ShowSyncProviderNotifications, readback（文件夹选项）
+  - `accessibility.underline_shortcuts` — SPI_GET/SETKEYBOARDCUES, readback
+  - `time.time_zone` — TimeZoneKeyName + tzutil /s, Admin, readback
+  - `time.auto_dst` — DynamicDaylightTimeDisabled + tzutil `_dstoff`, Admin, readback
+- History: PreviousValue restore for all new Native items.
+- Placement: File Explorer subcategory（诚实标注来自文件夹选项）; Accessibility > Keyboard; Time & language > Date & time.
+- Skipped this round (honesty): Start recently added apps（不稳定用户/策略键）; Explorer preview pane（按文件夹 bags）; country/region GeoID beyond LocaleName.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+## Unreleased — local upgrade (battery % + mouse trails/sonar/vanish + auto accent + wallpaper fit + notif sound + virtual desktops + default terminal, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +10 Native** (total **262**): Native **174** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `system.battery_percentage` — IsBatteryPercentageEnabled, readback
+  - `devices.mouse_pointer_trails` — MouseTrails + SPI_SETMOUSETRAILS (off/short/long), readback
+  - `devices.mouse_hide_while_typing` — MouseVanish + SPI_SETMOUSEVANISH, readback
+  - `devices.mouse_pointer_sonar` — SPI_GET/SETMOUSESONAR (no UserPreferencesMask bit edits), readback
+  - `personalization.auto_accent_color` — AutoColorization, readback
+  - `personalization.wallpaper_fit` — WallpaperStyle + TileWallpaper (fill/fit/stretch/tile/center/span) + SPI refresh, readback; path setter no longer forces Fill
+  - `system.notifications_sound` — NOC_GLOBAL_SETTING_ALLOW_NOTIFICATION_SOUND, readback (lock-screen toasts already system.notifications_settings)
+  - `system.virtual_desktop_taskbar` — VirtualDesktopTaskbarFilter (all/current), readback
+  - `system.virtual_desktop_alttab` — VirtualDesktopAltTabFilter (all/current), readback
+  - `apps.default_terminal` — Console/%Startup DelegationConsole/DelegationTerminal GUIDs, readback
+- History: PreviousValue restore for all new Native items.
+- Placement: Power & Battery; Mouse; Colors; Background; Notifications; Multitasking; Advanced app settings.
+- Skipped this round (honesty): time zone / DST (Admin + incomplete TZ list UX); Start recently added apps (unstable user/policy key); country/region GeoID beyond existing LocaleName (time.region_uri); touchpad taps/scroll (already devices.touchpad_uri); Explorer preview pane.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+## Unreleased — local upgrade (taskbar multi-monitor/show-desktop + explorer checkboxes + mouse/cursor + snap natives, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +9 Native** (total **252**): Native **164** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `personalization.taskbar_show_desktop` — TaskbarSd + TraySettings broadcast, readback
+  - `personalization.taskbar_all_displays` — MMTaskbarEnabled, readback
+  - `personalization.taskbar_multi_monitor_mode` — MMTaskbarMode 0/1/2 (all / main+open / open-only), readback
+  - `personalization.explorer_item_checkboxes` — AutoCheckSelect, readback (preview pane skipped: not a stable global setting)
+  - `devices.mouse_double_click_speed` — DoubleClickSpeed + SPI_SETDOUBLECLICKTIME, readback
+  - `devices.cursor_blink_rate` — CursorBlinkRate + SPI_SETCARETBLINKTIME (none/slow/medium/fast), readback
+  - `system.snap_suggest` — SnapAssist, readback
+  - `system.snap_layouts_drag_top` — EnableSnapBar, readback
+  - `system.snap_joint_resize` — JointResize, readback
+- History: PreviousValue restore for all new Native items.
+- Placement: Taskbar behaviors under Personalization > Taskbar; File Explorer subcategory; Mouse/Keyboard under Bluetooth & devices; Snap under System > Multitasking.
+- Skipped this round (honesty): Start recently added apps (policy/unstable user key); File Explorer preview pane (per-folder bags); time zone / DST (privilege + incomplete list UX). Lock screen toasts already covered by `system.notifications_settings`.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+## Unreleased — local upgrade (taskbar autohide + desktop icons + badges/flashing, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +8 Native** (total **243**): Native **155** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `personalization.taskbar_autohide` — SHAppBarMessage ABM_GET/SETSTATE + StuckRects3 Settings[8] bit0, live readback
+  - `personalization.taskbar_badges` — TaskbarBadges with readback
+  - `personalization.taskbar_flashing` — TaskbarFlashing with readback
+  - `personalization.desktop_icon_this_pc` / `user_files` / `network` / `recycle_bin` / `control_panel` — HideDesktopIcons NewStartPanel+ClassicStartMenu, SHChangeNotify, readback
+- History: PreviousValue restore for all new Native toggles.
+- Placement: Taskbar behaviors under Personalization > Taskbar; desktop icons under Personalization subcategory Desktop icon settings.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+## Unreleased — local upgrade (keyboard rate + Storage Sense age days, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +3 Native** (total **235**): Native **147** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - devices.keyboard_repeat_rate — KeyboardSpeed + SPI_SETKEYBOARDSPEED (slow/medium/fast)
+  - system.storage_sense_recycle_days — StoragePolicy 256 (1/14/30/60)
+  - system.storage_sense_downloads_days — StoragePolicy 512 (never/1/14/30/60)
+- History PreviousValue restore covered.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: portable-win/Rudderset.exe, WebView2Loader.dll, rudderset-server.exe, NSIS Rudderset-Setup-0.1.0.exe.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+## Unreleased — local upgrade (Storage Sense schedule/cleanup + mouse/keyboard/Start/Explorer natives, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +8 Native** (total **232**): Native **144** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `system.storage_sense_schedule` — Storage Sense run frequency (`StoragePolicy\204`: during low disk / daily / weekly / monthly)
+  - `system.storage_sense_temp_files` — delete unused temp files (`04`)
+  - `system.storage_sense_recycle_bin` — empty old Recycle Bin files (`08`)
+  - `system.storage_sense_downloads` — clean old Downloads files (`32`)
+  - `devices.mouse_primary_button` — SwapMouseButtons + SPI_SETMOUSEBUTTONSWAP
+  - `devices.keyboard_repeat_delay` — KeyboardDelay + SPI_SETKEYBOARDDELAY
+  - `personalization.start_show_most_used` — Start_TrackProgs
+  - `personalization.explorer_compact_mode` — UseCompactMode
+- History: PreviousValue restore covered for the new Native toggles/selects.
+- Honesty: Storage Sense items write policy only (no in-app immediate deletes). Existing transparency/taskbar/clipboard/nearby/camera/mic items were not duplicated.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **65 passed**; desktop vitest **13 passed**. Artifacts rebuilt: `portable-win/Rudderset.exe`, WebView2Loader.dll, rudderset-server.exe, NSIS `Rudderset-Setup-0.1.0.exe`.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+## Unreleased — local upgrade (Win11 colors/multitasking/ARSO + changelog fix, 2026-12-25 Asia/Shanghai)
+
+- **CHANGELOG fix**: restored newline after `## Unreleased` before Brightness honesty (was glued as `## Unreleased- Brightness…` at `43ae6d9`).
+- **Catalog +6 Native** (total **224**): Native **136** / Managed **64** / ReadOnly **19** / Uri **3** / AppPreference **1** / Unsupported **1**.
+  - `personalization.color_prevalence_start` — Start/任务栏强调色（Personalize ColorPrevalence：off / start_taskbar / taskbar_only）
+  - `personalization.color_prevalence_titlebars` — 标题栏/边框强调色（DWM ColorPrevalence）
+  - `system.shake_minimize` — 摇动标题栏最小化（DisallowShaking 取反）
+  - `system.snap_layouts_flyout` — 悬停最大化显示贴靠布局（EnableSnapAssistFlyout）
+  - `system.rotation_lock` — 旋转锁定（AutoRotation Enable 取反，Admin）
+  - `accounts.signin_info_restart` — 更新/重启后用登录信息自动完成设置（DisableAutomaticRestartSignOn 机器策略，Admin）
+- **Honesty**: accent color write no longer forces DWM ColorPrevalence=1; title-bar accent is a separate toggle. Fixed ColorizationColor registry path escaping.
+- **History**: new Native items use PreviousValue restore; added tests for explorer_launch_to Select and new toggles/select.
+- Focus assist / focus sessions / Xbox networking remain honest **URI** (no verified R/W/readback).
+- Tests: cargo test --workspace --offline **64 passed**; desktop vitest **13 passed**.
+- Artifacts rebuilt under portable-win/.
+- Never resets this PC. Not pushed. Not run on real Windows.
+
+## Unreleased — local upgrade (Win11 IA fill + honesty, 2026-12-25 Asia/Shanghai)
+
+- **Catalog +6 Native** (total **218**): Native **130** / Managed 64 / ReadOnly 19 / Uri **3** / AppPreference 1 / Unsupported 1.
+  - `personalization.explorer_launch_to` — File Explorer `LaunchTo` (Home / This PC / OneDrive)
+  - `personalization.touch_keyboard_auto` — TabletTip `EnableDesktopModeAutoInvocation` (个性化 → 触摸键盘)
+  - `privacy.search_web_results` — `BingSearchEnabled`
+  - `privacy.search_cloud_msa` / `privacy.search_cloud_aad` — SearchSettings cloud content toggles
+  - `update.restart_notifications` — `RestartNotificationsAllowed2`
+- **Honesty**: `update.advanced_options_uri` retitled to **尽快获取最新更新** (only `IsExpedited`); ON writes 1. No longer pretends to be the whole Advanced options page.
+- **ReadOnly**: `system.about_info` probes hostname / ProductName / DisplayVersion / build / CPU / RAM / uptime (still ReadOnly).
+- Focus assist / focus sessions / Xbox networking remain honest **URI**.
+- Kept informational ReadOnly (Hello, passkeys, BitLocker, activation, Insider, family/work wizards, UserChoice, etc.) — no fake protected writes.
+- Tests: `cargo test --workspace --offline` **62 passed**; desktop vitest **13 passed**.
+- Artifacts rebuilt: `portable-win/Rudderset.exe`, WebView2Loader.dll, rudderset-server.exe, NSIS `Rudderset-Setup-0.1.0.exe`.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+## Unreleased — local upgrade (display arrangement + endpoint honesty)
+
+- Display topology (`system.display_topology`): in-app **relative arrangement** (`place:left_of|right_of|above|below`), **orientation** (`orient:0|90|180|270`), absolute `move:`, and atomic `layout:` restore. Summary now includes `pos=x,y ori=deg`. Win32 path stages with `CDS_NORESET` then commit, with position/orientation/primary **readback**. Explicitly **not** a drag-canvas editor; primary stays at (0,0).
+- History restore for display topology now re-applies the previous full layout via `layout:`.
+- UI honesty: `ENDPOINT_IDS` now includes `system.display_topology`, `system.sound_volume_mixer`, `system.computer_name`, `apps.app_execution_aliases` so their Managed endpoint panels actually render (were implemented but unreachable).
+- Focus assist / focus sessions / Xbox networking: still honest **URI** (no verified stable read/write/readback this round).
+- Catalog still **212**: Native 124 / Managed 64 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1 (feature depth inside Managed; no new catalog rows).
+- Tests: `cargo test --workspace --offline` **62 passed**; desktop vitest **13 passed**; artifacts rebuilt under `portable-win/`.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC displays during development on this Linux box.
+
+## Unreleased — local upgrade (per-app volume mixer + display primary + catalog docs)
+
+- **Per-app volume mixer** (`system.sound_volume_mixer`): Managed in-app list/set via `IAudioSessionManager2` + `IAudioSessionControl2` + `ISimpleAudioVolume` (`volume:<pid>:<0-100>`, `mute:<pid>:<0|1>`) with readback and history restore. Placed under System > Sound. System page is metadata/fallback only.
+- **Connected displays & primary** (`system.display_topology`): Managed in-app enumeration with primary `*` marker; `primary:<device>` uses `ChangeDisplaySettingsExW(CDS_SET_PRIMARY)` + readback. Explicitly **not** a full drag-layout editor. Resolution/refresh/HDR remain on `system.display_uri` (Native).
+- Docs: `docs/WINDOWS_SETTINGS_CATALOG.md` refreshed to match current catalog (stale URI claims for resolution/HDR/Bluetooth/Wi-Fi and Storage Spaces “Planned” corrected; historical pass-2 notes retained and marked outdated).
+- Catalog notes: `system.display_scale` / `system.display_uri` / `system.sound_uri` descriptions no longer claim “open system page” as the primary behavior.
+- Catalog **212**: Native 124 / Managed **64** / ReadOnly 19 / Uri **3** / AppPreference 1 / Unsupported 1.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline **56 passed**; desktop vitest **13 passed** (mixer/topology parsers + history restore).
+- Artifacts rebuilt: `portable-win/Rudderset.exe`, WebView2Loader.dll, rudderset-server.exe, NSIS `Rudderset-Setup-0.1.0.exe`.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+
+## Unreleased — local upgrade (sound advanced + IA audit + lighter UI refresh)
+
+- **Sound advanced expansion** (`system.sound_endpoints`): in-app **communications default** out/in via `IPolicyConfig::SetDefaultEndpoint(eCommunications)`; **exclusive allow / exclusive priority** via endpoint Fx property keys with readback; **disable SysFx enhancements** via `PKEY_AudioEndpoint_Disable_SysFx` with readback; **spatial sound** `off` / `windows_sonic` write+readback (vendor GUID formats stay read-only display). Ducking remains on `system.sound_advanced`.
+- History restore covers comms defaults, exclusive_*, disable_sysex, spatial(off/windows_sonic).
+- UI: sound endpoint panel sections for communications defaults + advanced properties; confirmation refresh now updates overview/history and **only touched settings** (avoids re-reading all catalog values). Favorite toggle is local-only.
+- **IA audit (Win11 Settings map)**: catalog still **210**. No silent URI relabel. Still honest URI: focus assist, focus sessions, Xbox networking (no verified R/W/readback). Still not full originals: per-app volume mixer (IAudioSessionManager2), vendor spatial packs beyond Sonic, BitLocker changes, complex Bluetooth pairing UI, recovery reset (never), optional-updates system page open (WUA install remains in-app), cleanmgr/srchadmin/fonts-folder/user-profiles **labeled fallbacks only**.
+- ReadOnly review: activation, Hello/passkeys, BitLocker status, Defender status, Insider, data-usage limits, linked devices, family/work accounts kept ReadOnly (no verified safe writer).
+- Catalog notes/aliases updated for sound items. Bridge: `GET /api/settings/{id}` for targeted refresh.
+- Tests: cargo test --workspace --offline **51 passed**; desktop vitest **10 passed**. Artifacts rebuilt: `portable-win/Rudderset.exe`, WebView2Loader.dll, rudderset-server.exe, NSIS `Rudderset-Setup-0.1.0.exe`.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+## Unreleased — local upgrade (ISearchCrawlScopeManager + disk cleanup scan + fonts install)
+
+- Search Windows: **authoritative** crawl-scope writes via `ISearchCrawlScopeManager` (`AddUserScopeRule` + `SaveAll`) with `IncludedInCrawlScope` readback. Listing prefers `EnumerateScopeRules`; if the COM enumerator cannot be walked, read-only WorkingSetRules is labeled as the CSM persistence mirror (never the write path). Registry-only Include writes removed. `open`/srchadmin remains fallback only.
+- Disk Cleanup: in-app `VolumeCaches` category scan/list (no Purge / no silent deletes). `open` launches interactive cleanmgr as labeled fallback. In-app purge commands are refused.
+- Fonts: `install:<path>` with UI confirmation + history; `confirm_uninstall:<name>` requires typed name + confirmation and blocks common system fonts. Development must not delete fonts. Folder open remains fallback.
+- UI: search/cleanmgr/fonts endpoint panels updated; cleanmgr default action is `scan`.
+- Catalog **210**: Native 124 / Managed 62 / ReadOnly 19 / Uri **3** / AppPreference 1 / Unsupported 1 (unchanged counts; honesty upgrades inside Managed).
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Tests: cargo test --workspace --offline; desktop vitest; artifacts rebuilt under `portable-win/` when source changed.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+## Unreleased — local upgrade (public folder/password sharing + search index + NIC bindings)
+
+- Advanced sharing: in-app **public folder sharing** via 'ISharingConfigurationManager' (DEFSHAREID_PUBLIC) with ShareExists/GetSharePermissions readback; **password-protected sharing** via LSA 'EveryoneIncludesAnonymous' + LanmanServer 'RestrictNullSessAccess' with readback. History restores all four toggles. 'open' remains labeled legacy fallback only.
+- Search Windows: Managed in-app WorkingSetRules include/exclude listing + 'exclude:'/'include:' writeback (restart WSearch) + best-effort rebuild; 'open'/srchadmin labeled fallback for file-type UI.
+- Adapter advanced: Managed 'Get/Enable/Disable-NetAdapterBinding' for ms_tcpip/ms_tcpip6 and common bindings, plus global IPv6 DisabledComponents; UI endpoint panel.
+- Focus assist / focus sessions / Xbox networking: still URI (no verified stable read/write/readback path this round).
+- Catalog **210**: Native 124 / Managed 62 / ReadOnly 19 / Uri **3** / AppPreference 1 / Unsupported 1 (unchanged counts; honesty upgrades inside Managed).
+- UI: advanced sharing / search index / adapter binding endpoint panels; primary actions stay in-app.
+- Tests: cargo test --workspace --offline 48 passed; desktop vitest 10 passed; history restore coverage for publicfolder/password/bind/exclude.
+- Artifacts rebuilt under 'portable-win/' when source changed.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+## Unreleased — local upgrade (mobile hotspot WinRT + advanced sharing)
+
+- Mobile hotspot: `network.mobile_hotspot_uri` removed; new Managed `network.mobile_hotspot` uses WinRT `NetworkOperatorTetheringManager` Start/StopTetheringAsync with `TetheringOperationalState` readback (SSID/client summary). Capability failures refuse fake registry success. System page remains metadata only.
+- Advanced sharing: `network.advanced_sharing` now toggles Network Discovery + File/Printer Sharing in-app via language-independent firewall groups (`@FirewallAPI.dll,-32752/-28502`) with Enabled readback; `open` is labeled legacy UI fallback for public-folder/password options. History can restore discovery/fileshare.
+- UI: advanced sharing endpoint panel (on/off buttons + legacy open). Frontend build + vitest 10 passed.
+- Catalog **210**: Native 124 / Managed 62 / ReadOnly 19 / Uri **3** / AppPreference 1 / Unsupported 1.
+- Remaining honest URI: focus assist, focus sessions, Xbox networking.
+- Remaining managed/system fallback launches (not counted as full in-app settings): recovery reset → ms-settings:recovery (never resets in-app); cleanmgr interactive; search indexing UI; fonts folder open; user profiles sysdm dialog; optional updates `open`; bluetooth complex-pair system page; advanced sharing `open` legacy UI.
+- Tests: `cargo test --workspace --offline` (incl. tethering + advanced_sharing restore); Windows cross-check of WinRT module OK.
+- Artifacts rebuilt: `portable-win/Rudderset.exe`, WebView2Loader.dll, rudderset-server.exe, NSIS `Rudderset-Setup-0.1.0.exe`.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+## Unreleased — local upgrade (fonts list + taskbar + honesty)
+
+- Fonts: `personalization.fonts_installed` is now an **in-app list of registry font names** (machine+user, filterable UI). `open` / Fonts folder is explicitly labeled **fallback only** — not counted as font management itself. `personalization.fonts_folder` note matches.
+- User profiles: in-app ProfileList listing improved (more rows, clearer SID/path). System dialog remains **fallback only**; still **never deletes** profiles in-app.
+- Honesty: `network.mobile_hotspot_uri` demoted Native → **URI** (ICS/WinRT not implemented; no fake registry toggle).
+- New Native: `personalization.taskbar_end_task`, `personalization.taskbar_combine` (TaskbarGlomLevel), `system.print_screen_snipping`.
+- UI nav review: sidebar categories already match Win11 order (系统→蓝牙和设备→网络→个性化→应用→账户→时间语言→游戏→辅助功能→隐私→Windows Update).
+- Catalog **210**: Native 124 / Managed 61 / ReadOnly 19 / Uri 4 / AppPreference 1 / Unsupported 1.
+- Tests: `cargo test --workspace --offline` 39 passed; desktop vitest 10 passed.
+- Artifacts rebuilt: `portable-win/Rudderset.exe`, WebView2Loader.dll, rudderset-server.exe, NSIS `Rudderset-Setup-0.1.0.exe`.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC.
+
+## Unreleased — local upgrade (not pushed)
+
+- Accessibility keyboard page: Managed SPI toggles for Sticky/Filter/Toggle Keys (SystemParametersInfo set + get verify); UI panel with three live toggles; history restore reapplies previous flag. Individual Native toggles also use SPI.
+- Advanced system (suggestion #13): `system.startup_recovery_dump` (CrashDumpEnabled Native select), `system.user_profiles` (ProfileList + open sysdm dialog; never deletes profiles in-app).
+- Fonts: `personalization.fonts_installed` Managed count + open Fonts folder (alongside existing ClearType / folder open).
+- Catalog now **207**: Native 122 / Managed 61 / ReadOnly 19 / Uri 3 / AppPreference 1 / Unsupported 1.
+- Artifacts rebuilt: `portable-win/Rudderset.exe`, WebView2Loader.dll, rudderset-server.exe, NSIS `Rudderset-Setup-0.1.0.exe`.
+- Tests: `cargo test --workspace --offline` 38 passed.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC disks.
+
+## Unreleased — local upgrade (2026-12-25 night, AppPreference + gaps)
+
+- Honesty: added `ImplementationStatus::AppPreference`. `accounts.local_account_path` is **APP_PREFERENCE** (writes `HKCU\\Software\\Rudderset\\LocalAccountEmphasis` only), not Native Windows. UI badge「APP 应用偏好」; Native Windows counts exclude it.
+- Focus assist / focus sessions: researched CloudStore `quiethourssettings` + WNF read path and FocusSessionManager (limited WinRT). No parseable write+readback fixtures like night light → remain honest URI (3).
+- New Managed: `system.machine_environment_variables` (HKLM Session Manager Environment, admin, verify readback).
+- Accessibility keyboard page: live Sticky/Filter/Toggle Flags summary (still ReadOnly; toggles stay Native items).
+- History empty-state copy clarified; search filter includes APP_PREFERENCE.
+- Catalog **204**: Native Windows 121 / AppPreference 1 / Managed 58 / ReadOnly 20 / Uri 3 / Unsupported 1.
+- Artifacts rebuilt: `portable-win/Rudderset.exe`, WebView2Loader.dll, rudderset-server.exe, NSIS `Rudderset-Setup-0.1.0.exe`.
+- Tests: `cargo test --workspace --offline` 36 passed; desktop vitest 10 passed.
+- Not pushed. Not run on real Windows. Never touches SystemSettings.exe / user PC disks.
+
+## Unreleased — local upgrade (2026-12-25 late evening, honesty + gaps)
+
+- Honesty: `accounts.local_account_path` is now Native Rudderset UI preference (`HKCU\Software\Rudderset\LocalAccountEmphasis`), not a Windows account-policy Managed claim. Title/notes say 界面偏好; select returns mode only; 「你的信息」panel uses the preference and refuses to present it as MSA policy.
+- Night light: CloudStore Bond state blob on/off with registry readback verify (fixtures + unit tests). Promoted Uri → Native toggle. Schedule/temperature still use system page.
+- Airplane mode: IRadioManager COM Get/SetSystemRadioState with verify (no fake registry-only success).
+- Catalog **203**: Native 122 / Managed 57 / ReadOnly 20 / Uri 3 / Unsupported 1. Remaining URI: focus assist, focus sessions, Xbox networking.
