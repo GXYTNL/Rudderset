@@ -908,11 +908,11 @@ fn exe_stem_from_command(command: &str) -> Option<String> {
 }
 pub fn startup_items_summary() -> String {
     let items = crate::advanced_inventory::collect_startups_only();
-    let rows: Vec<(String, bool, String, String, String, String)> = items
+    let rows: Vec<(String, bool, String, String, String, String, bool)> = items
         .into_iter()
         .map(|s| {
             let name = friendly_startup_display_name(&s.name, &s.command);
-            (s.id, s.enabled, name, s.publisher, s.command, s.impact)
+            (s.id, s.enabled, name, s.publisher, s.command, s.impact, s.can_toggle)
         })
         .collect();
     format_startup_items_summary(&rows)
@@ -936,6 +936,15 @@ pub fn set_startup_item_enabled(id: &str, enabled: bool) -> Result<(), DomainErr
         (HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder")
     } else if lower_id.starts_with("folder::所有用户启动文件夹::") {
         (HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder")
+    } else if lower_id.starts_with("startup_task::hkcu::") {
+        (HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupTask")
+    } else if lower_id.starts_with("startup_task::hklm::") {
+        (HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupTask")
+    } else if lower_id.starts_with("scheduled_task::") || !target.can_toggle {
+        return Err(DomainError::OperationNotPermitted(
+            target.id,
+            "计划任务仅为只读列举，不在应用内启停".into(),
+        ));
     } else {
         return Err(DomainError::OperationNotPermitted(
             target.id,

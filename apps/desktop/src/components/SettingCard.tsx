@@ -28,6 +28,13 @@ interface Props {
   onOpenUri: (uri: string) => void;
   onToggleFavorite: (settingId: string) => void;
   highlighted?: boolean;
+  onQuickApply?: (
+    settingId: string,
+    value: SettingValue,
+    undoValue: SettingValue,
+    successMessage: string
+  ) => void;
+  resolveStartupIcon?: (command: string) => Promise<string | null>;
 }
 
 function statusLabelFor(status: string): { text: string; cls: string } | undefined {
@@ -208,7 +215,9 @@ const EndpointPanel: React.FC<{
   detail: SettingDetail;
   onProposeChange: Props["onProposeChange"];
   onOpenUri: Props["onOpenUri"];
-}> = ({ detail, onProposeChange, onOpenUri }) => {
+  onQuickApply?: Props["onQuickApply"];
+  resolveStartupIcon?: Props["resolveStartupIcon"];
+}> = ({ detail, onProposeChange, onOpenUri, onQuickApply, resolveStartupIcon }) => {
   const id = detail.item.id;
   const raw = detail.current_value.type === "string" ? detail.current_value.value : "";
   const [joinSsid, setJoinSsid] = useState("");
@@ -228,7 +237,14 @@ const EndpointPanel: React.FC<{
     onProposeChange(id, { type: "string", value: command });
 
   if (IN_APP_PANEL_IDS.has(id)) {
-    return <InAppFeaturePanel detail={detail} onProposeChange={onProposeChange} />;
+    return (
+      <InAppFeaturePanel
+        detail={detail}
+        onProposeChange={onProposeChange}
+        onQuickApply={onQuickApply}
+        resolveStartupIcon={resolveStartupIcon}
+      />
+    );
   }
 
   if (id === "network.wifi_uri") {
@@ -1749,6 +1765,8 @@ export const SettingCard: React.FC<Props> = ({
   onOpenUri,
   onToggleFavorite,
   highlighted = false,
+  onQuickApply,
+  resolveStartupIcon,
 }) => {
   const { item, current_value, is_favorite } = detail;
   // The IP-printer field reads back the printer list, not the typed address,
@@ -1839,6 +1857,8 @@ export const SettingCard: React.FC<Props> = ({
             detail={detail}
             onProposeChange={onProposeChange}
             onOpenUri={onOpenUri}
+            onQuickApply={onQuickApply}
+            resolveStartupIcon={resolveStartupIcon}
           />
         )}
       </div>

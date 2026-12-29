@@ -539,6 +539,7 @@ export interface StartupRow {
   command: string;
   impact: string;
   scope: string; // alias of publisher for older UI
+  canToggle: boolean;
 }
 
 export function parseStartupItemsSummary(raw: string): StartupRow[] {
@@ -548,19 +549,24 @@ export function parseStartupItemsSummary(raw: string): StartupRow[] {
     .split("||")
     .map((row) => {
       const p = row.split("|");
-      // New: id|en|name|publisher|command|impact
+      // New: id|en|name|publisher|command|impact|can_toggle
+      // Mid: id|en|name|publisher|command|impact
       // Old: id|en|name|scope|command
       const publisher = (p[3] ?? "").trim();
-      const command = (p.length >= 6 ? p[4] : p[4] ?? "").trim();
-      const impact = (p.length >= 6 ? p[5] : "未评估").trim() || "未评估";
+      const hasToggle = p.length >= 7;
+      const hasImpact = p.length >= 6;
+      const command = (hasImpact ? p[4] : p[4] ?? "").trim();
+      const impact = (hasImpact ? p[5] : "未评估").trim() || "未评估";
+      const canToggle = hasToggle ? p[6]?.trim() !== "0" : !/计划任务/.test(publisher);
       return {
         id: (p[0] ?? "").trim(),
         enabled: p[1]?.trim() === "1",
         name: (p[2] ?? "").trim(),
         publisher,
-        command: p.length >= 6 ? command : (p[4] ?? "").trim(),
-        impact: p.length >= 6 ? impact : "未评估",
+        command: hasImpact ? command : (p[4] ?? "").trim(),
+        impact: hasImpact ? impact : "未评估",
         scope: publisher,
+        canToggle,
       };
     })
     .filter((r) => r.id && r.name);

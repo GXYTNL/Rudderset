@@ -309,6 +309,8 @@ export interface AdvancedSnapshot {
     enabled: boolean;
     impact: string;
     publisher: string;
+    can_toggle?: boolean;
+    source?: string;
   }[];
   services: {
     name: string;

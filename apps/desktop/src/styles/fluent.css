@@ -5562,4 +5562,14 @@ body,
   display: grid; place-items: center; font-weight: 700; font-size: 13px;
   background: var(--accent-soft, rgba(76,194,255,.16)); color: var(--accent);
 }
+.startup-app-icon-img {
+  width: 28px; height: 28px; border-radius: 8px; flex: 0 0 auto;
+  object-fit: contain; background: transparent;
+}
+.toast-banner {
+  display: flex; align-items: center; gap: 12px;
+}
+.toast-undo-btn {
+  margin-left: auto;
+}
 

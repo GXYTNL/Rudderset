@@ -26,6 +26,13 @@ interface Props {
   onProposeChange: (settingId: string, value: SettingValue, simulateFailure?: boolean) => void;
   onOpenUri: (uri: string) => void;
   onToggleFavorite: (settingId: string) => void;
+  onQuickApply?: (
+    settingId: string,
+    value: SettingValue,
+    undoValue: SettingValue,
+    successMessage: string
+  ) => void;
+  resolveStartupIcon?: (command: string) => Promise<string | null>;
 }
 
 export const CategoryBrowser: React.FC<Props> = ({
@@ -43,6 +50,8 @@ export const CategoryBrowser: React.FC<Props> = ({
   onProposeChange,
   onOpenUri,
   onToggleFavorite,
+  onQuickApply,
+  resolveStartupIcon,
 }) => {
   const cards = useMemo(() => buildSubcategoryCards(settings), [settings]);
   const selectedItems = useMemo(() => {
@@ -60,6 +69,8 @@ export const CategoryBrowser: React.FC<Props> = ({
       onProposeChange={onProposeChange}
       onOpenUri={onOpenUri}
       onToggleFavorite={onToggleFavorite}
+      onQuickApply={onQuickApply}
+      resolveStartupIcon={resolveStartupIcon}
     />
   );
 

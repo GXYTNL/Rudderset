@@ -18,7 +18,7 @@
   "app": {
     "windows": [
       {
-        "title": "Rudderset — Your Windows, Your Control.",
+        "title": "Rudderset",
         "width": 1280,
         "height": 820,
         "minWidth": 1024,

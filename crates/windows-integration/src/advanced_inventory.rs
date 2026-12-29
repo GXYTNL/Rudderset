@@ -104,6 +104,39 @@ pub fn is_startup_folder_entry(file_name: &str) -> bool {
     !(lower == "desktop.ini" || lower.starts_with('.'))
 }
 
+/// Rough startup-impact label for UI gating (not Windows Appraiser telemetry).
+pub fn estimate_startup_impact(name: &str, command: &str, machine_wide: bool) -> &'static str {
+    let hay = format!("{name} {command}").to_ascii_lowercase();
+    if hay.contains("securityhealth")
+        || hay.contains("defender")
+        || hay.contains("msascuil")
+        || hay.contains("antivirus")
+        || hay.contains("lsa")
+    {
+        return "高";
+    }
+    if machine_wide
+        || hay.contains("nvidia")
+        || hay.contains("realtek")
+        || hay.contains("igfx")
+        || hay.contains("adobe")
+        || hay.contains("steam")
+        || hay.contains("discord")
+        || hay.contains("chrome")
+        || hay.contains("msedge")
+        || hay.contains("office")
+        || hay.contains("teams")
+        || hay.contains("onedrive")
+        || hay.contains("dropbox")
+        || hay.contains("itunes")
+        || hay.contains("ccleaner")
+    {
+        return "中";
+    }
+    "低"
+}
+
+
 #[cfg(windows)]
 pub use win::{collect_advanced_snapshot, collect_startups_only};
 
@@ -173,14 +206,19 @@ mod win {
                 continue;
             }
             let enabled = approved.get(&name.to_lowercase()).copied().unwrap_or(true);
+            let command = value_to_string(&value);
+            let machine_wide = root_label.eq_ignore_ascii_case("HKLM");
+            let impact = estimate_startup_impact(&name, &command, machine_wide).to_string();
             out.push(StartupItem {
                 id,
                 name,
-                command: value_to_string(&value),
+                command,
                 location: format!("{root_label}\\{path}"),
                 enabled,
-                impact: "未评估".into(),
+                impact,
                 publisher: source_zh.into(),
+                can_toggle: true,
+                source: if path.contains("RunOnce") { "run_once".into() } else { "run".into() },
             });
         }
     }
@@ -199,14 +237,19 @@ mod win {
                 continue;
             }
             let enabled = approved.get(&name.to_lowercase()).copied().unwrap_or(true);
+            let command = entry.path().to_string_lossy().to_string();
+            let machine_wide = label.contains("所有用户");
+            let impact = estimate_startup_impact(&name, &command, machine_wide).to_string();
             out.push(StartupItem {
                 id: format!("folder::{label}::{name}").to_lowercase(),
                 name,
-                command: entry.path().to_string_lossy().to_string(),
+                command,
                 location: format!("{label} ({})", dir.to_string_lossy()),
                 enabled,
-                impact: "未评估".into(),
+                impact,
                 publisher: "启动文件夹".into(),
+                can_toggle: true,
+                source: "folder".into(),
             });
         }
     }
@@ -240,8 +283,169 @@ mod win {
         collect_startup_folder(user_startup, "当前用户启动文件夹", &approved_map(&hkcu, "StartupFolder"), &mut out);
         collect_startup_folder(common_startup, "所有用户启动文件夹", &approved_map(&hklm, "StartupFolder"), &mut out);
 
+        // Modern / Store app startup tasks (Windows Settings > Apps > Startup).
+        collect_startup_tasks(&hkcu, "HKCU", &approved_map(&hkcu, "StartupTask"), &mut out, &mut seen);
+        collect_startup_tasks(&hklm, "HKLM", &approved_map(&hklm, "StartupTask"), &mut out, &mut seen);
+
+        // Logon/Boot scheduled tasks — read-only listing from Task Scheduler XML files.
+        collect_logon_scheduled_tasks(&mut out, &mut seen);
+
         out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
         out
+    }
+
+    fn collect_startup_tasks(
+        root: &RegKey,
+        root_label: &str,
+        approved: &HashMap<String, bool>,
+        out: &mut Vec<StartupItem>,
+        seen: &mut HashSet<String>,
+    ) {
+        let path = format!(r"{APPROVED}\StartupTask");
+        let Ok(key) = root.open_subkey_with_flags(&path, KEY_READ) else {
+            return;
+        };
+        for (name, value) in key.enum_values().flatten() {
+            let id = format!("startup_task::{root_label}::{name}").to_lowercase();
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            let enabled = approved
+                .get(&name.to_lowercase())
+                .copied()
+                .unwrap_or_else(|| startup_approved_enabled(Some(&value.bytes)));
+            let impact = estimate_startup_impact(&name, "", root_label.eq_ignore_ascii_case("HKLM")).to_string();
+            out.push(StartupItem {
+                id,
+                name: name.clone(),
+                command: format!(r"{root_label}\{APPROVED}\StartupTask::{name}"),
+                location: format!(r"{root_label}\{APPROVED}\StartupTask"),
+                enabled,
+                impact,
+                publisher: "应用启动任务".into(),
+                can_toggle: true,
+                source: "startup_task".into(),
+            });
+        }
+    }
+
+    fn xml_tag_text<'a>(xml: &'a str, tag: &str) -> Option<&'a str> {
+        let open = format!("<{tag}>");
+        let close = format!("</{tag}>");
+        let start = xml.find(&open)? + open.len();
+        let end = xml[start..].find(&close)? + start;
+        Some(xml[start..end].trim())
+    }
+
+    fn collect_logon_scheduled_tasks(out: &mut Vec<StartupItem>, seen: &mut HashSet<String>) {
+        let roots = [
+            std::env::var_os("SystemRoot")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
+                .join("System32")
+                .join("Tasks"),
+        ];
+        for root in roots {
+            walk_task_dir(&root, "", out, seen);
+        }
+    }
+
+    fn walk_task_dir(
+        dir: &PathBuf,
+        prefix: &str,
+        out: &mut Vec<StartupItem>,
+        seen: &mut HashSet<String>,
+    ) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            let path = entry.path();
+            let task_path = if prefix.is_empty() {
+                format!("\\{name}")
+            } else {
+                format!("{prefix}\\{name}")
+            };
+            if path.is_dir() {
+                // Skip deep Microsoft maintenance trees to keep the list scannable, but still
+                // include the first level so user-visible OEM tasks under Microsoft\* remain.
+                if prefix.is_empty() && name.eq_ignore_ascii_case("Microsoft") {
+                    walk_task_dir(&path, &task_path, out, seen);
+                } else if !name.eq_ignore_ascii_case("Microsoft") {
+                    walk_task_dir(&path, &task_path, out, seen);
+                } else {
+                    // Under \Microsoft\*, only walk one more level of non-Windows folders.
+                    walk_task_dir_shallow(&path, &task_path, out, seen);
+                }
+                continue;
+            }
+            if !path.is_file() {
+                continue;
+            }
+            let Ok(xml) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let lower = xml.to_ascii_lowercase();
+            let is_logon = lower.contains("<logontrigger") || lower.contains("<boottrigger");
+            if !is_logon {
+                continue;
+            }
+            let enabled = !lower.contains("<enabled>false</enabled>");
+            let command = xml_tag_text(&xml, "Command")
+                .or_else(|| xml_tag_text(&xml, "Command"))
+                .unwrap_or("")
+                .to_string();
+            let args = xml_tag_text(&xml, "Arguments").unwrap_or("").to_string();
+            let full_cmd = if args.is_empty() {
+                command.clone()
+            } else {
+                format!("{command} {args}")
+            };
+            let id = format!("scheduled_task::{task_path}").to_lowercase();
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            let display = name.clone();
+            let impact = estimate_startup_impact(&display, &full_cmd, true).to_string();
+            out.push(StartupItem {
+                id,
+                name: display,
+                command: if full_cmd.is_empty() {
+                    task_path.clone()
+                } else {
+                    full_cmd
+                },
+                location: format!("计划任务 {task_path}"),
+                enabled,
+                impact,
+                publisher: "计划任务（只读）".into(),
+                can_toggle: false,
+                source: "scheduled_task".into(),
+            });
+        }
+    }
+
+    fn walk_task_dir_shallow(
+        dir: &PathBuf,
+        prefix: &str,
+        out: &mut Vec<StartupItem>,
+        seen: &mut HashSet<String>,
+    ) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.eq_ignore_ascii_case("Windows") {
+                continue;
+            }
+            let path = entry.path();
+            let task_path = format!("{prefix}\\{name}");
+            if path.is_dir() {
+                walk_task_dir(&path, &task_path, out, seen);
+            }
+        }
     }
 
     fn wide_ptr_to_string(p: *const u16) -> String {

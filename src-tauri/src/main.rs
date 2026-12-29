@@ -476,6 +476,64 @@ struct TrayMenuItems {
     quit: MenuItem<tauri::Wry>,
 }
 
+fn load_tray_icon(mode: &str) -> Option<tauri::image::Image<'static>> {
+    // Light taskbar/theme → dark glyph; dark theme → light glyph.
+    let bytes: &'static [u8] = if mode == "light" {
+        include_bytes!("../../apps/desktop/src/assets/tray-dark.png")
+    } else {
+        include_bytes!("../../apps/desktop/src/assets/tray-light.png")
+    };
+    tauri::image::Image::from_bytes(bytes).ok()
+}
+
+fn system_tray_theme_mode() -> String {
+    #[cfg(windows)]
+    {
+        use winreg::enums::HKEY_CURRENT_USER;
+        use winreg::RegKey;
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        // Prefer taskbar theme; fall back to app theme.
+        let light = hkcu
+            .open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize")
+            .ok()
+            .and_then(|k| {
+                k.get_value::<u32, _>("SystemUsesLightTheme")
+                    .or_else(|_| k.get_value::<u32, _>("AppsUseLightTheme"))
+                    .ok()
+            })
+            .unwrap_or(1);
+        if light == 0 {
+            "dark".into()
+        } else {
+            "light".into()
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        "dark".into()
+    }
+}
+
+#[tauri::command]
+fn set_tray_theme(app: AppHandle, mode: String) -> Result<(), String> {
+    let theme = if mode == "light" || mode == "dark" {
+        mode
+    } else {
+        system_tray_theme_mode()
+    };
+    if let Some(tray) = app.tray_by_id("rudderset-tray") {
+        if let Some(icon) = load_tray_icon(&theme) {
+            tray.set_icon(Some(icon)).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn get_shell_file_icon(command: String) -> Option<String> {
+    new_settings_windows_integration::shell_icon::extract_command_icon_bmp_base64(&command)
+}
+
 /// Keep the native tray menu and tooltip in the same language as the app UI.
 #[tauri::command]
 fn set_tray_language(app: AppHandle, language: String) -> Result<(), String> {
@@ -570,7 +628,10 @@ fn main() {
                     _ => {}
                 });
 
-            if let Some(icon) = app.default_window_icon() {
+            let tray_theme = system_tray_theme_mode();
+            if let Some(icon) = load_tray_icon(&tray_theme) {
+                tray_builder = tray_builder.icon(icon);
+            } else if let Some(icon) = app.default_window_icon() {
                 tray_builder = tray_builder.icon(icon.clone());
             }
 
@@ -624,7 +685,9 @@ fn main() {
             download_app_update,
             install_app_update,
             launch_app_uninstaller,
-            set_tray_language
+            set_tray_language,
+            set_tray_theme,
+            get_shell_file_icon
         ])
         .run(tauri::generate_context!())
         .expect("error while running Rudderset Tauri application");

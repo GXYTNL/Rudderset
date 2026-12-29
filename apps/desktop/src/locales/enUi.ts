@@ -969,4 +969,11 @@ export const EN_UI: Record<string, string> = {
   "应用执行别名与终端等": "App execution aliases, terminal, and more",
   "离线地图下载与存储": "Offline maps download and storage",
   "HDR 视频与播放选项": "HDR video and playback options",
+  "含 Run、启动文件夹、应用启动任务；计划任务只读列举。": "Includes Run, Startup folder, and app startup tasks; scheduled tasks are listed read-only.",
+  "已更新启动项": "Startup item updated",
+  "已撤销启动项更改": "Startup item change undone",
+  "撤销失败：": "Undo failed: ",
+  "撤销": "Undo",
+  "只读": "Read-only",
+  "Windows 11 原生设置增强": "Windows 11 native settings enhancement",
 };

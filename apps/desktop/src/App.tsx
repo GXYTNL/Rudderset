@@ -246,12 +246,14 @@ export const App: React.FC = () => {
   const [pendingPlan, setPendingPlan] = useState<OperationPlan | null>(null);
   const [execResult, setExecResult] = useState<OperationResult | null>(null);
   const [executing, setExecuting] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ msg: string; undo?: () => void } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 4200);
+  const showToast = useCallback((msg: string, undo?: () => void) => {
+    setToast({ msg, undo });
+    window.setTimeout(() => {
+      setToast((cur) => (cur && cur.msg === msg ? null : cur));
+    }, undo ? 8000 : 4200);
   }, []);
 
   const refreshAll = useCallback(async () => {
@@ -417,6 +419,7 @@ export const App: React.FC = () => {
           if (info.source !== "fallback" || isTauri()) {
             setSystemDark(info.mode === "dark");
             setWindowsModeKnown(true);
+            void api.setTrayTheme(info.mode);
           }
         })
         .catch(() => {});
@@ -629,6 +632,41 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleQuickApply = async (
+    settingId: string,
+    targetValue: SettingValue,
+    undoValue: SettingValue,
+    successMessage: string
+  ) => {
+    try {
+      const plan = await api.createOperationPlan(settingId, targetValue, false);
+      await api.confirmAndExecutePlan(plan.plan_id, true);
+      await refreshAfterChange([settingId]);
+      showToast(successMessage, () => {
+        void (async () => {
+          try {
+            const undoPlan = await api.createOperationPlan(settingId, undoValue, false);
+            await api.confirmAndExecutePlan(undoPlan.plan_id, true);
+            await refreshAfterChange([settingId]);
+            showToast(tx("已撤销启动项更改"));
+          } catch (e) {
+            showToast(`${tx("撤销失败：")}${txBackend(e instanceof Error ? e.message : String(e))}`);
+          }
+        })();
+      });
+    } catch (e) {
+      showToast(`${tx("操作失败：")}${txBackend(e instanceof Error ? e.message : String(e))}`);
+    }
+  };
+
+  const resolveStartupIcon = useCallback(async (command: string) => {
+    try {
+      return await api.getShellFileIcon(command);
+    } catch {
+      return null;
+    }
+  }, []);
+
   const handleOneClickReplace = async (enableAll: boolean) => {
     try {
       const plan = await api.createOneClickIntegrationPlan(enableAll);
@@ -776,7 +814,7 @@ export const App: React.FC = () => {
       const cat = appState.categories.find((c) => c.category === currentCategory);
       if (cat) return { title: locCategoryTitle(cat), sub: locCategoryDescription(cat) };
     }
-    return { title: "Rudderset", sub: "Your Windows, Your Control." };
+    return { title: "Rudderset", sub: tx("Windows 11 原生设置增强") };
   })();
 
   if (loadError && !appState) {
@@ -828,7 +866,6 @@ export const App: React.FC = () => {
           <div className="brand-logo"><img className="brand-logo-img" src={appIcon} alt="" width={36} height={36} draggable={false} /></div>
           <div>
             <div className="brand-title">Rudderset</div>
-            <div className="brand-sub">Your Windows, Your Control.</div>
           </div>
         </div>
 
@@ -1122,6 +1159,8 @@ export const App: React.FC = () => {
                     onProposeChange={handleProposeChange}
                     onOpenUri={handleOpenUri}
                     onToggleFavorite={handleToggleFavorite}
+                    onQuickApply={handleQuickApply}
+                    resolveStartupIcon={resolveStartupIcon}
                   />
                 )}
               </div>
@@ -1167,6 +1206,8 @@ export const App: React.FC = () => {
                     onProposeChange={handleProposeChange}
                     onOpenUri={handleOpenUri}
                     onToggleFavorite={handleToggleFavorite}
+                    onQuickApply={handleQuickApply}
+                    resolveStartupIcon={resolveStartupIcon}
                   />
                 </div>
               )}
@@ -1344,7 +1385,20 @@ export const App: React.FC = () => {
         />
       )}
 
-      {toast && <div className="toast-banner">{toast}</div>}
+      {toast && (
+        <div className="toast-banner">
+          <span>{toast.msg}</span>
+          {toast.undo && (
+            <button type="button" className="btn btn-sm toast-undo-btn" onClick={() => {
+              const fn = toast.undo;
+              setToast(null);
+              fn?.();
+            }}>
+              {tx("撤销")}
+            </button>
+          )}
+        </div>
+      )}
     </div>
     </div>
   );

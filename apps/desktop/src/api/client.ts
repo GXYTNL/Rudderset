@@ -296,7 +296,29 @@ export const api = {
     return { mode: dark ? "dark" : "light", accentHex: "#0067c0", source: "fallback" };
   },
 
-  async windowMinimize(): Promise<void> {
+  
+  /** Extract a small shell icon for an exe/lnk command line. Desktop-only. */
+  async getShellFileIcon(command: string): Promise<string | null> {
+    if (!isTauri()) return null;
+    try {
+      const b64 = await invoke<string | null>("get_shell_file_icon", { command });
+      if (!b64) return null;
+      return b64.startsWith("data:") ? b64 : `data:image/bmp;base64,${b64}`;
+    } catch {
+      return null;
+    }
+  },
+
+  async setTrayTheme(mode: "light" | "dark"): Promise<void> {
+    if (!isTauri()) return;
+    try {
+      await invoke("set_tray_theme", { mode });
+    } catch {
+      // optional on older builds
+    }
+  },
+
+async windowMinimize(): Promise<void> {
     if (isTauri()) await invoke("window_minimize").catch(() => {});
   },
 

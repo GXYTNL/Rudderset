@@ -2262,7 +2262,7 @@ fn push_catalog_chunk_4(items: &mut Vec<SettingItem>) {
             "apps.startup_impact_view",
             "开机启动项",
             "Startup apps",
-            "应用内直接查看并启用/禁用 HKCU/HKLM Run 与启动文件夹开机启动项（写入 Windows StartupApproved 记录）",
+            "应用内查看 Run、启动文件夹、应用启动任务，并启停可切换项；登录/开机计划任务只读列举",
             Apps, "启动", "Startup",
         )
         .pinyin("kaiji qidongxiang guanli", "kjqdx")
@@ -2272,7 +2272,7 @@ fn push_catalog_chunk_4(items: &mut Vec<SettingItem>) {
         .status(Managed).risk(Medium).perm(User)
         .control(SettingControl::Action { action_label: "刷新启动项".to_string() }, SettingValue::String("refresh".to_string()))
         .hint(r"HKCU & HKLM \Software\Microsoft\Windows\CurrentVersion\Run + Explorer\StartupApproved")
-        .note("Managed：应用内直接列举并启用/禁用开机启动项（HKCU/HKLM Run 与启动文件夹），与任务管理器及 Windows 11 设置共用 StartupApproved 状态。")
+        .note("Managed：列举 Run / 启动文件夹 / 应用启动任务（StartupApproved），以及登录/开机计划任务（只读）。本机与中高影响项经预览确认；当前用户低影响项可一键切换并短时撤销。")
         .build(),
 
         ItemBuilder::new(

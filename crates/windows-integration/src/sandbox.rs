@@ -85,6 +85,8 @@ impl SandboxProvider {
                     enabled: true,
                     impact: "低".into(),
                     publisher: "Clash Verge".into(),
+                    can_toggle: true,
+                    source: "run".into(),
                 },
                 StartupItem {
                     id: "startup.steam".into(),
@@ -94,6 +96,8 @@ impl SandboxProvider {
                     enabled: false,
                     impact: "高".into(),
                     publisher: "Valve Corporation".into(),
+                    can_toggle: true,
+                    source: "run".into(),
                 },
                 StartupItem {
                     id: "startup.edge_autolaunch".into(),
@@ -103,6 +107,8 @@ impl SandboxProvider {
                     enabled: true,
                     impact: "中".into(),
                     publisher: "Microsoft Corporation".into(),
+                    can_toggle: true,
+                    source: "run".into(),
                 },
                 StartupItem {
                     id: "startup.nvidia_overlay".into(),
@@ -112,6 +118,8 @@ impl SandboxProvider {
                     enabled: true,
                     impact: "中".into(),
                     publisher: "NVIDIA Corporation".into(),
+                    can_toggle: true,
+                    source: "run".into(),
                 },
             ],
             services: vec![
@@ -897,8 +905,8 @@ impl SystemProvider for SandboxProvider {
                 } else if !(lower.is_empty() || lower == "refresh" || lower == "idle") {
                     return Err(DomainError::ValidationFailed("unknown startup cmd".into()));
                 }
-                let rows: Vec<(String, bool, String, String, String, String)> = guard.startups.iter()
-                    .map(|s| (s.id.clone(), s.enabled, s.name.clone(), s.publisher.clone(), s.command.clone(), s.impact.clone()))
+                let rows: Vec<(String, bool, String, String, String, String, bool)> = guard.startups.iter()
+                    .map(|s| (s.id.clone(), s.enabled, s.name.clone(), s.publisher.clone(), s.command.clone(), s.impact.clone(), s.can_toggle))
                     .collect();
                 let summary = crate::in_app_ops_format::format_startup_items_summary(&rows);
                 guard.values.insert(setting_id.to_string(), SettingValue::String(summary));

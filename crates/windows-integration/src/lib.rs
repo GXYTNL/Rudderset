@@ -31,6 +31,7 @@ mod proxy_override_format;
 pub mod powercfg_cache;
 pub mod system_overview_format;
 pub mod advanced_inventory;
+pub mod shell_icon;
 mod windows_tethering;
 #[cfg(windows)]
 mod windows_endpoints;

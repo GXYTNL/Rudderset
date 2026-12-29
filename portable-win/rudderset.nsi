@@ -25,14 +25,14 @@ SetCompressor /FINAL lzma
 ; Windows File Properties -> Details
 VIProductVersion "${APP_VERSION}.0"
 VIFileVersion "${APP_VERSION}.0"
-VIAddVersionKey "ProductName" "${APP_NAME}"
-VIAddVersionKey "ProductVersion" "${APP_VERSION}"
-VIAddVersionKey "FileDescription" "Rudderset - Windows 11 Settings Setup"
-VIAddVersionKey "FileVersion" "${APP_VERSION}.0"
-VIAddVersionKey "InternalName" "Rudderset-Setup"
-VIAddVersionKey "OriginalFilename" "Rudderset-Setup-${APP_VERSION}.exe"
-VIAddVersionKey "CompanyName" "${APP_PUBLISHER}"
-VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 GXYTNL (MIT OR Apache-2.0)"
+VIAddVersionKey /LANG=2052 "ProductName" "${APP_NAME}"
+VIAddVersionKey /LANG=2052 "ProductVersion" "${APP_VERSION}"
+VIAddVersionKey /LANG=2052 "FileDescription" "Rudderset - Windows 11 设置增强工具"
+VIAddVersionKey /LANG=2052 "FileVersion" "${APP_VERSION}.0"
+VIAddVersionKey /LANG=2052 "InternalName" "Rudderset-Setup"
+VIAddVersionKey /LANG=2052 "OriginalFilename" "Rudderset-Setup-${APP_VERSION}.exe"
+VIAddVersionKey /LANG=2052 "CompanyName" "${APP_PUBLISHER}"
+VIAddVersionKey /LANG=2052 "LegalCopyright" "Copyright (c) 2026 GXYTNL (MIT OR Apache-2.0)"
 
 BrandingText "${APP_NAME} ${APP_VERSION} — Windows 11 原生设置增强工具"
 

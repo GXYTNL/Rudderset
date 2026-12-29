@@ -549,6 +549,16 @@ pub struct StartupItem {
     pub enabled: bool,
     pub impact: String,
     pub publisher: String,
+    /// When false, the UI shows the row as read-only (e.g. scheduled tasks).
+    #[serde(default = "default_startup_can_toggle")]
+    pub can_toggle: bool,
+    /// run | folder | startup_task | scheduled_task
+    #[serde(default)]
+    pub source: String,
+}
+
+fn default_startup_can_toggle() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

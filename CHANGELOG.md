@@ -1,6 +1,12 @@
-## 0.1.8 — 2026-12-29
+## 0.1.8
 
-### UI polish
+### Follow-up polish
+- 口号「Your Windows, Your Control.」仅保留在关于页；侧栏与窗口标题不再重复。
+- 启动项：懒加载真实应用图标（失败则字母回退）；只读列举应用启动任务与登录/开机计划任务。
+- 本机/中高影响启动项走变更预览；当前用户低影响项一键切换并提供数秒撤销。
+- 托盘改用随系统浅/深色切换的单色图标；安装包版本信息资源语言改为简体中文（2052）。
+
+### UI polish — 2026-12-29
 - Empty search shows suggestions and recent queries; browse diagnostics moved into a fold.
 - Human-readable current values for CABC brightness, power timeouts, select wire values, Win+I and Windows Update status.
 - Registry/UI branding migrated from NewSettings to Rudderset (with legacy key migration).
@@ -9,7 +15,7 @@
 - Standard setting cards keep name, risk dot and control; registry/Setting ID live under Details with copy.
 - System subcategory hub uses per-subcategory icons, short blurbs, and Windows 11-like order.
 - Sidebar category counts follow Standard/Advanced visibility (advanced_only excluded in Standard).
-- Startup list shows display name, publisher, impact and Copy path; machine items ask before toggle.
+- Startup list shows display name, publisher, impact and Copy path; machine/medium-high items use preview confirm; current-user low-impact items one-click with undo.
 - Windows Update admin hint moved to Install; last check time persisted under HKCU\Software\Rudderset.
 - Wordless symbol icons for small sizes; version resource language set to zh-CN (0x0804).
 - Version bump to 0.1.8.

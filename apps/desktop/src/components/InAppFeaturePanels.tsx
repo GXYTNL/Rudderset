@@ -25,6 +25,15 @@ export const IN_APP_PANEL_IDS = new Set([
 interface PanelProps {
   detail: SettingDetail;
   onProposeChange: (settingId: string, value: SettingValue) => void;
+  /** Low-risk current-user startup toggles: apply immediately and offer undo. */
+  onQuickApply?: (
+    settingId: string,
+    value: SettingValue,
+    undoValue: SettingValue,
+    successMessage: string
+  ) => void;
+  /** Resolve a shell icon for a startup command; returns a data URL or null. */
+  resolveStartupIcon?: (command: string) => Promise<string | null>;
 }
 
 const FOCUS_PRESETS = [15, 25, 30, 45, 60, 90];
@@ -41,7 +50,12 @@ function stripFontSuffix(displayName: string): string {
   return displayName.replace(/\s*\((TrueType|OpenType|All res)\)\s*$/i, "").trim();
 }
 
-export const InAppFeaturePanel: React.FC<PanelProps> = ({ detail, onProposeChange }) => {
+export const InAppFeaturePanel: React.FC<PanelProps> = ({
+  detail,
+  onProposeChange,
+  onQuickApply,
+  resolveStartupIcon,
+}) => {
   const id = detail.item.id;
   const raw = detail.current_value.type === "string" ? detail.current_value.value : "";
   const send = (command: string) => onProposeChange(id, { type: "string", value: command });
@@ -69,11 +83,53 @@ export const InAppFeaturePanel: React.FC<PanelProps> = ({ detail, onProposeChang
   // Startup apps state
   const [startupFilter, setStartupFilter] = useState("");
   const [startupSort, setStartupSort] = useState<"name" | "status">("name");
+  const [startupIcons, setStartupIcons] = useState<Record<string, string>>({});
 
   // Installed apps state
   const [appFilter, setAppFilter] = useState("");
 
   const focusInfo = id === "system.focus_session_duration" ? parseFocusSessionSummary(raw) : null;
+
+  useEffect(() => {
+    if (id !== "apps.startup_impact_view" || !resolveStartupIcon) return;
+    const rows = parseStartupItemsSummary(raw);
+    const q = startupFilter.trim().toLowerCase();
+    const filtered = rows.filter(
+      (r) =>
+        !q ||
+        r.name.toLowerCase().includes(q) ||
+        r.command.toLowerCase().includes(q) ||
+        r.scope.toLowerCase().includes(q)
+    );
+    let cancelled = false;
+    void (async () => {
+      const next: Record<string, string> = {};
+      // Read latest cache via functional pattern by snapshotting once up front.
+      let missing: string[] = [];
+      setStartupIcons((prev) => {
+        missing = filtered
+          .map((r) => r.command)
+          .filter((cmd) => cmd && prev[cmd] === undefined)
+          .slice(0, 40);
+        return prev;
+      });
+      for (const cmd of missing) {
+        try {
+          const url = await resolveStartupIcon(cmd);
+          next[cmd] = url || "";
+        } catch {
+          next[cmd] = "";
+        }
+      }
+      if (!cancelled && Object.keys(next).length) {
+        setStartupIcons((prev) => ({ ...prev, ...next }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, raw, startupFilter, startupSort, resolveStartupIcon]);
+
 
   useEffect(() => {
     if (!focusInfo?.active) return;
@@ -497,6 +553,7 @@ export const InAppFeaturePanel: React.FC<PanelProps> = ({ detail, onProposeChang
     );
   }
 
+
   // 6. In-place Startup Apps (应用 > 启动)
   if (id === "apps.startup_impact_view") {
     const allRows = parseStartupItemsSummary(raw);
@@ -533,54 +590,92 @@ export const InAppFeaturePanel: React.FC<PanelProps> = ({ detail, onProposeChang
           </button>
           <button className="btn" onClick={() => send("refresh")}>{tx("刷新")}</button>
           <span className="meta-chip">{tx("共")} {filtered.length} {tx("项")}</span>
-          <span className="meta-chip">{tx("当前列出 Run 与启动文件夹；计划任务 / 应用启动任务将在后续版本以只读方式加入。")}</span>
+          <span className="meta-chip">{tx("含 Run、启动文件夹、应用启动任务；计划任务只读列举。")}</span>
         </div>
         {filtered.length === 0 ? (
           <div className="endpoint-empty">{tx("未发现开机启动项，点击「刷新」读取。")}</div>
         ) : (
           <div className="endpoint-list" style={{ maxHeight: 360, overflow: "auto" }}>
             {filtered.map((row) => {
-              const machine = /hklm\\|本机|所有用户/i.test(row.id + (row.publisher || "") + (row.scope || ""));
+              const machine = /hklm\\|本机|所有用户|scheduled_task::|startup_task::hklm/i.test(
+                row.id + (row.publisher || "") + (row.scope || "")
+              );
               const impact = row.impact || "未评估";
-              const impactCls = impact.includes("高") ? "warn" : impact.includes("中") ? "badge-managed" : "badge-readonly";
+              const impactCls = impact.includes("高")
+                ? "warn"
+                : impact.includes("中")
+                  ? "badge-managed"
+                  : "badge-readonly";
+              const needsPreview = machine || /高|中/.test(impact);
+              const iconUrl = startupIcons[row.command];
               return (
-              <div className="endpoint-row" key={row.id} style={{ gap: 12 }}>
-                <div className="startup-app-icon" aria-hidden="true">{(row.name || "?").slice(0, 1)}</div>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                    <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {row.name}
-                    </strong>
-                    <span className={"badge " + impactCls}>{tx("启动影响")} {txBackend(impact)}</span>
+                <div className="endpoint-row" key={row.id} style={{ gap: 12 }}>
+                  {iconUrl ? (
+                    <img
+                      className="startup-app-icon-img"
+                      src={iconUrl}
+                      alt=""
+                      width={28}
+                      height={28}
+                      draggable={false}
+                    />
+                  ) : (
+                    <div className="startup-app-icon" aria-hidden="true">
+                      {(row.name || "?").slice(0, 1)}
+                    </div>
+                  )}
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {row.name}
+                      </strong>
+                      <span className={"badge " + impactCls}>
+                        {tx("启动影响")} {txBackend(impact)}
+                      </span>
+                      {!row.canToggle && <span className="badge badge-readonly">{tx("只读")}</span>}
+                    </div>
+                    <div style={{ fontSize: 12, opacity: 0.75 }}>
+                      {tx("发布者")} {txBackend(row.publisher || row.scope || "—")}
+                      {machine ? " · " + tx("本机") : ""}
+                    </div>
                   </div>
-                  <div style={{ fontSize: 12, opacity: 0.75 }}>
-                    {tx("发布者")} {txBackend(row.publisher || row.scope || "—")}
-                    {machine ? " · " + tx("本机") : ""}
-                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => void navigator.clipboard?.writeText(row.command)}
+                  >
+                    {tx("复制路径")}
+                  </button>
+                  {row.canToggle ? (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={row.enabled}
+                      aria-label={row.name}
+                      className={"fluent-toggle " + (row.enabled ? "on" : "")}
+                      onClick={() => {
+                        const nextCmd = (row.enabled ? "disable:" : "enable:") + row.id;
+                        const undoCmd = (row.enabled ? "enable:" : "disable:") + row.id;
+                        if (needsPreview || !onQuickApply) {
+                          send(nextCmd);
+                          return;
+                        }
+                        onQuickApply(
+                          id,
+                          { type: "string", value: nextCmd },
+                          { type: "string", value: undoCmd },
+                          tx("已更新启动项") + "「" + row.name + "」"
+                        );
+                      }}
+                    >
+                      <span className="fluent-toggle-thumb" />
+                    </button>
+                  ) : (
+                    <span className="meta-chip">{row.enabled ? tx("已启用") : tx("已禁用")}</span>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => void navigator.clipboard?.writeText(row.command)}
-                >
-                  {tx("复制路径")}
-                </button>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={row.enabled}
-                  aria-label={row.name}
-                  className={"fluent-toggle " + (row.enabled ? "on" : "")}
-                  onClick={() => {
-                    if (machine && !window.confirm(tx("这是本机启动项，将走预览确认。继续？"))) return;
-                    send((row.enabled ? "disable:" : "enable:") + row.id);
-                  }}
-                >
-                  <span className="fluent-toggle-thumb" />
-                </button>
-              </div>
-            );})}
-
+              );
+            })}
           </div>
         )}
       </div>

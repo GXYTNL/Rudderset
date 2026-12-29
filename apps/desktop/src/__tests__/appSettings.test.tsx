@@ -249,10 +249,10 @@ describe("Rudderset self-update helpers", () => {
 
     expect(nsi).toContain('VIProductVersion "${APP_VERSION}.0"');
     expect(nsi).toContain('VIFileVersion "${APP_VERSION}.0"');
-    expect(nsi).toContain('VIAddVersionKey "FileVersion" "${APP_VERSION}.0"');
-    expect(nsi).toContain('VIAddVersionKey "ProductVersion" "${APP_VERSION}"');
+    expect(nsi).toContain('VIAddVersionKey /LANG=2052 "FileVersion" "${APP_VERSION}.0"');
+    expect(nsi).toContain('VIAddVersionKey /LANG=2052 "ProductVersion" "${APP_VERSION}"');
     for (const key of ["ProductName", "FileDescription", "InternalName", "OriginalFilename", "CompanyName", "LegalCopyright"]) {
-      expect(nsi).toContain("VIAddVersionKey \"" + key + "\"");
+      expect(nsi).toContain("VIAddVersionKey /LANG=2052 \"" + key + "\"");
     }
     expect(nsi).toContain("SetCompressor /FINAL lzma");
     expect(nsi).toContain("--uninstall-cleanup");
